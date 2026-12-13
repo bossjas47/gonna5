@@ -12,8 +12,8 @@ export const ROOM = {
   hashEvery: 50, // turns between world checksums from the clients
 };
 
-/** Commands a player may send (rules/commands.js); 'join', 'away' and 'back' are the server's own. 'speed' is the host's alone. */
-export const PLAYER_COMMANDS = new Set(['speed', 'kin', 'draft', 'order', 'ships', 'navy', 'build', 'road', 'auto', 'diplo', 'tribute', 'aid']);
+/** Commands a player may send (rules/commands.js); 'join', 'away' and 'back' are the server's own. Online time runs at 1x: there is no 'speed' command. */
+export const PLAYER_COMMANDS = new Set(['kin', 'draft', 'order', 'ships', 'navy', 'build', 'road', 'auto', 'diplo', 'tribute', 'aid']);
 
 /** A room code: 3–20 letters, digits, - or _, upper-cased; else null. */
 export function roomCode(s) {
@@ -70,7 +70,6 @@ export class RoomCore {
     const me = this.players.find((o) => o.name === name);
     if (!me || !this.online.has(name)) return 'ไม่ได้อยู่ในห้อง';
     if (!cmd || typeof cmd !== 'object' || !PLAYER_COMMANDS.has(cmd.c)) return 'คำสั่งไม่ถูกต้อง';
-    if (cmd.c === 'speed' && name !== this.host) return 'เฉพาะเจ้าของห้องที่ปรับความเร็วได้';
     const s = this.sent.get(name) ?? { t: now, n: 0 };
     if (now - s.t >= 1000) { s.t = now; s.n = 0; }
     if (++s.n > ROOM.rate) return 'ส่งคำสั่งถี่เกินไป';

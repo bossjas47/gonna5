@@ -708,9 +708,9 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       el.querySelector('.rok').addEventListener('click', () => el.remove());
       root.appendChild(el);
     },
-    /** Light the speed button for s (online the room's speed can change from the host's side). */
-    showSpeed(s) {
-      root.querySelectorAll('[data-speed]').forEach((x) => x.classList.toggle('on', Number(x.dataset.speed) === s));
+    /** Online the room runs at 1x for everyone: the speed buttons go. */
+    hideSpeed() {
+      root.querySelector('.speed').hidden = true;
     },
     /** Player mode: the king button lights up and the god-mode bars step aside. */
     setKing(on) {

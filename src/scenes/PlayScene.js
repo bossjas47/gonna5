@@ -120,7 +120,7 @@ export default class PlayScene extends Phaser.Scene {
     this.marks = this.add.graphics().setDepth(GROUND_DEPTH + 3e5); // selection rings and patrol points, on the ground
     this.box = this.add.graphics().setDepth(1e7); // the drag box, over everything
     this.ui = createUi({
-      onSpeed: (s) => (this.net ? this.exec({ c: 'speed', s }) : (this.speed = s)),
+      onSpeed: (s) => { if (!this.net) this.speed = s; }, // offline only: online time is fixed at 1x
       onClose: () => (this.selected = null),
       onOpenCity: () => this.selectCity(this.me),
       onDraft: (d) => this.exec({ c: 'draft', city: this.me.id, ...d }),
@@ -1217,6 +1217,7 @@ export default class PlayScene extends Phaser.Scene {
     const n = this.net;
     n.handlers.result = (cmd, r) => this.result(cmd, r);
     for (const [cmd, r] of n.unclaimed.splice(0)) this.result(cmd, r); // what came before the scene listened
+    this.ui.hideSpeed();
     n.handlers.players = () => this.showRoom();
     n.handlers.desync = () => this.ui.toast({ type: 'alert', text: 'โลกของคุณไม่ตรงกับผู้เล่นอื่น (desync) · ออกแล้วเข้าห้องใหม่เพื่อซิงก์' });
     n.handlers.error = (why) => this.ui.toast({ type: 'alert', text: why });
@@ -1380,7 +1381,6 @@ export default class PlayScene extends Phaser.Scene {
     if (this.net) this.net.pump(this.net.backlog > 6 ? Infinity : 2); // lockstep: the turns the room has sent
     else stepWorld(this.world, (delta / 1000) * this.speed);
     const simRate = this.net ? this.world.speed ?? 1 : this.speed; // sim seconds per real second, for animation
-    if (this.net && this.shownSpeed !== simRate) this.ui.showSpeed((this.shownSpeed = simRate));
     this.kingInput();
 
     for (const { x, y } of this.world.tileChanges.splice(0)) {

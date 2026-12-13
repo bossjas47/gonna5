@@ -4,7 +4,7 @@
 
 `tests/room.test.js`, `tests/king.test.js` (`npm test`)
 - [x] Room codes and names are checked (room.test.js: `room: codes and names are checked`)
-- [x] First player is host; commands are stamped and batched into turns; only the host sets speed (room.test.js: `room: players join in order…`)
+- [x] First player is host; commands are stamped and batched into turns; no one, not even the host, can change the speed (room.test.js: `room: players join in order…`)
 - [x] Commands over the rate are dropped; differing hashes are a desync (room.test.js: `room: commands over the rate are dropped…`)
 - [x] A late joiner replaying the log gets the same `worldHash` (room.test.js: `room: a late joiner who replays the log…`)
 - [x] Two machines applying the same commands stay identical (king.test.js: `lockstep: two machines…`)

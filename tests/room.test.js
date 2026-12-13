@@ -20,7 +20,7 @@ test('room: players join in order, the first is the host, commands are stamped a
   assert.equal(r.host, 'Aria');
   const t1 = r.tick();
   assert.deepEqual(t1.c.map((c) => [c.c, c.p]), [['join', 0], ['join', 1]]);
-  assert.equal(r.command('Bram', { c: 'speed', s: 5 }), 'เฉพาะเจ้าของห้องที่ปรับความเร็วได้');
+  assert.equal(r.command('Aria', { c: 'speed', s: 5 }), 'คำสั่งไม่ถูกต้อง', 'no speed online, not even for the host');
   assert.equal(r.command('Bram', { c: 'kin', mx: 1, my: 0, p: 0 }), '');
   assert.equal(r.command('Bram', { c: 'join' }), 'คำสั่งไม่ถูกต้อง');
   const t2 = r.tick();
@@ -52,13 +52,12 @@ test('room: a late joiner who replays the log gets the same world as one who pla
   for (let t = 0; t < 300; t++) {
     if (t === 100) r.join('B', 'necro');
     if (t === 150) r.command('A', { c: 'kin', mx: 0, my: 1, atk: true }, t * 100);
-    if (t === 200) r.command('A', { c: 'speed', s: 3 }, t * 100);
     play(live, r.tick());
   }
   // B reconnects: welcome, the log, ready
   const late = createWorld({ seed: r.seed, w: 96, h: 96, cities: 0, ai: false });
   late.speed = 1;
-  const msgs = r.logMessages(200);
+  const msgs = r.logMessages(100);
   assert.ok(msgs.length > 2, 'the log came in parts');
   const byTurn = new Map(msgs.filter((m) => m.t === 'log').flatMap((m) => m.c).map((e) => [e.n, e.c]));
   const { turn } = msgs.at(-1);

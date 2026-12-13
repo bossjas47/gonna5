@@ -34,9 +34,8 @@ export function applyCommand(world, cmd) {
       return goAway(world, p);
     case 'back': // ... and came back: what changed meanwhile
       return comeBack(world, p);
-    case 'speed':
-      world.speed = Math.max(0, Math.min(5, Math.floor(num(cmd.s, 1))));
-      return {};
+    case 'speed': // online time is fixed at 1x; old room logs may still hold one
+      return { why: 'โหมดหลายคนปรับความเร็วไม่ได้' };
     case 'kin': {
       const k = kingOf(world, p);
       if (k && !k.dead) steerKing(k, num(cmd.mx), num(cmd.my), !!cmd.atk, num(cmd.fx), num(cmd.fy));
