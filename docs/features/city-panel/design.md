@@ -32,5 +32,6 @@
 - ยังไม่มีปุ่มบริหาร (ภาษี ลำดับงาน) → แท็บ "บริหาร" ใน feature town management
 
 ## History
+- 2026-12-13: idle icon redrawn as an hourglass (the old zZ was mistaken for the sleep icon).
 - 2026-12-13: redone as a low bottom dock with pixelfx pixel icons (no emoji), tooltips instead of labels, the leader's real sprite.
 - 2026-12-13: designed and implemented.
