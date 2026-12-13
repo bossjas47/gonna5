@@ -19,6 +19,7 @@ import { lookKey } from '../terrain/shader.js';
 import { torchSpots } from '../art/torches.js';
 import { makeProps, VARIANTS, snowCap } from '../terrain/props.js';
 import { makeBuildings, makePens, penKey, HOUSE_VARIANTS, CROP_STAGES } from '../art/buildings.js';
+import { tierOf, TIERED } from '../art/tiers.js';
 import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
 import { isYoungAnimal } from '../rules/animals.js';
 import { unitMembers, soldiersOf } from '../rules/military.js';
@@ -319,7 +320,9 @@ export default class PlayScene extends Phaser.Scene {
       return b.type === 'tower' ? 'b-tower' : `b-${b.type}${b.dir ?? 'x'}`;
     }
     if (!b.done) return `b-site${this.siteStage(b)}`;
-    if (b.type === 'house') return `b-house${((b.x * 31 + b.y * 17) >>> 0) % HOUSE_VARIANTS}`;
+    const tier = TIERED.has(b.type) ? tierOf((b.cityId != null ? this.world.cities.find((c) => c.id === b.cityId) : this.me)?.level ?? 0) : 0; // finer with the town's level
+    if (b.type === 'house') return `b-house${((b.x * 31 + b.y * 17) >>> 0) % HOUSE_VARIANTS}${tier ? `-${tier}` : ''}`;
+    if (tier) return `b-${b.type}-${tier}`;
     if (b.type === 'farm' || b.type === 'paddy') return `b-${b.type}${this.cropStage(b)}`;
     if (b.type === 'hall') return `b-hall${this.world.cities.find((c) => c.hall.x === b.x && c.hall.y === b.y)?.level ?? 0}`; // taller with each town level
     return `b-${b.type}`;
@@ -472,6 +475,10 @@ export default class PlayScene extends Phaser.Scene {
         let s = this.buildingSprites.get(b.id);
         if (s && (s.tag ?? s.texture.key) === key) continue;
         if (s?.crop && key.endsWith('0') && s.tag?.endsWith(`${CROP_STAGES - 1}`)) this.harvestFx(b); // cut: ripe to bare
+        if (s && b.done && TIERED.has(b.type) && !s.texture.key.startsWith('b-site')) { // the town grew: the building is rebuilt finer
+          const p = tileToWorld(b.x + 0.5, b.y + 0.5);
+          this.fx.spawn(poof, { x: p.x, y: p.y - 6, palette: PAL.dust, light: 0.2 });
+        }
         if (s) {
           s.destroy();
           for (const f of s.fronts ?? []) f.destroy();

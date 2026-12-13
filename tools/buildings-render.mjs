@@ -57,6 +57,12 @@ if (process.env.HALLS) {
   layout.length = 0;
   for (let i = 0; i < 5; i++) layout.push([`hall${i}`, 6 + i * 2, 14 - i * 2]);
 }
+if (process.env.TIERS) {
+  // TIERS=1: houses, market, storehouse and church in rows by art tier (0 village/town, 1 city, 2 capital)
+  layout.length = 0;
+  const kinds = ['house0', 'house1', 'house2', 'market', 'storehouse', 'church'];
+  for (let t = 0; t < 3; t++) kinds.forEach((kd, i) => layout.push([t ? `${kd}-${t}` : kd, 5 + i * 2 + t * 3, 15 - i * 2 + t * 3]));
+}
 if (process.env.RIVER) {
   layout.length = 0;
   layout.push(['paddy', 12, 8], ['paddy', 12, 10], ['paddy', 11, 9], ['farm', 9, 9], ['house0', 10, 11], ['paddy', 15, 12]);

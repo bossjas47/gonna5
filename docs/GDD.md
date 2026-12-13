@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.34 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.35 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -107,6 +107,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.35 (2026-12-13):** [building-art](features/building-art/design.md): บ้าน ตลาด คลังสินค้า โบสถ์ ดูดีขึ้นตามระดับเมือง (3 ขั้น)
 **0.34 (2026-12-13):** [sound](features/sound/design.md): เสียงก่อสร้าง พูดคุย เรือ และท่าว่ายน้ำ
 **0.33 (2026-12-13):** [seasons](features/seasons/design.md): ฤดูกาล 4 ฤดูและสภาพอากาศรายเมือง พื้นดินและต้นไม้เปลี่ยนตามฤดู ฝน หิมะ สายฟ้า
 
