@@ -3,7 +3,7 @@
 **Updated:** 2026-12-13 · [Design](design.md) · [Testing](testing.md)
 
 ## Approach
-`clock(world)` ใน sim ให้ชั่วโมง · `DayNight` ใน scene ใส่ ColorMatrix filter ให้กล้องหลัก และสร้างกล้องแสง (`cameras.add`) ที่ซูมและเลื่อนตามกล้องหลักทุกเฟรม · ฟัง `addedtoscene` เพื่อซ่อนทุก object ใหม่จากกล้องแสง ยกเว้นที่ส่งผ่าน `light(go)` ซึ่งกลับกัน (กล้องหลักไม่เห็น) · หน้าต่างได้จาก `glowOf()` ใน buildings.js ที่แยกพิกเซลสี glow ออกเป็นชั้น emit และจุดแสง
+`clock(world)` ใน sim ให้ชั่วโมง · `DayNight` ใน scene ใส่ ColorMatrix filter ให้กล้องหลัก และสร้างกล้องแสง (`cameras.add`) ที่ซูมและเลื่อนตามกล้องหลักทุกเฟรม · ฟัง `addedtoscene` เพื่อซ่อนทุก object ใหม่จากกล้องแสง ยกเว้นที่ส่งผ่าน `light(go)` ซึ่งกลับกัน (กล้องหลักไม่เห็น) · แหล่งแสง (`source()`) ไม่มีกล้องไหนเห็นโดยตรง: ทุกเฟรมตอนกลางคืน `drawLights()` เรียงแสงกับ sprite อาคารตามความลึก แล้ว `draw` แสง / `erase` ด้วยอาคาร ลง RenderTexture ขนาดเท่ามุมกล้อง ซึ่งกล้องแสงแสดงแบบ ADD · หน้าต่างได้จาก `glowOf()` ใน buildings.js ที่แยกพิกเซลสี glow ออกเป็นชั้น emit และจุดแสง
 
 ## Code map
 | File / module | Role in this feature |
@@ -12,7 +12,7 @@
 | `src/art/lights.js` | `torchPost()`, `flameSheet()`, `halo()`, `skyAt(hour)`, `skyMatrix()` |
 | `src/art/torches.js` | `torchSpots(type, x, y)`: ตำแหน่งเสาคบเพลิง |
 | `src/art/buildings.js` | `glowOf()`: `emit` และ `lights` ของแต่ละอาคาร |
-| `src/scenes/DayNight.js` | กล้องแสง, filter, `addEmit`, `addHalo`, `addTorch`, `update(hour, dt)` |
+| `src/scenes/DayNight.js` | กล้องแสง, filter, `addEmit`, `addHalo`, `addTorch`, `drawLights(occluders)`, `update(hour, dt, occluders)` |
 | `src/scenes/PlayScene.js` | `syncNight()` ต่ออาคาร, `seeThroughTrees()`, ซ่อนคนที่นอน, ส่งเวลาให้ UI |
 | `tools/daynight-render.mjs` | ภาพพรีวิวฉากเดียวกันหลายเวลา (`HOURS`, `ZOOM`, `CROP`) |
 

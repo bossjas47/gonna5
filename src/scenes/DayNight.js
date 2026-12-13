@@ -54,30 +54,70 @@ export default class DayNight {
     return go;
   }
 
-  /** An emissive layer (lit windows) over a building sprite; shown by night. */
-  addEmit(key, x, y, ox, oy) {
-    const obj = this.light(this.scene.add.image(x, y, key).setOrigin(ox, oy).setAlpha(0));
+  /**
+   * A light source: seen by neither camera, it is drawn into the light buffer in depth order, where the
+   * buildings in front of it erase it (see update). Its depth places it among the buildings.
+   */
+  source(go, depth) {
+    this.main.ignore(go);
+    return go.setDepth(depth);
+  }
+
+  /** An emissive layer (lit windows) over a building sprite at depth d; shown by night. */
+  addEmit(key, x, y, ox, oy, d) {
+    const obj = this.source(this.scene.add.image(x, y, key).setOrigin(ox, oy).setAlpha(0), d + 0.5);
     this.glows.add({ obj, k: 1, kind: 'emit' });
     return obj;
   }
 
-  /** A warm additive halo on the ground; k is its strength at full night. */
-  addHalo(x, y, k, scale = 1) {
-    const obj = this.light(this.scene.add.image(x, y, 'halo').setScale(scale).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0));
+  /** A warm halo on the ground at depth d; k is its strength at full night. */
+  addHalo(x, y, k, scale, d) {
+    const obj = this.source(this.scene.add.image(x, y, 'halo').setScale(scale).setAlpha(0), d);
     this.glows.add({ obj, k, kind: 'halo' });
     return obj;
   }
 
   /** A torch post at world x, y (feet) with depth d: the post is world art, the flame and halo are lights. */
-  addTorch(x, y, depth) {
-    const post = this.scene.add.image(x, y, 'torch-post').setOrigin(...this.postOrigin).setDepth(depth);
-    const flame = this.light(this.scene.add.image(x, y - 11, 'torch-flame', 'f0').setOrigin(3 / FLAME_W, (FLAME_H - 1) / FLAME_H).setVisible(false));
+  addTorch(x, y, d) {
+    const post = this.scene.add.image(x, y, 'torch-post').setOrigin(...this.postOrigin).setDepth(d);
+    const flame = this.source(this.scene.add.image(x, y - 11, 'torch-flame', 'f0').setOrigin(3 / FLAME_W, (FLAME_H - 1) / FLAME_H), d + 0.1);
     this.glows.add({ obj: flame, k: 1, kind: 'flame', phase: ((x * 7 + y * 13) % FLAME_FRAMES + FLAME_FRAMES) % FLAME_FRAMES });
-    return [post, flame, this.addHalo(x, y, 0.34)];
+    return [post, flame, this.addHalo(x, y, 0.34, 1, d - 0.1)];
+  }
+
+  /** The light buffer covers the camera's view; it is shown additively by the light camera. */
+  ensureBuffer(w, h) {
+    if (this.buf && this.buf.width === w && this.buf.height === h) return;
+    this.buf?.destroy();
+    this.buf = this.light(this.scene.add.renderTexture(0, 0, w, h).setOrigin(0).setBlendMode(Phaser.BlendModes.ADD));
+  }
+
+  /**
+   * Redraw the light buffer: lights and occluders sorted by depth, painter's style. A light is drawn, an
+   * occluder (a building sprite) erases whatever light it covers so far, so a torch or window behind a
+   * building is hidden by it while lights in front of it are drawn later and stay.
+   */
+  drawLights(occluders) {
+    const wv = this.main.worldView;
+    this.ensureBuffer(Math.ceil(wv.width) + 2, Math.ceil(wv.height) + 2);
+    const ox = Math.floor(wv.x), oy = Math.floor(wv.y);
+    const pad = 80; // lights and buildings just off screen can still reach into the view
+    const inView = (o) => o.x > ox - pad && o.x < ox + wv.width + pad && o.y > oy - pad && o.y < oy + wv.height + pad * 2;
+    const items = [];
+    for (const g of this.glows) if (g.obj.alpha > 0 && inView(g.obj)) items.push([g.obj.depth, 1, g.obj]);
+    for (const o of occluders) if (inView(o)) items.push([o.depth, 0, o]);
+    items.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const buf = this.buf.setPosition(ox, oy).setVisible(true);
+    buf.clear();
+    for (const [, light, o] of items) {
+      if (light) buf.draw([o], -ox, -oy);
+      else buf.erase([o], -ox, -oy);
+    }
+    buf.render();
   }
 
   /** Grade the world for this hour; dt in real seconds for the flame flicker. */
-  update(hour, dt) {
+  update(hour, dt, occluders = []) {
     const sky = skyAt(hour);
     this.night = sky.night;
     this.grade.colorMatrix.set(skyMatrix(sky));
@@ -91,10 +131,12 @@ export default class DayNight {
         continue;
       }
       if (g.kind === 'flame') {
-        g.obj.setVisible(lit > 0).setAlpha(lit);
+        g.obj.setAlpha(lit);
         if (lit > 0) g.obj.setFrame(`f${(Math.floor(this.t * 10) + g.phase) % FLAME_FRAMES}`);
-      } else if (g.kind === 'halo') g.obj.setAlpha(g.k * sky.night).setVisible(sky.night > 0.02);
-      else g.obj.setAlpha(sky.night).setVisible(sky.night > 0.02);
+      } else if (g.kind === 'halo') g.obj.setAlpha(sky.night > 0.02 ? g.k * sky.night : 0);
+      else g.obj.setAlpha(sky.night > 0.02 ? sky.night : 0);
     }
+    if (sky.night > 0.02) this.drawLights(occluders);
+    else this.buf?.setVisible(false);
   }
 }

@@ -212,8 +212,9 @@ export default class PlayScene extends Phaser.Scene {
     for (const o of this.nightBits.get(b.id) ?? []) o.destroy();
     const bits = [];
     const lights = this.artLights[key] ?? [];
-    if (lights.length) bits.push(this.dayNight.addEmit(`${key}-emit`, p.x, p.y, ox, oy).setDepth(1));
-    for (const l of lights) bits.push(this.dayNight.addHalo(p.x + l.x, p.y + l.y + 6, Math.min(0.22, 0.05 * l.n), 0.7));
+    const d = isoDepth(b.x + 0.5, b.y + 0.5);
+    if (lights.length) bits.push(this.dayNight.addEmit(`${key}-emit`, p.x, p.y, ox, oy, d));
+    for (const l of lights) bits.push(this.dayNight.addHalo(p.x + l.x, p.y + l.y + 6, Math.min(0.22, 0.05 * l.n), 0.7, d + 0.5));
     if (b.done) {
       for (const [tx, ty] of torchSpots(b.type, b.x, b.y)) {
         const t = tileToWorld(tx, ty);
@@ -369,7 +370,7 @@ export default class PlayScene extends Phaser.Scene {
     this.syncBuildings();
     this.syncPeople((delta / 1000) * this.speed);
     this.seeThroughTrees(delta / 1000);
-    this.dayNight.update(clock(this.world).hour, delta / 1000);
+    this.dayNight.update(clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // buildings hide lights behind them
 
     for (const e of drainEvents(this.world)) {
       this.ui.toast(e);
