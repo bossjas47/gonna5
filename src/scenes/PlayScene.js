@@ -19,7 +19,7 @@ import { makeBuildings, makePens, penKey, HOUSE_VARIANTS, CROP_STAGES } from '..
 import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
 import { isYoungAnimal } from '../rules/animals.js';
 import { unitMembers, soldiersOf } from '../rules/military.js';
-import { makeVillagers, makeKings, kingSheetKey, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, MERCHANT, MULE, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
+import { makeVillagers, makeKings, kingSheetKey, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, MERCHANT, MULE, BANDIT, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
 import { PAL } from 'pixelfx';
@@ -32,6 +32,8 @@ import * as collectBurst from 'pixelfx/fx/pickups/collect-burst';
 import * as muzzle from 'pixelfx/fx/projectiles/muzzle-pistol';
 import { makeShips, shipKey, SHIP_COLS } from '../art/ships.js';
 import * as swordSlash from 'pixelfx/fx/melee/sword-slash';
+import * as houseFire from '../fx/house-fire.js';
+import { FLAME_FRAMES } from '../art/lights.js';
 
 /** Camera zoom steps (wheel, and pinch snaps to the nearest on release); 0.5 shows a wide area. */
 const ZOOMS = [0.5, 1, 2, 3, 4, 5];
@@ -51,6 +53,10 @@ const EVENT_FX = {
   trade: [coinDrop, { light: 0.4 }],
   gold: [collectBurst, { palette: ['#1f1404', '#3a2606', '#6b480c', '#a07116', '#d3a128', '#f4d65e', '#fff2b0', '#ffffff'], light: 0.5 }], // a miner strikes gold
 };
+
+// hard times (rules/events.js)
+const SICK_TINT = 0x8cc068;
+const HARD_TINT = { burning: 0xe0a080, fire: 0x5a4a44, flood: 0x7a90b8, flooded: 0x8aa8d8, parched: 0xd8c088 };
 
 export default class PlayScene extends Phaser.Scene {
   constructor() {
@@ -495,6 +501,10 @@ export default class PlayScene extends Phaser.Scene {
       seen.add(a.id);
       const rider = a.state === 'ridden' ? riders.get(a.id) : null;
       const ax = rider ? rider.x : a.x, ay = rider ? rider.y : a.y; // the sim moves horses before riders
+      if (a.species === 'bandit') {
+        this.syncBandit(a, dt);
+        continue;
+      }
       let s = this.beasts.get(a.id);
       if (!s) {
         s = { img: this.add.image(0, 0, animalKey(a.species), '0').setOrigin(AFOOT[0] / AW, AFOOT[1] / AH), x: a.x, y: a.y, dist: 0, t: (a.id * 0.37) % 5, flip: (a.id & 1) === 1 };
@@ -524,6 +534,87 @@ export default class PlayScene extends Phaser.Scene {
       if (seen.has(id)) continue;
       s.img.destroy();
       this.beasts.delete(id);
+    }
+  }
+
+  /** A raider (rules/events.js): a villager figure in black and oxblood that walks, strikes and runs off with the loot. */
+  syncBandit(a, dt) {
+    let s = this.beasts.get(a.id);
+    if (!s) {
+      s = { img: this.add.image(0, 0, sheetKey(BANDIT, a.id % PERSON_VARIANTS), '0-0').setOrigin(FOOT[0] / FW, FOOT[1] / FH), x: a.x, y: a.y, dist: 0, t: 0, view: 0, flip: false };
+      this.beasts.set(a.id, s);
+      // they come by night with torches lit: a flame and a warm pool in the light buffer (DayNight), hidden behind buildings
+      s.torch = this.dayNight.source(this.add.image(0, 0, 'torch-flame', 'f0').setOrigin(0.5, 1), 0);
+      this.dayNight.glows.add({ obj: s.torch, k: 1, kind: 'flame', phase: a.id % FLAME_FRAMES });
+      s.glow = this.dayNight.addHalo(0, 0, 0.5, 0.7, 0);
+      const kill = s.img.destroy.bind(s.img);
+      s.img.destroy = () => { s.torch.destroy(); s.glow.destroy(); kill(); };
+    }
+    const dx = a.x - s.x, dy = a.y - s.y;
+    const moved = Math.hypot(dx, dy);
+    const sx = dx - dy, sy = dx + dy;
+    if (Math.abs(sy) > 1e-4) s.view = sy > 0 ? 0 : 1;
+    if (Math.abs(sx) > 1e-4) s.flip = sx < 0;
+    s.x = a.x;
+    s.y = a.y;
+    s.dist += moved;
+    s.t += dt;
+    let col = COLS.idle;
+    if (a.swingT > 0) col = COLS.work + (Math.floor(s.t / 0.2) % 2);
+    else if (moved > 1e-4 && dt > 0) col = (a.raid?.loot ? COLS.carry : COLS.walk) + (Math.floor(s.dist / 0.2) % 4);
+    const p = tileToWorld(a.x, a.y);
+    s.img
+      .setTexture(sheetKey(BANDIT, a.id % PERSON_VARIANTS), `${s.view}-${col}`)
+      .setFlipX(s.flip)
+      .setPosition(p.x, p.y)
+      .setDepth(isoDepth(a.x, a.y) + 1)
+      .setVisible(this.sees(a.x, a.y));
+    const d = isoDepth(a.x, a.y) + 1;
+    s.torch.setPosition(p.x + (s.flip ? -5 : 5), p.y - 13).setDepth(d + 0.1).setVisible(s.img.visible);
+    s.glow.setPosition(p.x, p.y - 2).setDepth(d - 0.1).setVisible(s.img.visible);
+  }
+
+  /**
+   * Hard times on the map (rules/events.js): flames and smoke over burning buildings, charred and flooded ruins,
+   * fields gone pale in a drought, paddies under water.
+   */
+  syncHard() {
+    this.fires ??= new Map();
+    const seen = new Set();
+    for (const city of this.world.cities) {
+      for (const b of city.buildings) {
+        const img = this.buildingSprites.get(b.id);
+        if (img && !Array.isArray(img)) {
+          const tint = b.fire ? HARD_TINT.burning
+            : !b.done && b.ruinedBy ? HARD_TINT[b.ruinedBy]
+            : img.crop && b.type === 'paddy' && city.flood ? HARD_TINT.flooded
+            : img.crop && city.drought ? HARD_TINT.parched : 0;
+          if (img.hardTint !== tint) {
+            img.hardTint = tint;
+            if (tint) img.setTint(tint);
+            else img.clearTint();
+          }
+        }
+        if (!b.fire) continue;
+        seen.add(b.id);
+        const shown = this.sees(b.x + 0.5, b.y + 0.5);
+        let f = this.fires.get(b.id);
+        if (f && f.shown !== shown) { // out of sight: let it go, and light it again when seen
+          f.fx.stop();
+          this.fires.delete(b.id);
+          f = null;
+        }
+        if (!f && shown) {
+          const p = tileToWorld(b.x + 0.5, b.y + 0.5);
+          f = { shown, fx: this.fx.spawn(houseFire, { x: p.x, y: p.y - 2, seed: b.id % 97, height: 16 + Math.min(10, b.fire.hp * 0.5) }) };
+          this.fires.set(b.id, f);
+        }
+      }
+    }
+    for (const [id, f] of this.fires) {
+      if (seen.has(id)) continue;
+      f.fx.stop(); // put out or burned down: the flames die away
+      this.fires.delete(id);
     }
   }
 
@@ -707,7 +798,7 @@ export default class PlayScene extends Phaser.Scene {
 
       const carry = v.carry?.kind;
       const child = isChild(v);
-      const job = child ? CHILD : v.soldier ? (v.arms ? 'soldier' : 'recruit') : v.job === 'hunt' ? 'hunt' : v.job === 'mine' ? 'stone' : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
+      const job = child ? CHILD : v.soldier ? (v.arms ? 'soldier' : 'recruit') : v.job === 'hunt' ? 'hunt' : v.job === 'mine' ? 'stone' : v.job === 'fire' ? 'build' : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
       const variant = leaders.has(v.id) && !child ? LEADER : v.id % PERSON_VARIANTS;
       let col = COLS.idle;
       if ((v.phase === 'working' || v.phase === 'fight') && job !== 'idle' && !child) col = COLS.work + (Math.floor(s.t / 0.3) % 2);
@@ -725,6 +816,11 @@ export default class PlayScene extends Phaser.Scene {
         .setPosition(p.x, p.y)
         .setDepth(isoDepth(v.x, v.y) + 1)
         .setVisible(v.phase !== 'sleep' && !v.aboard && (v.cityId === this.me.id || this.sees(v.x, v.y))); // asleep indoors, at sea, or in the fog
+      if (!!v.sick !== !!s.sick) { // plague: a sickly green
+        s.sick = !!v.sick;
+        if (s.sick) s.body.setTint(SICK_TINT);
+        else s.body.clearTint();
+      }
     }
     for (const [id, s] of this.people) {
       if (seen.has(id)) continue;
@@ -1486,6 +1582,7 @@ export default class PlayScene extends Phaser.Scene {
     if (city.level !== this.zoneLevel) this.drawZone(city);
     this.syncBuildings();
     this.swayCrops(_time);
+    this.syncHard();
     this.syncPeople((delta / 1000) * simRate);
     this.syncCaravans((delta / 1000) * simRate);
     this.syncAnimals((delta / 1000) * simRate);

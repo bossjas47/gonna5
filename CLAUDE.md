@@ -53,6 +53,8 @@ Phaser 4.3 changelog before relying on it.
     The player's build menu (`playerBuild`, `placeBlock`, `buildMenu`, `setAutoBuild`) is in city.js.
   - `king.js`: each player's king (7 races in `RACES`, numbers in `KING`), ARPG sword combat (no skills), levels, respawn; `kingStats()` for the HUD.
   - `roads.js`: dirt paths worn by villagers' steps and stone roads the player drags (`map.road`, numbers in `ROADS`), faster walking; bound via `bindRoads()`.
+  - `events.js`: hard times (numbers in `EVENTS`): bandit raids at night (species `bandit` in `world.animals`), fires that spread between wooden
+    buildings (the `fire` job douses them), plague, drought, flood; `eventStats()` for the UI. `createWorld({ hard: false })` turns them off.
   - `absence.js`: a player who leaves an online room (`away`) hands their towns to the kingdom AI (no wars), and on `back` gets a report of what changed.
   - `commands.js`: every world-changing action as a command (`applyCommand`) with ownership checks, and `worldHash`. Online it is the only way
     to change the world (lockstep): rules must stay deterministic and use only exactly-rounded math (`dist` from iso.js; no hypot, sin, cos, pow).
@@ -83,6 +85,7 @@ Phaser 4.3 changelog before relying on it.
   overview, resources, leader, log; cells are icon + number, names in tap/hover tooltips).
 - `src/fx/FxLayer.js` — runs pixelfx effects in world space (pans/zooms with the camera).
   `this.fx.spawn(mod, { x, y, ...options })` with `import * as mod from 'pixelfx/fx/<category>/<name>'`.
+  Game-made effects in the same format sit beside it (`src/fx/house-fire.js`, a burning roof on pixelfx's fire recipe).
 
 ## Rules of thumb
 

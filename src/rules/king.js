@@ -2,6 +2,7 @@
 // races, which only shapes the king (looks and stats); the town stays the same. Kings fight soldiers and kings
 // of players at war, the rebels of their own colonies, and wild animals (meat for the town). A fallen king rises
 // again at the hall. No Phaser; city.js binds the helpers it shares (see bindKing).
+import { banditFell } from './events.js';
 import { dist } from './iso.js';
 import { atWar } from './naval.js';
 
@@ -115,6 +116,12 @@ function kill(world, k, t) {
     if (i < 0) return;
     world.animals.splice(i, 1);
     for (const v of world.villagers) if (v.animal === o.id) K.stopJob(world, v);
+    if (o.raid) { // a bandit: what he stole goes back to his victims
+      banditFell(world, o);
+      gainXp(world, k, KING.xp.bear);
+      if (home) K.logEvent(world, home, 'army', `ราชา ${k.name} ล้มโจรป่าได้`, Math.floor(o.x), Math.floor(o.y));
+      return;
+    }
     const bear = o.species === 'bear';
     if (home) K.gain(home, 'food', K.SPECIES[o.species].meat);
     gainXp(world, k, bear ? KING.xp.bear : KING.xp.animal);

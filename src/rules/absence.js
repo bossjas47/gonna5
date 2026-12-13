@@ -5,7 +5,7 @@
 import { kingOf, steerKing } from './king.js';
 
 const RES = ['food', 'wood', 'stone', 'gold', 'iron', 'arms'];
-const NOTE = new Set(['war', 'peace', 'levelup', 'revolt', 'colony', 'tribute', 'alert', 'broke', 'hunger', 'leader', 'bear', 'cannon', 'ship']);
+const NOTE = new Set(['war', 'peace', 'levelup', 'revolt', 'colony', 'tribute', 'alert', 'broke', 'hunger', 'leader', 'bear', 'cannon', 'ship', 'bandit', 'fire', 'plague', 'drought', 'flood']);
 const own = (world, p) => world.cities.filter((c) => (c.player ?? 0) === p);
 export const isAway = (world, city) => !!world.away?.includes(city.player ?? 0);
 

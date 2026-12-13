@@ -13,7 +13,9 @@ import { bindColony, colonyEndOfDay, stepUprising, tributeMood, colonyStats } fr
 import {
   bindAnimals, spawnWildlife, stepAnimals, animalsEndOfDay, animalScores, findAnimalWork, arriveAtAnimal, workOnAnimal,
   penAnimal, dropAnimal, maybeRide, dismount, huntBear, wantPen, findPenSpot, growPens, animalStats, ANIMAL, SPECIES, penName,
+  newAnimal, walkPath, hurt,
 } from './animals.js';
+import { bindEvents, eventsEndOfDay, stepEvents, banditStep, banditFell, douse, fieldYield, sickSpeed, eventStats } from './events.js';
 import { bindNaval, wantNaval, planNaval, dockFor, navalScores, shipyardFor, shipwrightWork, stepBoarding, feedAtSea, stepShips, stepNavy, navalEndOfDay, leaveShip, shipUpkeep, navalStats } from './naval.js';
 import {
   bindMilitary, ARMY, INDUSTRY, upkeepOf, isSoldier, soldiersOf, armyBeds, payUpkeep, armyMood, armyEndOfDay, industryScores, scanVeins, isMineTarget, digOre, silverRite, silverForSale,
@@ -93,6 +95,7 @@ export const JOBS = {
   sailor: { name: 'ลูกเรือ', time: 0 },
   soldier: { name: 'ทหาร', time: 0 },
   build: { name: 'ก่อสร้าง', time: 0 },
+  fire: { name: 'ดับไฟ', time: 2 }, // never chosen: the town calls people to a fire (events.js)
   idle: { name: 'ว่าง', time: 0 },
 };
 
@@ -141,7 +144,7 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 // ---------------------------------------------------------------- world
 
 /** cities > 1 founds more towns (other players' stand-ins until multiplayer), far from each other. */
-export function createWorld({ seed = 1, w = 48, h = 48, cities = 1, ai = true } = {}) {
+export function createWorld({ seed = 1, w = 48, h = 48, cities = 1, ai = true, hard = true } = {}) {
   const map = generateMap({ w, h, seed });
   const world = {
     seed,
@@ -156,6 +159,7 @@ export function createWorld({ seed = 1, w = 48, h = 48, cities = 1, ai = true } 
     caravans: [],
     ships: [], // naval.js
     wars: [], // [playerA, playerB] pairs at war (kingdom.js)
+    hard, // bandits, fire, plague, drought and flood (events.js); false for tests of other things
     ai, // other players' towns govern themselves and keep relations (kingdom.js); false freezes them for tests
     humans: [0], // players that are people: no kingdom AI for their towns
     relations: {}, // 'a:b' -> opinion, war, truce (kingdom.js)
@@ -1077,7 +1081,7 @@ function chooseJob(world, city, v) {
   v.waitT = 1 + world.rng.next() * 2;
 }
 
-const NO_RESERVE = new Set(['build', 'herd', 'hunt', 'smelt', 'smith', 'soldier', 'shipwright', 'sailor']); // jobs that hold no tile
+const NO_RESERVE = new Set(['build', 'herd', 'hunt', 'smelt', 'smith', 'soldier', 'shipwright', 'sailor', 'fire']); // jobs that hold no tile
 
 function release(world, v) {
   dropAnimal(world, v);
@@ -1093,7 +1097,7 @@ function walk(world, v, dt) {
   const m = world.map;
   const here = idx(m, Math.floor(v.x), Math.floor(v.y));
   const slow = m.tile[here] === T.FOREST && m.amount[here] > 0 ? WALK_SPEED_FOREST : m.tile[here] === T.WATER ? WADE_SPEED : 1;
-  let budget = WALK_SPEED * slow * roadSpeed(world, here) * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * dt;
+  let budget = WALK_SPEED * slow * roadSpeed(world, here) * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * sickSpeed(v) * dt;
   while (budget > 0 && v.path.length) {
     const [cx, cy] = v.path[0];
     const tx = cx + 0.5;
@@ -1123,6 +1127,7 @@ function harvest(world, city, v) {
   if (v.job === 'shipwright') { // a spell of work on the ship at the head of the queue; stays while there is more
     return shipwrightWork(world, city, v, JOBS.shipwright.time) ? 'stay' : null;
   }
+  if (v.job === 'fire') return douse(world, city, v);
   if (v.job === 'smelt' || v.job === 'smith') {
     release(world, v);
     v.carry = craft(world, city, v);
@@ -1144,7 +1149,7 @@ function harvest(world, city, v) {
       got = Math.min(load, m.berries[i]);
       m.berries[i] -= got;
       if (!m.berries[i]) world.tileChanges.push({ x, y });
-    } else got = load; // farm field
+    } else got = Math.round(load * fieldYield(city, onPaddy(world, city, v) ? 'paddy' : 'farm')); // farm field: less in a drought
   } else if (v.job === 'mine') {
     if (m.amount[i] > 0) {
       const dug = digOre(world, city, i, load);
@@ -1225,7 +1230,7 @@ function stepVillager(world, city, v, dt) {
       if (v.waitT <= 0 || isBedTime(clock(world).hour)) chooseJob(world, city, v); // bedtime does not wait
       break;
     case 'toWork':
-      if (isBedTime(clock(world).hour) && !v.posse) { // a long walk out ran into the night: leave it for tomorrow
+      if (isBedTime(clock(world).hour) && !v.posse && v.job !== 'fire') { // a long walk out ran into the night: leave it for tomorrow
         release(world, v);
         chooseJob(world, city, v);
         break;
@@ -1241,7 +1246,7 @@ function stepVillager(world, city, v, dt) {
         }
         dismount(world, v); // off the horse at the work site: it walks itself home
         v.phase = 'working';
-        v.workT = (JOBS[v.job].time / (traitOf(v).speed ?? 1)) * toolSpeed(v);
+        v.workT = (JOBS[v.job].time / (traitOf(v).speed ?? 1) / sickSpeed(v)) * toolSpeed(v);
         if (v.job === 'food' && onPaddy(world, city, v)) v.workT /= PADDY.speed; // rice by the river comes in faster
       }
       break;
@@ -1284,14 +1289,14 @@ function stepVillager(world, city, v, dt) {
         if (s.progress >= BUILDINGS[s.type].buildTime) finishBuilding(world, city, s);
         break;
       }
-      if (isBedTime(clock(world).hour)) {
+      if (isBedTime(clock(world).hour) && v.job !== 'fire') {
         release(world, v);
         chooseJob(world, city, v);
         break;
       }
       v.workT -= dt;
       if (v.workT <= 0) {
-        if (harvest(world, city, v) === 'stay') v.workT = JOBS[v.job].time / (traitOf(v).speed ?? 1);
+        if (harvest(world, city, v) === 'stay') v.workT = JOBS[v.job].time / (traitOf(v).speed ?? 1) / sickSpeed(v);
         else if (v.job === 'shipwright') stopJob(world, v);
         else goHome(world, city, v);
       }
@@ -1328,6 +1333,7 @@ function stepVillager(world, city, v, dt) {
 
 function finishBuilding(world, city, b) {
   b.done = true;
+  delete b.ruinedBy; // a burnt or flooded building raised again
   for (const v of world.villagers) {
     if (v.cityId === city.id && v.job === 'build') {
       v.job = 'idle';
@@ -1352,7 +1358,7 @@ function endOfDay(world, city) {
   for (const b of city.buildings) {
     if (!b.done) continue;
     const def = BUILDINGS[b.type];
-    if (def.food) gain(city, 'food', def.food);
+    if (def.food) gain(city, 'food', Math.round(def.food * fieldYield(city, b.type)));
     if (def.gold) gain(city, 'gold', def.gold);
   }
   const tax = Math.floor(pop * city.taxRate * 20);
@@ -1440,10 +1446,62 @@ bindAnimals({
     v.job = 'idle';
     goHome(world, city, v);
   },
+  banditStep: (...a) => banditStep(...a),
+  banditFell: (...a) => banditFell(...a),
   sendHunter(world, city, v, bear) {
     release(world, v);
     if (v.carry?.kind === 'plant') v.carry = null;
     if (!huntBear(world, city, v, bear)) stopJob(world, v);
+  },
+});
+
+bindEvents({
+  bfs: (...a) => bfs(...a),
+  isWalkable: (...a) => isWalkable(...a),
+  logEvent: (...a) => logEvent(...a),
+  gain: (...a) => gain(...a),
+  spend: (...a) => spend(...a),
+  clock: (w) => clock(w),
+  radius: (city) => LEVELS[city.level].radius,
+  housing: (city) => housing(city),
+  countDone: (...a) => countDone(...a),
+  riverDist: (...a) => riverDist(...a),
+  isChild: (v) => isChild(v),
+  isElder: (v) => isElder(v),
+  stopJob: (...a) => stopJob(...a),
+  newAnimal: (...a) => newAnimal(...a),
+  walkPath: (...a) => walkPath(...a),
+  hurt: (...a) => hurt(...a),
+  scare(world, v) {
+    const city = world.cities.find((c) => c.id === v.cityId);
+    release(world, v);
+    dropAnimal(world, v);
+    if (v.carry?.kind === 'plant') v.carry = null;
+    v.job = 'idle';
+    goHome(world, city, v);
+  },
+  BUILDINGS,
+  DAY,
+  killVillager(world, city, v, text) {
+    logEvent(world, city, 'death', text, Math.floor(v.x), Math.floor(v.y));
+    removeVillager(world, city, v);
+  },
+  /** Off to a fire with a bucket: to the nearest open tile beside the building, from bed if need be. */
+  sendFirefighter(world, city, v, b) {
+    release(world, v);
+    dropAnimal(world, v);
+    if (v.carry?.kind === 'plant') v.carry = null;
+    dismount(world, v);
+    if (v.onWall) climbDown(world, v);
+    const w = b.w ?? 1, h = b.h ?? 1;
+    const beside = (x, y) => x >= b.x - 1 && y >= b.y - 1 && x <= b.x + w && y <= b.y + h;
+    const found = bfs(world, Math.floor(v.x), Math.floor(v.y), beside, 60);
+    if (!found) return stopJob(world, v);
+    v.job = 'fire';
+    v.fireId = b.id;
+    v.phase = 'toWork';
+    v.path = found.path.slice(1);
+    v.target = { x: found.tx, y: found.ty };
   },
 });
 
@@ -1795,6 +1853,7 @@ function tick(world) {
   stepCaravans(world, TICK);
   stepShips(world, TICK);
   stepAnimals(world, TICK);
+  if (world.hard) stepEvents(world, TICK);
   stepKings(world, TICK);
   stepFog(world, TICK);
   for (const v of world.villagers) {
@@ -1806,6 +1865,7 @@ function tick(world) {
     for (const city of world.cities) endOfDay(world, city);
     growForests(world);
     animalsEndOfDay(world);
+    if (world.hard) eventsEndOfDay(world);
     navalEndOfDay(world);
     roadsEndOfDay(world);
     if (world.ai) kingdomEndOfDay(world);
@@ -1905,7 +1965,7 @@ export function leaderLevel(xp) {
 
 export function cityStats(world, city, viewer = null) {
   const people = city.villagers();
-  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, herd: 0, hunt: 0, smelt: 0, smith: 0, mine: 0, shipwright: 0, sailor: 0, soldier: 0, idle: 0 };
+  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, herd: 0, hunt: 0, smelt: 0, smith: 0, mine: 0, shipwright: 0, sailor: 0, soldier: 0, fire: 0, idle: 0 };
   let children = 0;
   for (const v of people) {
     if (isChild(v)) children += 1;
@@ -1949,6 +2009,7 @@ export function cityStats(world, city, viewer = null) {
     forestTarget: FOREST.target,
     saplings: world.saplings.size,
     animals: animalStats(world, city),
+    events: eventStats(world, city),
     army: armyStats(world, city),
     navy: navalStats(world, city),
     smelter: countDone(city, 'smelter') > 0,

@@ -8,8 +8,8 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace', 'colony', 'tribute', 'revolt']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt', bandit: 'bandit', fire: 'fire', plague: 'plague', drought: 'drought', flood: 'flood' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace', 'colony', 'tribute', 'revolt', 'bandit', 'fire', 'plague', 'drought', 'flood']);
 const BUILD_ICON = { house: 'house', farm: 'farm', paddy: 'paddy', storehouse: 'crate', market: 'market', church: 'church', barracks: 'barracks', smelter: 'smelter', smithy: 'smithy', harbor: 'harbor', shipyard: 'shipyard', road: 'road' };
 const RES = [
   ['food', 'อาหาร'],
@@ -84,6 +84,21 @@ function caravanTip(s) {
   return s.nextCaravan ? `กองคาราวานมาอีก ${s.nextCaravan} วัน` : 'กองคาราวานมาวันนี้';
 }
 
+/** Hard times now (rules/events.js): a row of warning chips that takes the goal meter's place while any lasts. */
+function hazards(e) {
+  if (!e) return '';
+  const chips = [];
+  const chip = (icon, n, tip) => chips.push(`<span class="hz" data-tip="${esc(tip)}">${ico(icon)}${n ? `<b>${n}</b>` : ''}</span>`);
+  if (e.bandits) chip('bandit', e.bandits, `โจรป่าบุกเมือง ${e.bandits} คน · ชาวบ้านรวมตัวกันไล่ ทหารเฝ้ากำแพงช่วยได้มาก`);
+  else if (e.raidTonight) chip('bandit', 0, 'มีโจรป่าซุ่มอยู่ใกล้เมือง คืนนี้อาจบุก');
+  if (e.fires) chip('fire', e.fires, `ไฟไหม้ ${e.fires} หลัง · ชาวบ้านกำลังดับไฟ ไฟลามไปบ้านไม้ที่อยู่ติดกันได้`);
+  if (e.sick) chip('plague', e.sick, `ป่วย ${e.sick} คน · เดินและทำงานช้าลง โบสถ์ช่วยลดการแพร่และการตาย`);
+  if (e.drought) chip('drought', e.drought, `ภัยแล้งอีก ${e.drought} วัน · ไร่ได้ผลน้อยลง ไฟติดง่ายขึ้น`);
+  if (e.flood) chip('flood', e.flood, `น้ำท่วมอีก ${e.flood} วัน · นาข้าวจมน้ำ`);
+  if (e.ruins) chip('build', e.ruins, `อาคารเสียหาย ${e.ruins} หลัง รอสร้างใหม่`);
+  return chips.length ? `<span class="hazards">${chips.join('')}</span>` : '';
+}
+
 function overview(s) {
   const goal = s.next
     ? `เป้าหมาย: เลื่อนเป็น${s.next.name} · ${s.next.needs.length ? `ยังขาด: ${s.next.needs.join(' · ')}` : 'ครบแล้ว เลื่อนขั้นเร็ว ๆ นี้'}`
@@ -99,7 +114,7 @@ function overview(s) {
     <div class="ov-main">
       <div class="namebar" data-tip="${esc(goal)}">
         <span class="name">${esc(s.name)}</span>
-        <span class="goal">${ico('arrow')}<span class="meter"><i style="width:${pct}%"></i></span></span>
+        ${hazards(s.events) || `<span class="goal">${ico('arrow')}<span class="meter"><i style="width:${pct}%"></i></span></span>`}
         <span class="who" data-tip="ผู้นำ ${esc(s.leader?.name ?? '—')}">${ico('crown')}</span>
       </div>
       <div class="grid g4">

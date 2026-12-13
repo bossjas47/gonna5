@@ -11,9 +11,11 @@ export const SPECIES = {
   sheep: { name: 'แกะ', young: 'ลูกแกะ', tame: true, hp: 5, speed: 0.5, meat: 10, product: { gold: 1 }, breed: 0.4, litter: 1, herds: 2, herdSize: 4, habitat: 'grass' },
   goat: { name: 'แพะ', young: 'ลูกแพะ', tame: true, hp: 5, speed: 0.6, meat: 10, product: { food: 2 }, breed: 0.4, litter: 1, herds: 2, herdSize: 3, habitat: 'rock' },
   pig: { name: 'หมู', young: 'ลูกหมู', tame: true, hp: 6, speed: 0.5, meat: 15, product: {}, breed: 0.5, litter: 2, herds: 2, herdSize: 3, habitat: 'forest' },
-  bear: { name: 'หมี', young: 'ลูกหมี', tame: false, hostile: true, hp: 16, speed: 0.5, chase: 1.6, meat: 30, product: {}, breed: 0.15, litter: 1, herds: 2, herdSize: 1, habitat: 'forest' },
+  bear: { name: 'หมี', young: 'ลูกหมี', tame: false, hostile: true, hp: 16, speed: 0.5, chase: 1.6, meat: 30, product: {}, breed: 0.15, litter: 1, herds: 2, herdSize: 1, habitat: 'forest', kill: 'ถูกหมีขย้ำตาย' },
+  // raiders out of the woods at night (events.js): fought like a bear, but never wild game, never bred, drawn as people
+  bandit: { name: 'โจรป่า', young: 'โจรป่า', tame: false, hostile: true, raider: true, hp: 10, speed: 0.9, chase: 1.4, meat: 0, product: {}, breed: 0, litter: 0, herds: 0, herdSize: 0, habitat: 'forest', kill: 'ถูกโจรป่าฆ่าตาย' },
 };
-export const SPECIES_KEYS = Object.keys(SPECIES);
+export const SPECIES_KEYS = Object.keys(SPECIES).filter((k) => !SPECIES[k].raider); // the animals of the land
 
 export const ANIMAL = {
   youngDays: 3, // days before a young animal is grown: it can breed, give milk or wool, or be ridden
@@ -139,7 +141,7 @@ export function spawnWildlife(world) {
 
 // ---------------------------------------------------------------- movement
 
-function walkPath(a, speed, dt) {
+export function walkPath(a, speed, dt) {
   let budget = speed * dt;
   while (budget > 0 && a.path.length) {
     const [cx, cy] = a.path[0];
@@ -257,13 +259,14 @@ function followTrail(v) {
 
 // ---------------------------------------------------------------- bears
 
-function hurt(world, v, n, bear) {
+/** A bear or a bandit hurts villager v. */
+export function hurt(world, v, n, bear) {
   const city = world.cities.find((c) => c.id === v.cityId);
   v.hp -= n;
   v.hurtT = 5;
   if (v.hp <= 0) {
     if (city.villagers().length > 1) {
-      K.killVillager(world, city, v, `${v.name} ถูกหมีขย้ำตาย`);
+      K.killVillager(world, city, v, `${v.name} ${SPECIES[bear.species].kill}`);
       bear.targetId = 0;
       return;
     }
@@ -326,27 +329,35 @@ function bearStep(world, a, dt) {
 
 const rank = (v) => (v.soldier ? (v.arms ? 2 : 1) : 0);
 
-/** A bear close to a town: soldiers first, then the nearest adults (up to POSSE) take up spears and go after it. */
+/**
+ * A bear close to a town: soldiers first, then the nearest adults (up to POSSE) take up spears and go after it.
+ * Bandits: only their own target town answers, two for each, and the alarm gets people out of bed.
+ */
 function rallyPosse(world) {
   const B = ANIMAL.bear;
   for (const a of world.animals) {
-    if (a.species !== 'bear' || a.state !== 'wild') continue;
+    if (!SPECIES[a.species].hostile || a.state !== 'wild') continue;
+    const raider = !!SPECIES[a.species].raider;
     for (const city of world.cities) {
+      if (raider && a.raid?.cityId !== city.id) continue;
+      if (raider && a.raid.phase === 'flee') continue; // let them go
       const d = ringDist(city.hall, Math.floor(a.x), Math.floor(a.y));
       const r = K.radius(city);
       if (d > r + B.threat) {
         if (d > r + B.threat + 4) a.alerted = false;
         continue;
       }
+      const posse = raider ? 2 : B.posse;
       const on = world.villagers.filter((v) => v.cityId === city.id && v.job === 'hunt' && v.animal === a.id).length;
-      if (on >= B.posse) continue;
+      if (on >= posse) continue;
+      const busy = raider ? ['toPen', 'onWall', 'toPost'] : ['sleep', 'toBed', 'toPen', 'onWall', 'toPost'];
       const free = city.villagers()
-        .filter((v) => !K.isChild(v) && !v.posse && v.hp > ANIMAL.bear.retreat && !['sleep', 'toBed', 'toPen', 'onWall', 'toPost'].includes(v.phase))
+        .filter((v) => !K.isChild(v) && !v.posse && !v.aboard && v.job !== 'fire' && v.hp > ANIMAL.bear.retreat && !busy.includes(v.phase))
         // soldiers answer first (armed ones before the rest), then the nearest townsfolk
-        .sort((p, q) => rank(q) - rank(p) || dist(p.x - a.x, p.y - a.y) - dist(q.x - a.x, q.y - a.y))
-        .slice(0, B.posse - on);
+        .sort((p, q) => rank(q) - rank(p) || dist(p.x - a.x, p.y - a.y) - dist(q.x - a.x, q.y - a.y) || p.id - q.id)
+        .slice(0, posse - on);
       for (const v of free) K.sendHunter(world, city, v, a);
-      if (!a.alerted && free.length) {
+      if (!a.alerted && free.length && !raider) {
         a.alerted = true;
         K.logEvent(world, city, 'bear', `หมีบุกมาใกล้${city.name} ชาวบ้านออกไล่ล่า`, Math.floor(a.x), Math.floor(a.y));
       }
@@ -360,7 +371,8 @@ export function stepAnimals(world, dt) {
   for (const a of [...world.animals]) {
     a.swingT = Math.max(0, (a.swingT ?? 0) - dt);
     if (a.state === 'wild') {
-      if (SPECIES[a.species].hostile) bearStep(world, a, dt);
+      if (SPECIES[a.species].raider) K.banditStep(world, a, dt);
+      else if (SPECIES[a.species].hostile) bearStep(world, a, dt);
       else graze(world, a, dt);
     } else if (a.state === 'led') {
       const v = byId(world.villagers, a.leaderId);
@@ -632,8 +644,14 @@ export function workOnAnimal(world, city, v, dt, speed) {
   for (const o of world.villagers) if (o !== v && o.animal === a.id) K.stopJob(world, o);
   v.animal = 0;
   v.posse = false;
-  v.carry = { kind: 'food', n: SPECIES[a.species].meat };
   v.xp += SPECIES[a.species].hostile ? 5 : 1;
+  if (SPECIES[a.species].raider) { // what he stole goes straight back to the store
+    v.carry = null;
+    const loot = K.banditFell(world, a);
+    K.logEvent(world, city, 'army', `${v.name} ล้มโจรป่าได้${loot ? ' ยึดของที่ขโมยคืนมา' : ''}`, Math.floor(a.x), Math.floor(a.y));
+    return 'home';
+  }
+  v.carry = { kind: 'food', n: SPECIES[a.species].meat };
   if (SPECIES[a.species].hostile) K.logEvent(world, city, 'bear', `${v.name} ล้มหมีได้ ได้เนื้อ ${SPECIES.bear.meat}`, Math.floor(a.x), Math.floor(a.y));
   return 'home';
 }

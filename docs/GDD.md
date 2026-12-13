@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.31 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.32 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -60,6 +60,7 @@
 | Multiplayer rooms | in progress | MVP | ล็อกอินชื่อและรหัส เข้าห้องด้วยรหัสห้อง (คนแรกตั้ง) สูงสุด 7 คน คนละเมืองในโลกเดียวกัน ไม่มีเมือง AI · lockstep ผ่าน Cloudflare Worker · คนที่ออก AI ดูแลเมืองให้ (ไม่เริ่มสงคราม) กลับมาเห็นรายงานสิ่งที่เปลี่ยน | [design](features/multiplayer/design.md) |
 | Kings (player mode) | in progress | MVP | ราชาของเมืองเป็นตัวละครหลัก 7 เผ่า (Ice Fire Dragon Shadow Necro Demon Human) บังคับแบบ ARPG ฟันดาบ (ไม่มีสกิล) เลเวล ฟื้นที่ศาลากลาง · ยังไม่มีไอเท็ม | [design](features/kings/design.md) |
 | Roads | implemented | MVP | ทางดินเกิดเองตรงที่ชาวบ้านเดินบ่อย · ถนนหินลากปูจากเมนูสร้าง ไทล์ละหิน 1 · เดินบนถนนเร็วขึ้น | [design](features/roads/design.md) |
+| Hard times | implemented | MVP | โจรป่าบุกกลางคืน (เตือนตอนเช้า ปล้นคลัง จุดไฟ) · ไฟไหม้ลามระหว่างอาคารไม้ ชาวบ้านช่วยดับ · โรคระบาดแพร่ตามบ้านใกล้กัน (โบสถ์ช่วย) · ภัยแล้ง · น้ำท่วมเมืองริมแม่น้ำ | [design](features/events/design.md) |
 | Save and load | idea | later | เซฟ seed + diff ของพื้นดิน + สถานะ sim ลง IndexedDB | — |
 
 ## Milestones
@@ -105,6 +106,8 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.32 (2026-12-13):** [events](features/events/design.md): เหตุร้าย 5 แบบ: โจรป่าบุกกลางคืน ไฟไหม้ลาม โรคระบาด ภัยแล้ง น้ำท่วม · ชิปเตือนในแท็บภาพรวม
+
 **0.31 (2026-12-13):** [building-art](features/building-art/design.md): ไร่และนาข้าวเติบโต 5 ขั้น เอนตามลม เกี่ยวแล้วมีฝุ่นฟาง · [city-panel](features/city-panel/design.md): แผงทุกแท็บเลื่อนได้ (แท็บสัตว์จมบนมือถือ)
 
 **0.30 (2026-12-13):** [city-panel](features/city-panel/design.md): บีบสองนิ้วซูมได้บนมือถือที่ส่ง touch event ก่อน pointer event

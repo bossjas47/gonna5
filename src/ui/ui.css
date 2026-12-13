@@ -327,6 +327,27 @@
   align-items: center;
   gap: 2px;
 }
+.hazards {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.hz {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 3px 0 1px;
+  background: #2a1210;
+  border: 1px solid #6a2a22;
+  animation: hz-pulse 1.2s ease-in-out infinite alternate;
+}
+.hz b {
+  font-size: 11px;
+  color: #ffb08a;
+}
+@keyframes hz-pulse {
+  to { border-color: #c0463a; }
+}
 .meter {
   width: 44px;
   height: 6px;

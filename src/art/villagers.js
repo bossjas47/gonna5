@@ -16,6 +16,7 @@ export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'plant', 'herd', 'hun
 /** Soldiers: 'soldier' is armed (spear, shield, helmet); 'recruit' still waits for arms from the smithy. */
 export const SOLDIER = 'soldier', RECRUIT = 'recruit';
 export const MERCHANT = 'merchant'; // caravan traders: a dark teal coat, a felt hat, a big pack; variants 0..2
+export const BANDIT = 'bandit'; // raiders out of the woods (rules/events.js): a hunter's hood and spear in black and oxblood; variants 0..2
 export const CHILD = 'child'; // a smaller body with a big head; sheets for variants 0..2 only
 export const VARIANTS = 3; // plus variant 3 = the leader
 export const LEADER = 3;
@@ -48,6 +49,7 @@ const P = {
     build: ramp(['#101216', '#2c3139', '#3b414b', '#4b525d']),
     idle: ramp(['#111418', '#343a45', '#434a56', '#545c69']),
     merchant: ramp(['#0a1413', '#1d3533', '#284541', '#345753']),
+    bandit: ramp(['#0c0505', '#2c0f0e', '#3d1513', '#521c18']),
     child: ramp(['#14100a', '#4a3c1c', '#615026', '#7b6732']),
   },
   leaf: ramp(['#0a110a', '#1d2f19', '#2b4523', '#3d5e2c']),
@@ -282,6 +284,8 @@ function basePose(job, col) {
 
 function figure(job, variant, view, col, elder = false, race = null) {
   const R = race ? KING_LOOK[race] : null; // a race king: the leader's build with a race outfit, crown and sword
+  const bandit = job === BANDIT;
+  if (bandit) job = 'hunt'; // a hunter's build, hood and spear
   const child = job === CHILD;
   // a child is about 2/3 as tall with narrower shoulders; the head shrinks less
   const kx = child ? 0.85 : 1, ky = child ? 0.62 : 1;
@@ -292,7 +296,7 @@ function figure(job, variant, view, col, elder = false, race = null) {
   const look = variant % 3;
   const skin = R?.skin ?? P.skin[look];
   const hair = elder ? P.grey : P.hair[(look + (job.length % 2)) % 3];
-  const tunic = R ? R.tunic : P.tunic[job] ?? P.tunic.idle;
+  const tunic = R ? R.tunic : bandit ? P.tunic.bandit : P.tunic[job] ?? P.tunic.idle;
   const cloakP = R ? R.cloak : P.cloak;
   const pz = pose(R ? 'soldier' : job, col);
   const back = view === 1;
@@ -706,6 +710,7 @@ export function makeVillagers() {
   }
   for (let variant = 0; variant < VARIANTS; variant++) out[sheetKey(CHILD, variant)] = sheet(CHILD, variant);
   for (let variant = 0; variant < VARIANTS; variant++) out[sheetKey(MERCHANT, variant)] = sheet(MERCHANT, variant);
+  for (let variant = 0; variant < VARIANTS; variant++) out[sheetKey(BANDIT, variant)] = sheet(BANDIT, variant);
   out.mule = muleSheet();
   return out;
 }

@@ -7,7 +7,7 @@ import { dist } from './iso.js';
 import { soldierVsKing, hurtKing, KING, RACES } from './king.js';
 import { T, idx, inBounds, ORE, ORE_KINDS } from './mapgen.js';
 import { Rng } from './rng.js';
-import { findAnimalWork, huntBear, dismount } from './animals.js';
+import { findAnimalWork, huntBear, dismount, SPECIES } from './animals.js';
 import { atWar } from './naval.js';
 
 export const INDUSTRY = {
@@ -954,7 +954,8 @@ export function climbDown(world, v) {
 function watch(world, city, v) {
   const S = ARMY.sight;
   for (const a of world.animals) {
-    if (a.species !== 'bear' || a.state !== 'wild') continue;
+    if (!SPECIES[a.species].hostile || a.state !== 'wild') continue;
+    if (a.raid && (a.raid.cityId !== city.id || a.raid.phase === 'flee')) continue; // bandits: only ours, and not as they run
     if (dist(a.x - v.x, a.y - v.y) > S) continue;
     a.spotted ??= {};
     if (a.spotted[city.id] && world.time - a.spotted[city.id] < 30) continue;
@@ -968,7 +969,7 @@ function watch(world, city, v) {
       K.release(world, o);
       if (huntBear(world, city, o, a)) n++;
     }
-    K.logEvent(world, city, 'alert', `${v.name} บนกำแพงเห็นหมีใกล้เมือง${n ? ` ทหาร ${n} นายออกไปจัดการ` : ''}`, Math.floor(a.x), Math.floor(a.y));
+    K.logEvent(world, city, 'alert', `${v.name} บนกำแพงเห็น${SPECIES[a.species].name}ใกล้เมือง${n ? ` ทหาร ${n} นายออกไปจัดการ` : ''}`, Math.floor(a.x), Math.floor(a.y));
   }
   for (const c of world.caravans) {
     if (c.cityId !== city.id || c.spotted || dist(c.x - v.x, c.y - v.y) > S) continue;

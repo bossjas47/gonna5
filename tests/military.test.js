@@ -13,7 +13,7 @@ const run = (w, sec, each) => {
 };
 const ring = (c, x, y) => Math.max(Math.abs(x - c.hall.x), Math.abs(y - c.hall.y));
 const town = (seed = 2, days = 12) => {
-  const w = createWorld({ seed });
+  const w = createWorld({ seed, hard: false });
   run(w, DAY * days);
   return { w, c: w.cities[0] };
 };
