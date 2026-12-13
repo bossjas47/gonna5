@@ -1,6 +1,6 @@
 // Buildings preview on real terrain: node tools/buildings-render.mjs [seed] -> records/terrain/buildings.png (3x)
 // WALL=1 shows a walled yard (wall, gates, towers, wall sites, church) instead of the town;
-// ARMY=1 shows the smelter, the smithy and a 3x2 barracks (tents and a yard).
+// RIVER=1 shows rice paddies by a river with desert past it; ARMY=1 shows the smelter, the smithy and a 3x2 barracks (tents and a yard).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodePNG } from '../node_modules/pixelfx/tools/lib/png.mjs';
 import { generateMap, T, idx } from '../src/rules/mapgen.js';
@@ -12,6 +12,10 @@ import { makeBuildings } from '../src/art/buildings.js';
 const seed = Number(process.argv[2] ?? 4);
 const map = generateMap({ seed });
 for (let i = 0; i < map.tile.length; i++) map.tile[i] = T.GRASS; // a clean lawn to judge buildings on
+if (process.env.RIVER) {
+  // RIVER=1: a river two tiles wide with rice paddies on one bank and desert dunes past the other
+  for (let y = 0; y < map.h; y++) for (let x = 13; x < map.w; x++) map.tile[idx(map, x, y)] = x < 15 ? T.WATER : x < 17 ? T.GRASS : T.DESERT;
+}
 if (process.env.NAVY) {
   for (let y = 0; y < map.h; y++) for (let x = 13; x < map.w; x++) map.tile[idx(map, x, y)] = T.WATER;
   for (let y = 0; y < map.h; y++) map.tile[idx(map, 12, y)] = T.SAND;
@@ -47,6 +51,10 @@ if (process.env.NAVY) {
   // NAVY=1: a harbor and a shipyard on a shore, each with its pier on the water tile beside it
   layout.length = 0;
   layout.push(['house0', 10, 9], ['harbor', 12, 9], ['pier', 13, 9], ['shipyard', 12, 12], ['pier', 13, 12]);
+}
+if (process.env.RIVER) {
+  layout.length = 0;
+  layout.push(['paddy', 12, 8], ['paddy', 12, 10], ['paddy', 11, 9], ['farm', 9, 9], ['house0', 10, 11], ['paddy', 15, 12]);
 }
 const rect = process.env.CROP ? JSON.parse(process.env.CROP) : { x: -150, y: 110, w: 300, h: 190 };
 const rgba = bakeRect(ctx, rect);

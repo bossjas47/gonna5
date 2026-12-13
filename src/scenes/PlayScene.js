@@ -4,6 +4,9 @@ import { T, idx, ORE_KINDS } from '../rules/mapgen.js';
 import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST } from '../rules/city.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
+import FogLayer from './FogLayer.js';
+import { fogOf, fogAt, revealAll, knownBuildings, explored, VISIBLE, UNSEEN } from '../rules/fog.js';
+import { CHUNK } from '../terrain/bake.js';
 import DayNight from './DayNight.js';
 import { torchSpots } from '../art/torches.js';
 import { makeProps, VARIANTS } from '../terrain/props.js';
@@ -46,9 +49,15 @@ export default class PlayScene extends Phaser.Scene {
   init() {
     const q = new URLSearchParams(location.search);
     this.seed = Number(q.get('seed')) || (Date.now() % 100000);
-    // ?cities=N: player towns on the map (the others stand in for other players until multiplayer); 2 by default
-    const cities = Math.max(1, Math.min(7, Number(q.get('cities')) || 2));
-    this.world = createWorld({ seed: this.seed, cities });
+    // ?size=N: map side in tiles (2000 by default; under 256 it is the old single island)
+    // ?cities=N: player towns on the map (the others stand in for other players until multiplayer); 7 by default
+    // ?fog=0: no fog of war
+    const size = Math.max(32, Math.min(2000, Number(q.get('size')) || 2000));
+    const cities = Math.max(1, Math.min(7, Number(q.get('cities')) || (size >= 256 ? 7 : 2)));
+    this.world = createWorld({ seed: this.seed, w: size, h: size, cities });
+    this.me = this.world.cities[0];
+    fogOf(this.world, this.me);
+    if (q.get('fog') === '0') revealAll(this.world, this.me);
     this.speed = 1;
     this.selected = null;
     this.picked = new Set(); // soldier ids picked for orders
@@ -65,17 +74,18 @@ export default class PlayScene extends Phaser.Scene {
     const { map } = this.world;
     this.cameras.main.setBackgroundColor(BG);
     this.dayNight = new DayNight(this); // first: it hides every later object from the light camera
-    this.terrain = new TerrainLayer(this, map, GROUND_DEPTH);
+    this.props = new Map(); // tile index -> [tree / rock / bush sprites], only on baked chunks
+    this.terrain = new TerrainLayer(this, map, GROUND_DEPTH, (x0, y0, x1, y1) => explored(this.world, this.me, x0, y0, x1, y1), {
+      ready: (c) => this.eachTile(c, (x, y) => this.drawProps(x, y)), // props come with their ground
+      drop: (c) => this.eachTile(c, (x, y) => this.clearProps(x, y)),
+    });
+    this.fog = new FogLayer(this, this.world, this.me, 9e6);
     this.makePropTextures();
     this.makeBuildingTextures();
     this.makeVillagerTextures();
     this.makeAnimalTextures();
     this.makeShipTextures();
     this.shipSprites = new Map(); // ship id -> { img, t }
-    this.props = new Map(); // tile index -> [tree / rock / bush sprites]
-    for (let y = 0; y < map.h; y++) {
-      for (let x = 0; x < map.w; x++) this.drawProps(x, y);
-    }
 
     this.zone = this.add.graphics().setDepth(GROUND_DEPTH + 1e5);
     this.zoneLevel = -1;
@@ -106,6 +116,7 @@ export default class PlayScene extends Phaser.Scene {
     this.ui.setSeed(this.seed);
 
     this.setupCamera();
+    this.terrain.update(this.view(), Infinity); // the home ground, all at once before the first frame
     this.selectCity(this.world.cities[0]);
     this.uiTimer = 0;
     this.events.once('shutdown', () => this.ui.destroy());
@@ -228,11 +239,24 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   /** Trees, rocks and berry bushes standing on tile (x, y). Forest tiles get one or two trees. */
+  /** Run fn(x, y) on every tile of a terrain chunk. */
+  eachTile(c, fn) {
+    for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) fn(x, y);
+  }
+
+  clearProps(x, y) {
+    const i = idx(this.world.map, x, y);
+    for (const s of this.props.get(i) ?? []) {
+      this.faded.delete(s);
+      s.destroy();
+    }
+    this.props.delete(i);
+  }
+
   drawProps(x, y) {
     const { map } = this.world;
     const i = idx(map, x, y);
-    for (const s of this.props.get(i) ?? []) s.destroy();
-    this.props.delete(i);
+    this.clearProps(x, y);
     const t = map.tile[i];
     const h = (n) => ((x * 73856093) ^ (y * 19349663) ^ (n * 83492791)) >>> 0;
     const spots = [];
@@ -242,6 +266,11 @@ export default class PlayScene extends Phaser.Scene {
     } else if (t === T.STONE && map.amount[i] > 0) spots.push([map.ore[i] ? ORE_KINDS[map.ore[i]].key : 'rock', 0, 0, 0]); // ore veins show their colour
     else if (map.berries[i] > 0) spots.push(['bush', 0, 0, 0]);
     else if (this.world.saplings.has(i)) spots.push(['sapling', 0, 0, 0]);
+    else if (t === T.DESERT && !this.world.occ[i]) { // a cactus or a dry shrub here and there (decoration only)
+      const r = h(21) % 100;
+      if (r < 3) spots.push(['cactus', 0, 0, 0]);
+      else if (r < 7) spots.push(['scrub', 0, 0, 0]);
+    }
     if (!spots.length) return;
     const c = tileToWorld(x + 0.5, y + 0.5);
     const list = spots.map(([kind, dx, dy, n]) => {
@@ -291,10 +320,15 @@ export default class PlayScene extends Phaser.Scene {
     this.zoneLevel = city.level;
   }
 
+  /** Buildings this player knows: its own as they are, other towns' as last seen through the fog. */
+  shownBuildings() {
+    return [...this.me.buildings, ...knownBuildings(this.world, this.me)];
+  }
+
   syncBuildings() {
     const alive = new Set();
-    for (const city of this.world.cities) {
-      for (const b of city.buildings) {
+    {
+      for (const b of this.shownBuildings()) {
         alive.add(b.id);
         const key = this.buildingKey(b);
         let s = this.buildingSprites.get(b.id);
@@ -313,7 +347,7 @@ export default class PlayScene extends Phaser.Scene {
         }
         const p = tileToWorld(b.x + 0.5, b.y + 0.5);
         const [ox, oy] = this.artOrigin[key];
-        const flat = b.type === 'farm' && b.done;
+        const flat = (b.type === 'farm' || b.type === 'paddy') && b.done;
         s = this.add
           .image(p.x, p.y, key)
           .setOrigin(ox, oy)
@@ -390,7 +424,8 @@ export default class PlayScene extends Phaser.Scene {
         .setTexture(animalKey(a.species, isYoungAnimal(a)), `${col}`)
         .setFlipX(s.flip)
         .setPosition(p.x, p.y)
-        .setDepth(isoDepth(ax, ay) + (rider ? 0.5 : 0.8));
+        .setDepth(isoDepth(ax, ay) + (rider ? 0.5 : 0.8))
+        .setVisible(this.sees(ax, ay));
     }
     for (const [id, s] of this.beasts) {
       if (seen.has(id)) continue;
@@ -417,7 +452,8 @@ export default class PlayScene extends Phaser.Scene {
         .setFrame(`${Math.floor(s.t / 0.6) % SHIP_COLS}`)
         .setFlipX((sh.dir ?? 1) < 0)
         .setPosition(Math.round(p.x), Math.round(p.y) + 4 + bob)
-        .setDepth(isoDepth(sh.x, sh.y) + 2);
+        .setDepth(isoDepth(sh.x, sh.y) + 2)
+        .setVisible(sh.cityId === this.me.id || this.sees(sh.x, sh.y));
     }
     for (const [id, s] of this.shipSprites) {
       if (seen.has(id)) continue;
@@ -470,7 +506,7 @@ export default class PlayScene extends Phaser.Scene {
         const sx = dx - dy, sy = dx + dy;
         const p = tileToWorld(x, y);
         const step = walking ? Math.floor((s.dist + back) / 0.2) % 4 : -1;
-        img.setPosition(p.x, p.y).setDepth(isoDepth(x, y) + 1);
+        img.setPosition(p.x, p.y).setDepth(isoDepth(x, y) + 1).setVisible(this.sees(x, y));
         if (Math.abs(sx) > 1e-4) img.setFlipX(sx < 0);
         if (variant < 0) img.setFrame(`${step < 0 ? 0 : 1 + step}`);
         else {
@@ -502,7 +538,10 @@ export default class PlayScene extends Phaser.Scene {
         bits.push(...this.dayNight.addTorch(t.x, t.y, isoDepth(tx, ty)));
       }
     }
+    bits.tile = [b.x + 0.5, b.y + 0.5];
+    bits.own = this.me.buildings.includes(b);
     this.nightBits.set(b.id, bits);
+    this.fogVer = -1; // show or hide the new lights on the next fog pass
   }
 
   /** Trees in front of a villager fade so you can see who walks beneath them. */
@@ -587,7 +626,7 @@ export default class PlayScene extends Phaser.Scene {
         .setFlipX(s.flip)
         .setPosition(p.x, p.y)
         .setDepth(isoDepth(v.x, v.y) + 1)
-        .setVisible(v.phase !== 'sleep' && !v.aboard); // asleep indoors, or at sea
+        .setVisible(v.phase !== 'sleep' && !v.aboard && (v.cityId === this.me.id || this.sees(v.x, v.y))); // asleep indoors, at sea, or in the fog
     }
     for (const [id, s] of this.people) {
       if (seen.has(id)) continue;
@@ -841,6 +880,7 @@ export default class PlayScene extends Phaser.Scene {
     if (this.selectMode && this.picked.size) return this.pick([]);
     if (this.pickedShips.size) return this.pickShips([]);
     for (const city of this.world.cities) {
+      if (city !== this.me && fogAt(this.world, this.me, city.hall.x, city.hall.y) === UNSEEN) continue; // not found yet
       const inside = territory(this.world, city).some((t) => t.x === x && t.y === y);
       if (inside) return this.selectCity(city);
     }
@@ -853,12 +893,35 @@ export default class PlayScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- loop
 
+  /** The world rect the main camera shows now (worldView lags a frame after a scroll or zoom). */
+  view() {
+    const cam = this.cameras.main;
+    const w = cam.width / cam.zoom, h = cam.height / cam.zoom;
+    return { x: cam.scrollX + cam.width / 2 - w / 2, y: cam.scrollY + cam.height / 2 - h / 2, width: w, height: h };
+  }
+
+  /** The player sees tile-space point (x, y) now (not just remembers it). */
+  sees(x, y) {
+    return fogAt(this.world, this.me, Math.floor(x), Math.floor(y)) === VISIBLE;
+  }
+
   update(_time, delta) {
     stepWorld(this.world, (delta / 1000) * this.speed);
 
     for (const { x, y } of this.world.tileChanges.splice(0)) {
       this.terrain.updateTile(x, y);
-      this.drawProps(x, y);
+      if (this.terrain.chunkAt(x, y)) this.drawProps(x, y);
+    }
+    const view = this.view();
+    this.terrain.update(view);
+    this.fog.update(view);
+    const ver = fogOf(this.world, this.me).ver;
+    if (ver !== this.fogVer) { // lights of other towns shine only while someone of ours sees them
+      this.fogVer = ver;
+      for (const bits of this.nightBits.values()) {
+        const on = bits.own || this.sees(...bits.tile);
+        for (const o of bits) if (o.texture?.key !== 'torch-post') o.setVisible(on);
+      }
     }
     const city = this.world.cities[0];
     if (city.level !== this.zoneLevel) this.drawZone(city);
@@ -876,6 +939,7 @@ export default class PlayScene extends Phaser.Scene {
     this.dayNight.update(clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // buildings hide lights behind them
 
     for (const e of drainEvents(this.world)) {
+      if (e.cityId !== this.me.id && !this.sees(e.x + 0.5, e.y + 0.5)) continue; // out of sight, out of mind
       this.ui.toast(e);
       const fx = EVENT_FX[e.type];
       if (fx) {

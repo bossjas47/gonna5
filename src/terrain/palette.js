@@ -12,6 +12,7 @@ export const R = {
   lichen: ramp(['#262c1c', '#2f3722', '#3a4329']),
   water: ramp(['#081014', '#0c161b', '#101e24', '#15272e', '#1b3138', '#233c42', '#2e4a4f']),
   foam: ramp(['#2c3d3f', '#3c4e4e', '#4f605d']),
+  sand: ramp(['#211b13', '#2b2318', '#362c1e', '#423624', '#4f412b', '#5d4d33', '#6c5a3c']), // desert dunes, dusk-dark ochre
   cliff: ramp(['#0e0a08', '#16100c', '#1f1610', '#281d14', '#322419']),
 };
 

@@ -19,6 +19,8 @@ const C = {
   silver: ramp(['#262c33', '#46505b', '#6f7d8a', '#a3b2bf', '#d8e3ea']),
   gold: ramp(['#3a2606', '#6b480c', '#a07116', '#d3a128', '#f4d65e']),
   glint: ramp(['#fff6c8', '#f2f8fb']),
+  cactus: ramp(['#0b100b', '#121c13', '#1a2819', '#22341f', '#2c4126', '#384f2e']),
+  scrub: ramp(['#16120c', '#221b12', '#2e2418', '#3b2f1f']),
 };
 
 /** Run fn(x, y) -> { c, a } | color | 0 over a w x h canvas with pixelfx, return RGBA. */
@@ -231,6 +233,58 @@ function sapling(seed, stage) {
   return { w, h, ox: Math.floor(cx), oy: base + 1, rgba: img };
 }
 
+/**
+ * A desert cactus: a ribbed column with one or two arms bent upwards, lit from the left, a thin needle highlight.
+ * Decoration only (no resource).
+ */
+function cactus(seed, arms) {
+  const w = 15, h = 22;
+  const cx = 7.5, base = h - 3;
+  // a vertical capsule of half-width r from y0 (rounded top) down to y1, lit from the left
+  const col = (x, y, x0, y0, y1, r) => {
+    const px = x + 0.5, py = y + 0.5;
+    if (py > y1) return -1;
+    const dx = (px - x0) / r;
+    const dy = py < y0 ? (y0 - py) / r : 0;
+    if (dx * dx + dy * dy > 1) return -1;
+    return 0.62 - dx * 0.4 - dy * 0.25;
+  };
+  const parts = [(x, y) => col(x, y, cx, 3, base, 2.1)];
+  const armAt = (side, elbow, up) => {
+    const ax = cx + side * 4.6;
+    parts.push((x, y) => {
+      const px = x + 0.5, py = y + 0.5;
+      const lo = Math.min(ax, cx), hi = Math.max(ax, cx);
+      return py >= elbow - 1.1 && py <= elbow + 1.1 && px >= lo && px <= hi ? 0.4 - (py - elbow) * 0.2 : -1;
+    });
+    parts.push((x, y) => col(x, y, ax, elbow - up, elbow + 1, 1.25));
+  };
+  armAt(-1, 12, 5);
+  if (arms > 1) armAt(1, 9, 4);
+  const inside = (x, y) => Math.max(...parts.map((f) => f(x, y)));
+  const body = withOutline(w, h, inside, (x, y, l) => {
+    const rib = (x + (seed & 1)) % 2 === 0 ? -0.1 : 0; // vertical ribs
+    if (rand(x, y, seed) < 0.05) return C.scrub[3]; // a pale needle cluster
+    return dq(C.cactus, l + rib, x, y);
+  });
+  body.edge = C.cactus[0];
+  const img = paint(w, h, (x, y, out) => body(x, y, out) || shadowAt(x, y, cx + 2, base + 1, 5, 1.4, out));
+  return { w, h, ox: Math.floor(cx), oy: base + 1, rgba: img };
+}
+
+/** A low dry desert shrub: a tangle of brown twigs. Decoration only. */
+function scrub(seed) {
+  const w = 12, h = 8;
+  const list = [{ x: 4, y: 5, r: 3, ry: 2.2 }, { x: 7.5, y: 4.5, r: 3, ry: 2.4 }];
+  const inside = (x, y) => (rand(x, y, seed) < 0.3 ? -1 : blobs(list, x, y)); // twiggy: holes in it
+  const img = paint(w, h, (x, y, out) => {
+    const l = inside(x, y);
+    if (l >= 0) return dq(C.scrub, l, x, y);
+    return shadowAt(x, y, 6.5, 6.5, 5, 1.3, out);
+  });
+  return { w, h, ox: 6, oy: 6, rgba: img };
+}
+
 /** All prop textures by key. Variants of the same kind share a prefix: tree0..tree5, rock0..1, bush0. */
 export function makeProps() {
   return {
@@ -241,7 +295,9 @@ export function makeProps() {
     gold0: oreRock(7, 'gold'), gold1: oreRock(29, 'gold'),
     bush0: bush(13),
     sapling0: sapling(41, 0), sapling1: sapling(43, 1),
+    cactus0: cactus(51, 1), cactus1: cactus(57, 2),
+    scrub0: scrub(61), scrub1: scrub(67),
   };
 }
 
-export const VARIANTS = { tree: 6, rock: 2, bush: 1, sapling: 2, iron: 2, silver: 2, gold: 2 };
+export const VARIANTS = { tree: 6, rock: 2, bush: 1, sapling: 2, iron: 2, silver: 2, gold: 2, cactus: 2, scrub: 2 };

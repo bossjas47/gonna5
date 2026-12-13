@@ -1,7 +1,8 @@
 // Terrain as a pixel shader: one color per world pixel, from the map data and pixelfx noise.
 // Sampling happens in "ground space" (tile coords x 16), so the iso projection foreshortens the texture
 // the way real ground recedes; dithering uses screen pixels so ramps stay crisp pixel art.
-import { fbm, noise2, rand, clamp, mix, scale } from 'pixelfx';
+import { clamp, mix, scale } from 'pixelfx';
+import { fbm, noise2, rand } from './fastnoise.js'; // pixelfx's noise, same numbers, without the rest-argument cost
 import { worldToTile } from '../rules/iso.js';
 import { T, idx, inBounds } from '../rules/mapgen.js';
 import { R, FOG } from './palette.js';
@@ -23,7 +24,16 @@ export function prepare(map) {
   const n = map.w * map.h;
   const dist = new Uint8Array(n).fill(255);
   let frontier = [];
-  for (let i = 0; i < n; i++) if (map.tile[i] !== T.WATER) (dist[i] = 0), frontier.push(i);
+  // land is 0; the search starts only from coast tiles (land with water beside it), so a 2000 x 2000 map stays quick
+  for (let i = 0; i < n; i++) {
+    if (map.tile[i] === T.WATER) continue;
+    dist[i] = 0;
+    const x = i % map.w, y = (i / map.w) | 0;
+    if ((x > 0 && map.tile[i - 1] === T.WATER) || (x < map.w - 1 && map.tile[i + 1] === T.WATER) ||
+      (y > 0 && map.tile[i - map.w] === T.WATER) || (y < map.h - 1 && map.tile[i + map.w] === T.WATER) ||
+      (x > 0 && y > 0 && map.tile[i - map.w - 1] === T.WATER) || (x < map.w - 1 && y < map.h - 1 && map.tile[i + map.w + 1] === T.WATER) ||
+      (x > 0 && y < map.h - 1 && map.tile[i + map.w - 1] === T.WATER) || (x < map.w - 1 && y > 0 && map.tile[i - map.w + 1] === T.WATER)) frontier.push(i);
+  }
   for (let d = 1; d <= SHORE && frontier.length; d++) {
     const next = [];
     for (const i of frontier) {
@@ -37,7 +47,29 @@ export function prepare(map) {
     }
     frontier = next;
   }
-  return { map, dist, seed: map.seed * 97 + 13 };
+  // tiles whose 8 neighbours are the same kind: their pixels can skip the border wobble (most of a big map)
+  const same = new Uint8Array(n);
+  for (let y = 1; y < map.h - 1; y++) {
+    for (let x = 1; x < map.w - 1; x++) {
+      const i = y * map.w + x, t = map.tile[i];
+      if (map.tile[i - 1] === t && map.tile[i + 1] === t && map.tile[i - map.w] === t && map.tile[i + map.w] === t &&
+        map.tile[i - map.w - 1] === t && map.tile[i - map.w + 1] === t && map.tile[i + map.w - 1] === t && map.tile[i + map.w + 1] === t) same[i] = 1;
+    }
+  }
+  return { map, dist, same, seed: map.seed * 97 + 13 };
+}
+
+/** After tile (x, y) changes kind: recompute the "same as all neighbours" flag around it. */
+export function refreshTile(ctx, x, y) {
+  const { map, same } = ctx;
+  for (let j = y - 1; j <= y + 1; j++) {
+    for (let i = x - 1; i <= x + 1; i++) {
+      if (i < 1 || j < 1 || i >= map.w - 1 || j >= map.h - 1) continue;
+      const k = j * map.w + i, t = map.tile[k];
+      same[k] = map.tile[k - 1] === t && map.tile[k + 1] === t && map.tile[k - map.w] === t && map.tile[k + map.w] === t &&
+        map.tile[k - map.w - 1] === t && map.tile[k - map.w + 1] === t && map.tile[k + map.w - 1] === t && map.tile[k + map.w + 1] === t ? 1 : 0;
+    }
+  }
 }
 
 const tileAt = (map, x, y) => (inBounds(map, x, y) ? map.tile[idx(map, x, y)] : T.WATER);
@@ -74,6 +106,17 @@ function silt(gx, gy, sx, sy, s, wet) {
   if (rand(sx, sy, s + 12) < 0.025) v += 0.35; // pebble
   else if (rand(sx, sy - 1, s + 12) < 0.025) v -= 0.35; // its shadow
   return dq(R.silt, v, sx, sy);
+}
+
+/** Desert: dune ripples bent by noise, wind-darkened troughs, a few pebbles. */
+function dunes(gx, gy, sx, sy, s) {
+  const warp = fbm(gx / 40, gy / 40, s + 51, 2) * 6;
+  const crest = Math.sin(gx / 9 + gy / 23 + warp);
+  let v = 0.5 + crest * 0.18 + fbm(gx / 16, gy / 16, s + 53, 3) * 0.3;
+  if (crest > 0.93) v += 0.2; // the lit lip of a ridge
+  else if (crest < -0.8) v -= 0.12;
+  if (rand(sx, sy, s + 55) < 0.012) v -= 0.35; // a pebble
+  return dq(R.sand, v, sx, sy);
 }
 
 function slate(gx, gy, sx, sy, s) {
@@ -147,10 +190,12 @@ export function shadeAt(ctx, wx, wy, sx, sy) {
   if (!inBounds(map, x, y)) return 0;
   const gx = tx * 16;
   const gy = ty * 16;
-  const t = lookTile(map, tx, ty, s);
+  const plain = ctx.same?.[idx(map, x, y)] === 1; // wobble reaches at most one tile: nothing to bend here
+  const t = plain ? map.tile[idx(map, x, y)] : lookTile(map, tx, ty, s);
   let c;
 
-  if (t === T.WATER) {
+  if (t === T.WATER && plain) c = water(ctx, gx, gy, sx, sy, tx, ty);
+  else if (t === T.WATER) {
     // earth face of the land just above this pixel?
     for (let k = 1; k <= CLIFF_H; k++) {
       const up = worldToTile(wx, wy - k);
@@ -167,11 +212,20 @@ export function shadeAt(ctx, wx, wy, sx, sy) {
     if (t === T.GRASS) c = grass(gx, gy, sx, sy, s);
     else if (t === T.FOREST) c = forest(gx, gy, sx, sy, s);
     else if (t === T.SAND) c = silt(gx, gy, sx, sy, s, wet);
+    else if (t === T.DESERT) c = dunes(gx, gy, sx, sy, s);
     else c = slate(gx, gy, sx, sy, s);
   }
 
   // overcast: slow cloud shadows, then a cold haze over everything
-  const cloud = fbm(gx / 110, gy / 110, s + 99, 2);
+  // clouds change over tens of tiles: one sample per 4 x 4 screen pixels is plenty (pixels are shaded in rows)
+  const bx = sx >> 2, by = sy >> 2;
+  if (ctx.cbx !== bx || ctx.cby !== by) {
+    const b = worldToTile((bx << 2) + 2, (by << 2) + 2);
+    ctx.cbx = bx;
+    ctx.cby = by;
+    ctx.cloud = fbm(b.tx * 16 / 110, b.ty * 16 / 110, s + 99, 2);
+  }
+  const cloud = ctx.cloud;
   c = scale(c, 0.86 + clamp(cloud + 0.3) * 0.22);
   return mix(c, FOG, 0.1);
 }

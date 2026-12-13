@@ -17,7 +17,7 @@ export const UNSEEN = 0, EXPLORED = 1, VISIBLE = 2;
 export function fogOf(world, city) {
   const m = world.map;
   if (!city.fog) {
-    city.fog = { state: new Uint8Array(m.w * m.h), lit: [], known: new Map(), all: false };
+    city.fog = { state: new Uint8Array(m.w * m.h), lit: [], known: new Map(), all: false, ver: 0 };
     updateFog(world, city);
   }
   return city.fog;
@@ -38,7 +38,18 @@ export function revealAll(world, city) {
 
 /** Other towns' buildings as this town last saw them: [{ id, cityId, type, x, y, w, h, dir, done, species }]. */
 export function knownBuildings(world, city) {
-  return [...fogOf(world, city).known.values()];
+  const f = fogOf(world, city);
+  if (f.all) return world.cities.filter((o) => o !== city).flatMap((o) => o.buildings.map((b) => ({ ...b, cityId: o.id })));
+  return [...f.known.values()];
+}
+
+/** Any tile of the block [x0, x1) x [y0, y1) explored (or in sight). */
+export function explored(world, city, x0, y0, x1, y1) {
+  const f = fogOf(world, city);
+  if (f.all) return true;
+  const w = world.map.w;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (f.state[y * w + x] !== UNSEEN) return true;
+  return false;
 }
 
 function light(world, f, cx, cy, r) {
@@ -74,6 +85,7 @@ function lightBox(world, f, cx, cy, r) {
 /** Recompute what the town sees now; what it saw before stays explored. */
 export function updateFog(world, city) {
   const f = city.fog;
+  f.ver += 1; // the scene redraws the fog when this changes
   for (const i of f.lit) f.state[i] = EXPLORED;
   f.lit = [];
   const R = K.radius(city) + FOG.territory;
@@ -90,7 +102,7 @@ export function updateFog(world, city) {
     if (o === city) continue;
     for (const b of o.buildings) {
       if (f.state[idx(m, b.x, b.y)] !== VISIBLE) continue;
-      f.known.set(b.id, { id: b.id, cityId: o.id, type: b.type, x: b.x, y: b.y, w: b.w ?? 1, h: b.h ?? 1, dir: b.dir, done: b.done, species: b.species, dock: b.dock });
+      f.known.set(b.id, { id: b.id, cityId: o.id, type: b.type, x: b.x, y: b.y, w: b.w ?? 1, h: b.h ?? 1, dir: b.dir, done: b.done, progress: b.progress, species: b.species, dock: b.dock });
     }
   }
   for (const [id, k] of f.known) {

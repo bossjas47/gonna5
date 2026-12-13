@@ -16,6 +16,8 @@ const C = {
   ochre: ramp(['#2e2512', '#3e3218', '#4f401f', '#605027']),
   soil: ramp(['#120e0a', '#19130e', '#211912', '#2a2017', '#33271c']),
   crop: ramp(['#252916', '#30341c', '#3c3f22', '#4a4a29', '#585430']),
+  rice: ramp(['#14200f', '#1c2c14', '#25391a', '#2f4720', '#3a5527']),
+  paddyWater: ramp(['#0b1418', '#101d22', '#16262c', '#1d3136', '#2a4146']),
   iron: ramp(['#0e0f11', '#1a1c1f', '#272a2e']),
   shingle: ramp(['#170c09', '#24130e', '#321b13', '#402318', '#4e2c1e', '#5c3524']), // storehouse roof
   board: ramp(['#1c140d', '#2a1e14', '#382819', '#46331f', '#543d25', '#624a2d']), // weathered barn boards
@@ -578,6 +580,33 @@ function farm(seed) {
   });
 }
 
+/**
+ * Rice paddy: a tile of flooded field split by low earth bunds into four basins, rows of young rice standing in
+ * the water (the sky glints between them), a sluice notch on the river side. Flat, drawn at floor depth like a farm.
+ */
+function paddy(seed) {
+  const w = 34, h = 20, cx = 17, cy = 9;
+  const k = 8;
+  const g = Geo(cx, cy, k);
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // the outer bund: a raised earth rim, lit on the top face
+    const gr = g.ground(px, py);
+    const au = Math.abs(gr.u), av = Math.abs(gr.v);
+    if (au > 0.98 || av > 0.98) return 0;
+    if (au > 0.84 || av > 0.84) return dq(C.soil, 0.55 + (gr.u < 0 || gr.v < 0 ? 0.2 : -0.1) + rand(x, y, seed) * 0.15, x, y);
+    // inner bunds split it into basins
+    if (Math.abs(gr.u) < 0.07 || Math.abs(gr.v) < 0.07) return dq(C.soil, 0.45, x, y);
+    // rice in rows along u, water between
+    const row = ((gr.v + 1) * k * 0.7) % 1.6;
+    if (row < 0.75 && rand(x, y, seed + 3) < 0.7) {
+      const tall = rand(x, y - 1, seed + 3) < 0.7 ? 0.15 : 0; // a blade's dark foot under a lit tip
+      return dq(C.rice, 0.45 + tall + fbm(gr.u * 5, gr.v * 5, seed, 2) * 0.4, x, y);
+    }
+    const glint = rand(x, y, seed + 9) < 0.04 ? 0.5 : 0;
+    return dq(C.paddyWater, 0.45 + fbm(gr.u * 3, gr.v * 3, seed + 5, 2) * 0.3 + glint, x, y);
+  });
+}
+
 // ---------------------------------------------------------------- animal pens
 // A pen is w x h tiles (2..4 each). Its sprite origin is the centre of the rect. It comes in two layers with the
 // same origin: 'back' (the trodden floor, a trough and the two far fences) drawn at floor depth, and 'front'
@@ -1037,6 +1066,7 @@ export function makeBuildings() {
     hall: hall(5),
     market: market(9),
     farm: farm(13),
+    paddy: paddy(17),
     storehouse: storehouse(29),
     church: church(31),
     wallx: wallPiece('x', 37),

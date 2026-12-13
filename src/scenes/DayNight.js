@@ -104,7 +104,7 @@ export default class DayNight {
     const pad = 80; // lights and buildings just off screen can still reach into the view
     const inView = (o) => o.x > ox - pad && o.x < ox + wv.width + pad && o.y > oy - pad && o.y < oy + wv.height + pad * 2;
     const items = [];
-    for (const g of this.glows) if (g.obj.alpha > 0 && inView(g.obj)) items.push([g.obj.depth, 1, g.obj]);
+    for (const g of this.glows) if (g.obj.alpha > 0 && g.obj.visible && inView(g.obj)) items.push([g.obj.depth, 1, g.obj]); // hidden: in the fog
     for (const o of occluders) if (inView(o)) items.push([o.depth, 0, o]);
     items.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const buf = this.buf.setPosition(ox, oy).setVisible(true);

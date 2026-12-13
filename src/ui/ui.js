@@ -103,7 +103,7 @@ function overview(s) {
       <div class="grid g4">
         ${cell('pop', s.pop, `ประชากร ${s.pop} (เด็ก ${s.children} เล่นอยู่รอบศาลากลาง ยังไม่ทำงาน) · ที่อยู่ ${s.housing} · เกิดแล้ว ${s.born} · ตายแล้ว ${s.died}`)}
         ${cell('house', s.houses, 'บ้าน')}
-        ${cell('farm', s.farms, 'ไร่')}
+        ${cell('farm', s.farms + (s.paddies ?? 0), `ไร่ ${s.farms} · นาข้าว ${s.paddies ?? 0} (ริมแม่น้ำ เก็บเกี่ยวเร็วกว่าไร่ 1.5 เท่า)`)}
         ${cell('market', s.markets, `ตลาด · ${caravanTip(s)}`)}
         ${cell('food', s.res.food, 'อาหาร')}
         ${cell('wood', s.res.wood, 'ไม้')}
