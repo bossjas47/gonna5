@@ -8,8 +8,8 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship']);
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
@@ -44,6 +44,7 @@ const TABS = [
   ['resources', 'crate', 'ทรัพยากร'],
   ['animals', 'pen', 'สัตว์'],
   ['army', 'soldier', 'กองทัพ'],
+  ['navy', 'anchor', 'กองทัพเรือ'],
   ['leader', 'crown', 'ผู้นำ'],
   ['log', 'scroll', 'บันทึก'],
 ];
@@ -185,6 +186,55 @@ function army(s) {
 }
 const ARMY_SQUADS_PER = { company: 5, battalion: 20 };
 
+const SHIP_ICON = { boat: 'boat', fishing: 'fishing', merchant: 'merchantship', warship: 'warship' };
+const SHIP_INFO = {
+  boat: 'เรือเล็กอเนกประสงค์: แล่นเร็ว หาปลาได้ ขนทหาร 2 นาย',
+  fishing: 'เรือประมง: ออกหาปลาเป็นอาหาร ปลาในทะเลลึกมีมากกว่าริมฝั่ง ปลาค่อย ๆ กลับมาทุกวัน',
+  merchant: 'เรือสินค้า: ขนของไปขายที่เมืองของผู้เล่นอื่น (มีท่าเรือก็จอดท่า ไม่มีก็จอดเทียบหาด)',
+  warship: 'เรือรบ: ปืนใหญ่ 2 กระบอก ยิงเรือของผู้เล่นที่ทำสงครามด้วย ขนทหาร 20 นาย ยกพลขึ้นบกได้ทุกชายฝั่ง',
+};
+const STATE_NAME = { crew: 'รอลูกเรือ', moored: 'จอดท่า', sail: 'กำลังแล่น', hold: 'ลอยลำ', fish: 'หาปลา', trade: 'ค้าขาย' };
+const SHIP_ORDER_NAME = { auto: 'ให้ AI คุม', moor: 'จอดท่า', stay: 'ลอยลำรอ', move: 'แล่นไปจุดนั้น', patrol: 'ลาดตระเวน', guard: 'ปกป้องน่านน้ำ', land: 'ยกพลขึ้นบก', trade: 'ค้าขาย' };
+const costText = (cost) => Object.entries(cost).map(([k, n]) => `${RES_NAME[k] ?? k} ${n}`).join(' ');
+const RES_NAME = { wood: 'ไม้', stone: 'หิน', gold: 'ทอง', iron: 'เหล็ก', food: 'อาหาร', tools: 'เครื่องมือ', silver: 'เงินแท่ง' };
+
+function navy(s) {
+  const N = s.navy;
+  if (!N.coast) return '<p class="hint">เมืองนี้ไม่มีชายฝั่งทะเลให้สร้างท่าเรือ</p>';
+  const status = [
+    cell('harbor', N.harbor ? '✓' : N.harborPlanned ? '…' : '—', N.harbor ? 'ท่าเรือ: เรือจอด ขนของขึ้นลง เติมเสบียง' : N.harborPlanned ? 'กำลังสร้างท่าเรือ' : 'ยังไม่มีท่าเรือ (สร้างเองเมื่อเป็นเมืองระดับ 1 และอยู่ติดทะเล)'),
+    cell('shipyard', N.shipyard ? '✓' : '—', N.shipyard ? `อู่ต่อเรือ · ช่างต่อเรือ ${N.shipwrights} คน` : 'ยังไม่มีอู่ต่อเรือ (สร้างเองเมื่อสั่งต่อเรือลำแรก)'),
+    cell('crew', N.sailors, 'ลูกเรือ (ชาวบ้านที่อยู่บนเรือ)'),
+    cell('upkeep', N.upkeep, 'ค่าบำรุงเรือต่อวัน (ทอง) · รวมในค่าบำรุงเมือง'),
+  ].join('');
+  const build = N.kinds.map((k) =>
+    `<button data-act="build:${k.kind}" class="${k.ok ? '' : 'off'}" data-tip="${esc(`ต่อ${k.name} · ${costText(k.cost)} · ลูกเรือ ${k.crew} · ${SHIP_INFO[k.kind]}${k.ok ? '' : ` · ${k.why}`}`)}">${ico(SHIP_ICON[k.kind])}<span>${esc(k.name.replace('เรือ', ''))}</span></button>`).join('');
+  const queue = N.queue.map((q, i) =>
+    `<button class="unit" data-act="cancel:${i}" data-tip="${esc(`${q.name} ${Math.round((q.progress / q.build) * 100)}% · แตะเพื่อยกเลิก (คืนของครึ่งหนึ่งถ้าเริ่มต่อแล้ว)`)}">${ico(SHIP_ICON[q.kind])}${bar(q.progress, q.build)}${ico('close')}</button>`).join('');
+  const rows = N.ships.map((sh) => {
+    const fleet = N.fleets.find((f) => f.id === sh.fleet);
+    const tip = `${sh.kindName} "${sh.name}" · ${STATE_NAME[sh.state] ?? sh.state} · คำสั่ง: ${SHIP_ORDER_NAME[sh.order] ?? sh.order}${fleet ? ` · ${fleet.name}` : ''} · ลูกเรือ ${sh.crew}/${sh.needCrew}${Object.keys(sh.cargo).length ? ` · บรรทุก ${costText(sh.cargo)}` : ''} · แตะเพื่อเลือก`;
+    const troops = sh.maxTroops
+      ? `<span class="stepper sm"><button data-act="troops:${sh.id}:-1" data-tip="ลดทหารบนเรือ (ลงได้ที่ท่าหรือริมฝั่ง)">−</button><b data-tip="ทหารบนเรือ / ความจุ">${ico('soldier')}${sh.troops}/${sh.maxTroops}</b><button data-act="troops:${sh.id}:1" data-tip="ส่งทหารขึ้นเรือ (ทหารที่ว่างและไม่ได้เฝ้ากำแพง)">+</button></span>`
+      : '';
+    const sup = `<span class="stepper sm"><button data-act="supply:${sh.id}:-1" data-tip="เสบียงน้อยลง">−</button><b data-tip="${esc(`เสบียงพอ ${sh.daysLeft ?? '—'} วัน · เติมที่ท่าให้พอ ${sh.supplyDays} วัน (คนละ 3 อาหารต่อวัน · ลูกเรือ+ทหาร)`)}">${ico('supplies')}${sh.daysLeft === null ? '—' : sh.daysLeft}/${sh.supplyDays}</b><button data-act="supply:${sh.id}:1" data-tip="เสบียงมากขึ้น">+</button></span>`;
+    return `<div class="srow ${sh.picked ? 'on' : ''}">
+      <button class="unit sname" data-act="ship:${sh.id}" data-tip="${esc(tip)}">${ico(SHIP_ICON[sh.kind])}<span>${esc(sh.name)}</span>${sh.state === 'crew' ? ico('crew', 'warn') : ''}</button>
+      ${bar(sh.hp, sh.maxHp, 'hp')}${troops}${sup}
+    </div>`;
+  }).join('');
+  const fleets = N.fleets.map((f) =>
+    `<button class="unit" data-act="fleet:${f.id}" data-tip="${esc(`${f.name} · ${f.ids.length} ลำ · แตะเพื่อเลือกทั้งกอง`)}">${ico('fleet')}<span>${esc(f.name.replace('กองเรือ ', '#'))}</span><b>${f.ids.length}</b></button><button class="x" data-act="disband:${f.id}" data-tip="ยุบ${esc(f.name)}">${ico('close')}</button>`).join('');
+  return `
+  <div class="army navy">
+    <div class="arow">${status}</div>
+    <div class="urow"><span class="ul">ต่อเรือ</span>${build}${queue}</div>
+    ${rows ? `<div class="ships">${rows}</div>` : '<p class="hint">ยังไม่มีเรือ · กดปุ่มต่อเรือด้านบน (จ่ายของทันที อู่ต่อเรือสร้างเองแล้วต่อตามคิว)</p>'}
+    <div class="urow"><span class="ul">กองเรือ</span>${fleets}<button class="unit" data-act="mkfleet" ${N.pickedShips ? '' : 'disabled'} data-tip="รวมเรือที่เลือกไว้เป็นกองเรือ (เลือกเรือ: แตะเรือบนแผนที่ หรือลากกรอบในโหมดเลือก)">${ico('fleet')}<span>+ จากที่เลือก (${N.pickedShips})</span></button></div>
+  </div>`;
+}
+
+
 const portraits = new Map();
 function portraitUrl(jobKey, elder) {
   const key = `${jobKey}${elder ? '-old' : ''}`;
@@ -261,9 +311,9 @@ function log(s) {
     .join('')}</ul>`;
 }
 
-const RENDER = { overview, resources, animals, army, leader, log };
+const RENDER = { overview, resources, animals, army, navy, leader, log };
 
-export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection }) {
+export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder }) {
   installIcons();
   const root = document.createElement('div');
   root.className = 'ui';
@@ -287,6 +337,15 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       </div>
       <div class="o-sub" hidden></div>
     </div>
+    <div class="orders sorders" hidden>
+      <div class="o-main">
+        <span class="o-n" data-tip="เรือที่เลือก">${ico('fleet')}<b data-ssel>0</b></span>
+        ${[['auto', 'star', 'ให้ AI คุม: เรือประมงหาปลา เรือสินค้าค้าขาย เรือรบปกป้องน่านน้ำหน้าท่า'], ['moor', 'anchor', 'กลับจอดท่า'], ['stay', 'stay', 'ลอยลำรออยู่ตรงนี้'], ['move', 'arrow', 'แล่นไปจุดที่แตะ'], ['patrol', 'patrol', 'ลาดตระเวน: แตะทะเลวางจุด 2–8 จุด แล้วกดเริ่ม'], ['guard', 'guard', 'ปกป้องน่านน้ำ: แตะจุดศูนย์กลาง เรือวนเฝ้าในรัศมี 8 ไทล์'], ['land', 'ashore', 'ยกพลขึ้นบก: แตะชายฝั่ง ทหารบนเรือขึ้นฝั่งแล้วกระจายกำลัง'], ['trade', 'merchantship', 'ค้าขาย: เลือกเมืองปลายทาง']]
+          .map(([k, i, t]) => `<button data-sorder="${k}" data-tip="${t}">${ico(i)}</button>`).join('')}
+        <button data-sorder="clear" data-tip="ยกเลิกการเลือก">${ico('close')}</button>
+      </div>
+      <div class="o-sub" hidden></div>
+    </div>
     <ul class="toasts"></ul>
     <section class="panel" hidden>
       <nav class="tabs">
@@ -307,9 +366,30 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
   let tipTimer = 0;
 
   // the panel and bars swallow pointer events so clicks there don't drag the map
-  const orders = $('.orders');
-  const sub = $('.o-sub');
-  for (const el of [panel, $('.topbar'), orders]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const orders = $('.orders:not(.sorders)');
+  const sub = orders.querySelector('.o-sub');
+  const sorders = $('.sorders');
+  const ssub = sorders.querySelector('.o-sub');
+  for (const el of [panel, $('.topbar'), orders, sorders]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  let spending = null; // ship order waiting for taps: 'move', 'patrol', 'guard', 'land' or 'trade' (choosing a town)
+  sorders.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-sorder], [data-sgo], [data-city]');
+    if (!el) return;
+    if (el.dataset.city !== undefined) return onShipOrder('trade', { cityId: Number(el.dataset.city) });
+    if (el.dataset.sgo) return onShipOrder(el.dataset.sgo === 'start' ? 'patrol-start' : 'cancel');
+    const k = el.dataset.sorder;
+    if (k === 'clear') return onNavy('pickShips', []);
+    onShipOrder(k);
+  });
+  const renderSsub = (points = 0) => {
+    ssub.hidden = !spending;
+    const T = { move: 'แตะทะเลจุดที่จะไป', guard: 'แตะจุดศูนย์กลางน่านน้ำที่จะปกป้อง', land: 'แตะชายฝั่งที่จะยกพลขึ้นบก' };
+    if (spending === 'patrol') ssub.innerHTML = `${ico('patrol')}<span>แตะทะเลวางจุด (${points}/8)</span><button data-sgo="start" ${points < 2 ? 'disabled' : ''}>เริ่ม</button><button data-sgo="cancel">ยกเลิก</button>`;
+    else if (spending === 'trade') {
+      const ps = last?.navy?.partners ?? [];
+      ssub.innerHTML = `${ico('merchantship')}<span>ไปขายที่</span>${ps.map((p) => `<button data-city="${p.id}" data-tip="${esc(p.harbor ? 'มีท่าเรือ' : 'ยังไม่มีท่าเรือ: จอดเทียบหาด')}">${esc(p.name)}</button>`).join('') || '<span class="hint">ยังไม่มีเมืองอื่น</span>'}<button data-city="0" data-tip="เลือกเมืองที่ขายได้ราคาดีเอง">อัตโนมัติ</button><button data-sgo="cancel">ยกเลิก</button>`;
+    } else if (spending) ssub.innerHTML = `${ico({ move: 'arrow', guard: 'guard', land: 'ashore' }[spending])}<span>${T[spending]}</span><button data-sgo="cancel">ยกเลิก</button>`;
+  };
   let pending = null; // 'patrol' (placing points) or 'scatter' (choosing a centre)
   let radius = 5;
 
@@ -323,6 +403,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
     else if (act === 'target') onDraft({ target: Math.max(0, A.target + Number(a)) });
     else if (act === 'unit') onPickUnit(a, Number(b));
     else if (act === 'all') onPickUnit('all', 0);
+    else if (['build', 'cancel', 'troops', 'supply', 'ship', 'fleet', 'disband', 'mkfleet'].includes(act)) onNavy(act, a, b);
   });
   orders.addEventListener('click', (e) => {
     const el = e.target.closest('[data-order], [data-r], [data-go]');
@@ -347,7 +428,10 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       sub.innerHTML = `${ico('scatter')}<span>รัศมี</span>${[3, 5, 8].map((r) => `<button data-r="${r}" class="${r === radius ? 'on' : ''}">${r}</button>`).join('')}<span>แตะจุดศูนย์กลาง</span><button data-go="cancel">ยกเลิก</button>`;
     }
   };
-  const placeOrders = () => orders.classList.toggle('docked', !panel.hidden);
+  const placeOrders = () => {
+    orders.classList.toggle('docked', !panel.hidden);
+    sorders.classList.toggle('docked', !panel.hidden);
+  };
   $('.sel-mode').addEventListener('click', (e) => {
     const on = !e.currentTarget.classList.contains('on');
     e.currentTarget.classList.toggle('on', on);
@@ -418,6 +502,18 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       $('[data-sel]').textContent = n;
       placeOrders();
       if (!n) { pending = null; renderSub(); }
+    },
+    /** Ships picked: show the ship order bar (hidden when none). */
+    setShipSelection(n) {
+      sorders.hidden = n === 0;
+      $('[data-ssel]').textContent = n;
+      placeOrders();
+      if (!n) { spending = null; renderSsub(); }
+    },
+    setShipPending(mode, points = 0) {
+      spending = mode;
+      renderSsub(points);
+      root.querySelectorAll('[data-sorder]').forEach((b) => b.classList.toggle('on', b.dataset.sorder === mode));
     },
     /** The scene is waiting for map taps: 'patrol' (with points placed so far), 'scatter', or null. */
     setPending(mode, points = 0) {

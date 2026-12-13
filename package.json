@@ -17,7 +17,8 @@
     "villagers:render": "node tools/villagers-render.mjs",
     "animals:render": "node tools/animals-render.mjs",
     "daynight:render": "node tools/daynight-render.mjs",
-    "icons:render": "node tools/icons-render.mjs"
+    "icons:render": "node tools/icons-render.mjs",
+    "ships:render": "node tools/ships-render.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0",

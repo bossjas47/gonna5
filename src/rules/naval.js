@@ -257,12 +257,20 @@ const atBerth = (world, city, s) => {
 // ---------------------------------------------------------------- building ships (the player's queue)
 
 /** Player: order a ship. Pays now; the shipyard (planned if missing) builds the queue in order. Returns '' or why not. */
-export function queueShip(world, city, kind) {
+/** Why a ship cannot be ordered now, or '' if it can. */
+export function whyNotShip(world, city, kind) {
   const def = NAVAL.ships[kind];
   if (!def) return 'ไม่มีเรือแบบนี้';
   if (city.level < 1) return 'ต้องเป็นเมืองก่อนจึงจะต่อเรือได้';
   if (!has(city, 'harbor') && !findCoastSpot(world, city)) return 'ไม่มีชายฝั่งใกล้เมือง';
   for (const [k, n] of Object.entries(def.cost)) if ((city.res[k] ?? 0) < n) return `${K.RES_NAME[k] ?? k}ไม่พอ`;
+  return '';
+}
+
+export function queueShip(world, city, kind) {
+  const def = NAVAL.ships[kind];
+  const why = whyNotShip(world, city, kind);
+  if (why) return why;
   for (const [k, n] of Object.entries(def.cost)) K.spend(city, k, n);
   (city.shipQueue ??= []).push({ kind, progress: 0 });
   K.logEvent(world, city, 'ship', `สั่งต่อ${def.name}`, city.hall.x, city.hall.y);
@@ -490,6 +498,10 @@ export function setTroops(world, city, s, n) {
 
 const perDay = (s) => aboard(s) * NAVAL.meals;
 export const supplyTarget = (s) => perDay(s) * s.supplyDays;
+/** Player: how many days of food ship s takes on board at home (1..10). */
+export function setSupplyDays(world, city, s, n) {
+  s.supplyDays = Math.max(1, Math.min(NAVAL.maxSupplyDays ?? 10, Math.floor(n)));
+}
 /** Days the food on board lasts. */
 export const daysLeft = (s) => (perDay(s) ? s.supplies / perDay(s) : Infinity);
 
@@ -998,7 +1010,7 @@ export function sink(world, s) {
     if (shore) disembark(world, city, v, s);
     else K.killVillager(world, city, v);
   }
-  K.logEvent(world, city, 'death', `เรือ "${s.name}" อับปาง`, Math.floor(s.x), Math.floor(s.y));
+  K.logEvent(world, city, 'ship', `เรือ "${s.name}" อับปาง`, Math.floor(s.x), Math.floor(s.y));
 }
 
 // ---------------------------------------------------------------- step
@@ -1125,6 +1137,11 @@ export function navalStats(world, city) {
     fleets: (city.fleets ?? []).map((f) => ({ id: f.id, name: f.name, ids: [...f.ids] })),
     partners: partnersOf(world, city).map((c) => ({ id: c.id, name: c.name, harbor: hasDone(c, 'harbor') })),
     upkeep: shipUpkeep(world, city),
+    kinds: SHIP_KINDS.map((kind) => {
+      const why = whyNotShip(world, city, kind);
+      const d = NAVAL.ships[kind];
+      return { kind, name: d.name, cost: { ...d.cost }, crew: d.crew, ok: !why, why };
+    }),
     shipwrights: world.villagers.filter((v) => v.cityId === city.id && v.job === 'shipwright').length,
     sailors: world.villagers.filter((v) => v.cityId === city.id && v.aboard && !v.soldier).length,
   };

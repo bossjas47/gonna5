@@ -838,6 +838,155 @@ function barracksYard(seed) {
   });
 }
 
+// ---------------------------------------------------------------- harbor and shipyard
+// The land tile holds the building; its dock (the sea tile beside it) gets a pier: a plank deck on posts.
+
+const boardsOf = (x, y, a, z, sd, lit) => {
+  const seam = (a * 3) % 1 < 0.22;
+  return dq(C.board, 0.5 + lit * 0.45 - (seam ? 0.28 : 0) + noise2(Math.floor(a * 3), z * 0.4, sd) * 0.25, x, y);
+};
+
+/** A barrel standing at screen point (bx, by) (its foot): staves, two iron hoops, a lit left side. */
+function barrelAt(px, py, bx, by, x, y) {
+  const dx = px - bx, dy = by - py;
+  if (Math.abs(dx) > 2.6 || dy < 0 || dy > 6.5) return null;
+  const top = dy > 5.4;
+  if (top) return Math.abs(dx) < 2.2 ? dq(C.board, 0.8, x, y) : null;
+  const bulge = 2.2 + Math.sin((dy / 6) * Math.PI) * 0.4;
+  if (Math.abs(dx) > bulge) return null;
+  if (Math.abs(dy - 1.4) < 0.5 || Math.abs(dy - 4.4) < 0.5) return C.iron[2];
+  return dq(C.board, 0.55 - dx * 0.12 - (Math.abs(dx) > bulge - 0.6 ? 0.25 : 0), x, y);
+}
+
+/** Harbor: a plank boathouse with a shingle roof and a wide water door, barrels and a coil of rope outside. */
+function harbor(seed) {
+  const w = 44, h = 48, cx = 22, cy = 34;
+  const k = 7, H = 9, R = 7;
+  const g = Geo(cx, cy, k);
+  const barrels = [[cx + 12, cy + 2], [cx + 15, cy - 1]];
+  const rope = [cx - 13, cy + 4];
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    for (const [bx, by] of barrels) {
+      const b = barrelAt(px, py, bx, by, x, y);
+      if (b) return b;
+    }
+    const ru = (px - rope[0]) / 3.6, rv = (py - rope[1]) / 1.9;
+    const rr = ru * ru + rv * rv;
+    if (rr <= 1 && rr > 0.12) return dq(C.ochre, 0.7 - rv * 0.3 - ((rr * 5) % 1 < 0.3 ? 0.3 : 0), x, y);
+    const f = g.roofFront(px, py, H, R, 0, 1.2);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -1.15 && f.u <= 1.15) return shingles(x, y, f.u, f.s, k, seed);
+    const r = g.onU(px, py, 1);
+    if (r.v >= -1 && r.v <= 1 && r.z >= 0 && r.z <= H + R * (1 - Math.abs(r.v)) * 0.8) {
+      // the water door in the gable end: a dark opening with a rope-hung net
+      if (Math.abs(r.v) < 0.55 && r.z < H - 0.5) {
+        if (Math.abs(r.v) > 0.48 || r.z > H - 1.1) return C.timber[0];
+        const net = ((r.v * 9 + r.z * 0.5) % 1 + 1) % 1 < 0.18 || ((r.v * 9 - r.z * 0.5) % 1 + 1) % 1 < 0.18;
+        return net && r.z > 2 ? dq(C.ochre, 0.35, x, y) : C.timber[0];
+      }
+      return boardsOf(x, y, r.v * 2, r.z, seed, -0.3);
+    }
+    const l = g.onV(px, py, 1);
+    if (l.u >= -1 && l.u <= 1 && l.z >= 0 && l.z <= H) {
+      if (Math.abs(l.u + 0.35) < 0.2 && l.z < 6.5) return Math.abs(l.u + 0.35) > 0.15 || l.z > 6 ? C.timber[0] : boardsOf(x, y, l.u * 6, l.z, seed + 4, -0.1);
+      if (Math.abs(l.u - 0.45) < 0.17 && Math.abs(l.z - 5.5) < 1.3) return windowGlow(x, y, (l.u - 0.45) / 0.17, (l.z - 5.5) / 1.3);
+      const beam = Math.abs(l.z - H + 0.6) < 0.6 || Math.abs(Math.abs(l.u) - 0.97) < 0.04 || l.z < 1;
+      return beam ? dq(C.timber, 0.7, x, y) : boardsOf(x, y, l.u * 2.5, l.z, seed, 0.25);
+    }
+    const b = g.roofBack(px, py, H, R, 0, -1.2);
+    if (b.s >= 0 && b.s <= 1 && b.u >= -1.15 && b.u <= 1.15) return shingles(x, y, b.u, b.s, k, seed, -0.25);
+    const gr = g.ground(px, py);
+    if (gr.v > -1.1 && gr.v < 1.15 && gr.u > -1.1 && gr.u < 2) return SHADOW;
+    return 0;
+  });
+}
+
+/** Shipyard: a timber crane over a slipway with the ribs of a hull on blocks, a stack of logs behind. */
+function shipyard(seed) {
+  const w = 48, h = 60, cx = 24, cy = 44;
+  const k = 7.5;
+  const g = Geo(cx, cy, k);
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // the crane: two legs leaning together to a head, a jib out to the right with a rope and hook
+    const head = [cx - 4, cy - 34];
+    for (const foot of [[cx - 12, cy - 3], [cx + 3, cy + 2]]) {
+      const [d] = segD(px, py, foot[0], foot[1], head[0], head[1]);
+      if (d < 0.9) return dq(C.timber, 0.6 - (foot[0] > cx ? 0.15 : 0), x, y);
+    }
+    const jib = [cx + 14, cy - 31];
+    if (segD(px, py, head[0] - 3, head[1] + 1, jib[0], jib[1])[0] < 0.8) return dq(C.timber, 0.75, x, y);
+    if (Math.abs(px - jib[0] + 0.5) < 0.45 && py > jib[1] && py < cy - 14) return dq(C.ochre, 0.5, x, y);
+    if (Math.abs(px - jib[0] + 1) < 1.3 && py >= cy - 14 && py < cy - 12) return C.iron[2];
+    // the hull on the slip: ribs (bent frames) along a keel, running u from -0.9 to 0.9
+    const keel = g.onV(px, py, 0);
+    if (keel.u > -0.95 && keel.u < 0.95 && keel.z >= 1 && keel.z <= 2.2) return dq(C.board, 0.6, x, y);
+    for (let i = 0; i < 6; i++) {
+      const u0 = -0.75 + i * 0.3;
+      const rib = g.onU(px, py, u0);
+      const half = 0.85 * Math.cos(u0 * 0.9);
+      if (Math.abs(rib.v) <= half + 0.12) {
+        const zc = 2 + 10 * Math.sqrt(Math.max(0, 1 - Math.min(1, (rib.v / half) ** 2)));
+        if (Math.abs(rib.z - zc) < 1.1 && rib.z > 1.5) return dq(C.board, 0.85 - rib.v * 0.25, x, y);
+      }
+    }
+    // planks laid on the first few ribs (the near side, lit)
+    const side = g.onV(px, py, 0.6);
+    if (side.u > -0.8 && side.u < 0.1 && side.z > 2 && side.z < 6) return boardsOf(x, y, side.z / 3, side.u * 9, seed, 0.2);
+    // blocks under the keel
+    for (const bu of [-0.6, 0, 0.6]) {
+      const bl = g.onV(px, py, 0.18);
+      if (Math.abs(bl.u - bu) < 0.12 && bl.z >= 0 && bl.z < 1.2) return C.timber[2];
+    }
+    // a stack of logs at the back left
+    const logs = g.onU(px, py, -0.4);
+    if (logs.v > -1 && logs.v < -0.45 && logs.z >= 0 && logs.z < 5) {
+      const row = Math.floor(logs.z / 1.7);
+      const cxv = ((logs.v + 1) * k) % 1.7;
+      const ring = Math.hypot(cxv - 0.85, (logs.z % 1.7) - 0.85);
+      if (row <= 2 - Math.floor((logs.v + 1) * 2)) return ring < 0.4 ? dq(C.ochre, 0.8, x, y) : dq(C.board, 0.45, x, y);
+    }
+    const gr = g.ground(px, py);
+    if (Math.abs(gr.u) <= 1 && Math.abs(gr.v) <= 1) {
+      const slip = Math.abs(gr.v) < 0.5;
+      if (slip) return boardsOf(x, y, gr.v * 4, gr.u * 3, seed + 3, -0.1); // the slipway's runners
+      return dq(C.soil, 0.45 + fbm(gr.u * 4, gr.v * 4, seed, 2) * 0.3 + (rand(x, y, seed) < 0.08 ? 0.3 : 0), x, y); // sawdust
+    }
+    return 0;
+  });
+}
+function segD(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
+  return [Math.hypot(px - (ax + dx * t), py - (ay + dy * t)), t];
+}
+
+/** A pier over one water tile: a plank deck a little above the water on posts, with a bollard. */
+function pier(seed) {
+  const w = 34, h = 26, cx = 17, cy = 9;
+  const k = 8, Z = 3;
+  const g = Geo(cx, cy, k);
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // the bollard on the near corner
+    const bo = [cx + 6, cy + 4 - Z];
+    if (Math.abs(px - bo[0]) < 1.6 && py < bo[1] + 0.5 && py > bo[1] - 3.5) return py < bo[1] - 2.6 ? C.timber[3] : C.timber[2];
+    const d = g.ground(px, py, Z);
+    if (Math.abs(d.u) <= 0.92 && Math.abs(d.v) <= 0.92) {
+      const edge = Math.abs(d.u) > 0.84 || Math.abs(d.v) > 0.84;
+      return edge ? dq(C.board, 0.3, x, y) : boardsOf(x, y, d.u * 2.4, d.v * 7, seed, 0.25 + noise2(Math.floor(d.u * 7), 1, seed) * 0.1);
+    }
+    // the deck's edges (thickness) and the posts below on the two near sides
+    const fl = g.onV(px, py, 0.92);
+    if (Math.abs(fl.u) <= 0.92 && fl.z >= Z - 1.2 && fl.z <= Z) return C.board[1];
+    const fr = g.onU(px, py, 0.92);
+    if (Math.abs(fr.v) <= 0.92 && fr.z >= Z - 1.2 && fr.z <= Z) return C.board[0];
+    for (const pu of [-0.85, 0, 0.85]) {
+      if (Math.abs(fl.u - pu) < 0.1 && fl.z > -3 && fl.z < Z) return fl.z < -0.5 ? dq(C.timber, 0.2, x, y) : C.timber[2];
+      if (Math.abs(fr.v - pu) < 0.1 && fr.z > -3 && fr.z < Z) return fr.z < -0.5 ? dq(C.timber, 0.15, x, y) : C.timber[1];
+    }
+    return 0;
+  });
+}
+
 /**
  * Night glow of a painted building: { emit, lights }. emit is an RGBA layer holding only the lit window and
  * torch pixels (brightened), drawn unshaded at night; lights are the glowing clusters' centres relative to
@@ -905,6 +1054,9 @@ export function makeBuildings() {
     tent0: tent(73, false),
     tent1: tent(79, true),
     yard: barracksYard(83),
+    harbor: harbor(89),
+    shipyard: shipyard(97),
+    pier: pier(101),
   };
   for (const art of Object.values(all)) Object.assign(art, glowOf(art));
   return all;

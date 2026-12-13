@@ -21,6 +21,9 @@ import * as sunburst from 'pixelfx/fx/holy/sunburst';
 import * as soulRise from 'pixelfx/fx/spawn/soul-rise';
 import * as coinDrop from 'pixelfx/fx/spawn/coin-drop';
 import * as collectBurst from 'pixelfx/fx/pickups/collect-burst';
+import * as muzzle from 'pixelfx/fx/projectiles/muzzle-pistol';
+import { makeShips, shipKey, SHIP_COLS } from '../art/ships.js';
+import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFleet, disbandFleet } from '../rules/naval.js';
 
 const GROUND_DEPTH = -1e6;
 const WALL_TOP = { wall: 13, tower: 24 }; // px a guard stands above the ground on each piece (buildings.js heights)
@@ -43,10 +46,15 @@ export default class PlayScene extends Phaser.Scene {
   init() {
     const q = new URLSearchParams(location.search);
     this.seed = Number(q.get('seed')) || (Date.now() % 100000);
-    this.world = createWorld({ seed: this.seed });
+    // ?cities=N: player towns on the map (the others stand in for other players until multiplayer); 2 by default
+    const cities = Math.max(1, Math.min(7, Number(q.get('cities')) || 2));
+    this.world = createWorld({ seed: this.seed, cities });
     this.speed = 1;
     this.selected = null;
     this.picked = new Set(); // soldier ids picked for orders
+    this.pickedShips = new Set(); // ship ids picked for orders
+    this.shipPending = null; // a ship order waiting for map taps: 'move', 'patrol', 'guard', 'land'
+    this.shipRoute = [];
     this.selectMode = false; // drag boxes pick soldiers instead of panning
     this.pending = null; // waiting for map taps: 'patrol' or 'scatter'
     this.route = [];
@@ -62,6 +70,8 @@ export default class PlayScene extends Phaser.Scene {
     this.makeBuildingTextures();
     this.makeVillagerTextures();
     this.makeAnimalTextures();
+    this.makeShipTextures();
+    this.shipSprites = new Map(); // ship id -> { img, t }
     this.props = new Map(); // tile index -> [tree / rock / bush sprites]
     for (let y = 0; y < map.h; y++) {
       for (let x = 0; x < map.w; x++) this.drawProps(x, y);
@@ -90,6 +100,8 @@ export default class PlayScene extends Phaser.Scene {
       onOrder: (kind, opts) => this.order(kind, opts),
       onSelectMode: (on) => (this.selectMode = on),
       onClearSelection: () => this.pick([]),
+      onNavy: (act, a, b) => this.navyAction(act, a, b),
+      onShipOrder: (kind, opts) => this.shipOrder(kind, opts),
     });
     this.ui.setSeed(this.seed);
 
@@ -145,6 +157,19 @@ export default class PlayScene extends Phaser.Scene {
       this.textures.createCanvas(k, b.w, b.h).context.putImageData(new ImageData(b.rgba, b.w, b.h), 0, 0);
       this.textures.get(k).refresh();
       this.artOrigin[k] = [b.ox / b.w, b.oy / b.h];
+    }
+  }
+
+  /** Ship sheets: frames named by column; origin at the waterline under mid-hull. */
+  makeShipTextures() {
+    this.shipOrigin = {};
+    for (const [key, sh] of Object.entries(makeShips())) {
+      if (this.textures.exists(key)) this.textures.remove(key);
+      const tex = this.textures.createCanvas(key, sh.w, sh.h);
+      tex.context.putImageData(new ImageData(sh.rgba, sh.w, sh.h), 0, 0);
+      for (let col = 0; col < SHIP_COLS; col++) tex.add(`${col}`, 0, col * sh.fw, 0, sh.fw, sh.fh);
+      tex.refresh();
+      this.shipOrigin[key] = [sh.ox / sh.fw, sh.oy / sh.fh];
     }
   }
 
@@ -293,6 +318,11 @@ export default class PlayScene extends Phaser.Scene {
           .image(p.x, p.y, key)
           .setOrigin(ox, oy)
           .setDepth(flat ? GROUND_DEPTH + 2e5 : isoDepth(b.x + 0.5, b.y + 0.5));
+        if ((b.type === 'harbor' || b.type === 'shipyard') && b.done && b.dock) { // a pier on the water tile beside it
+          const d = tileToWorld(b.dock.x + 0.5, b.dock.y + 0.5);
+          const [px, py] = this.artOrigin['b-pier'];
+          s.fronts = [this.add.image(d.x, d.y, 'b-pier').setOrigin(px, py).setDepth(GROUND_DEPTH + 2e5)];
+        }
         this.buildingSprites.set(b.id, s);
         this.syncNight(b, key, p, ox, oy);
       }
@@ -367,6 +397,43 @@ export default class PlayScene extends Phaser.Scene {
       s.img.destroy();
       this.beasts.delete(id);
     }
+  }
+
+  /** Ships: bob on the swell, face the way they sail, the flag and sails stir. */
+  syncShips(dt) {
+    const seen = new Set();
+    for (const sh of this.world.ships) {
+      seen.add(sh.id);
+      const key = shipKey(sh.kind);
+      let s = this.shipSprites.get(sh.id);
+      if (!s) {
+        s = { img: this.add.image(0, 0, key, '0').setOrigin(...this.shipOrigin[key]), t: (sh.id * 0.61) % 7 };
+        this.shipSprites.set(sh.id, s);
+      }
+      s.t += dt;
+      const p = tileToWorld(sh.x, sh.y);
+      const bob = Math.round(Math.sin(s.t * 1.7) * 0.8);
+      s.img
+        .setFrame(`${Math.floor(s.t / 0.6) % SHIP_COLS}`)
+        .setFlipX((sh.dir ?? 1) < 0)
+        .setPosition(Math.round(p.x), Math.round(p.y) + 4 + bob)
+        .setDepth(isoDepth(sh.x, sh.y) + 2);
+    }
+    for (const [id, s] of this.shipSprites) {
+      if (seen.has(id)) continue;
+      s.img.destroy();
+      this.shipSprites.delete(id);
+    }
+    if ([...this.pickedShips].some((id) => !seen.has(id))) this.pickShips([...this.pickedShips]); // sunk
+  }
+
+  /** A cannonball lands: a small white spout and a ring spreading on the water. */
+  splashAt(x, y) {
+    const d = isoDepth(...Object.values(worldToTile(x, y))) + 3;
+    const spout = this.add.rectangle(x, y, 2, 2, 0xc9dde0).setOrigin(0.5, 1).setDepth(d);
+    const ring = this.add.ellipse(x, y, 4, 2).setStrokeStyle(1, 0x7fa6b0, 0.9).setDepth(d - 1);
+    this.tweens.add({ targets: spout, scaleY: 4.5, duration: 140, yoyo: true, ease: 'Quad.easeOut', onComplete: () => spout.destroy() });
+    this.tweens.add({ targets: ring, scaleX: 4, scaleY: 4, alpha: 0, duration: 700, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
   }
 
   /** Merchant caravans: a trader in front, a pack mule and a second trader behind, along the road walked. */
@@ -520,7 +587,7 @@ export default class PlayScene extends Phaser.Scene {
         .setFlipX(s.flip)
         .setPosition(p.x, p.y)
         .setDepth(isoDepth(v.x, v.y) + 1)
-        .setVisible(v.phase !== 'sleep'); // asleep indoors
+        .setVisible(v.phase !== 'sleep' && !v.aboard); // asleep indoors, or at sea
     }
     for (const [id, s] of this.people) {
       if (seen.has(id)) continue;
@@ -547,6 +614,7 @@ export default class PlayScene extends Phaser.Scene {
     const city = this.world.cities[0];
     const ok = new Set(soldiersOf(this.world, city).map((v) => v.id));
     this.picked = new Set(ids.filter((id) => ok.has(id)));
+    if (this.picked.size && this.pickedShips.size) this.pickShips([]);
     if (!this.picked.size) this.setPending(null);
     this.ui.setSelection(this.picked.size);
   }
@@ -578,6 +646,20 @@ export default class PlayScene extends Phaser.Scene {
 
   /** A tap on the map while an order waits for one. Returns true if it was used. */
   tapForOrder(x, y) {
+    if (this.shipPending) {
+      const city = this.world.cities[0];
+      const ids = [...this.pickedShips];
+      if (this.shipPending === 'patrol') {
+        if (this.shipRoute.length < 8) this.shipRoute.push([x, y]);
+        this.ui.setShipPending('patrol', this.shipRoute.length);
+        return true;
+      }
+      if (this.shipPending === 'trade') return true;
+      const n = orderShips(this.world, city, ids, { kind: this.shipPending, x, y });
+      if (!n && this.shipPending === 'land') this.ui.toast({ type: 'ship', text: 'ไม่มีทหารบนเรือที่เลือก' });
+      this.setShipPending(null);
+      return true;
+    }
     if (!this.pending) return false;
     const city = this.world.cities[0];
     if (this.pending === 'patrol') {
@@ -588,6 +670,74 @@ export default class PlayScene extends Phaser.Scene {
     orderSoldiers(this.world, city, [...this.picked], { kind: 'scatter', x, y, r: this.radius });
     this.setPending(null);
     return true;
+  }
+
+  // ---------------------------------------------------------------- ships: picking, orders and the navy tab
+
+  pickShips(ids) {
+    const own = new Set(this.world.ships.filter((s) => s.cityId === this.world.cities[0].id).map((s) => s.id));
+    this.pickedShips = new Set(ids.filter((id) => own.has(id)));
+    if (this.pickedShips.size && this.picked.size) this.pick([]); // one kind of selection at a time
+    if (!this.pickedShips.size) this.setShipPending(null);
+    this.ui.setShipSelection(this.pickedShips.size);
+  }
+
+  setShipPending(mode) {
+    this.shipPending = mode;
+    this.shipRoute = [];
+    this.ui.setShipPending(mode, 0);
+  }
+
+  shipOrder(kind, opts = {}) {
+    const city = this.world.cities[0];
+    const ids = [...this.pickedShips];
+    if (kind === 'cancel') return this.setShipPending(null);
+    if (['move', 'patrol', 'guard', 'land'].includes(kind) || (kind === 'trade' && opts.cityId === undefined)) return this.setShipPending(kind);
+    if (kind === 'patrol-start') {
+      orderShips(this.world, city, ids, { kind: 'patrol', route: this.shipRoute.map((p) => [...p]) });
+      return this.setShipPending(null);
+    }
+    this.setShipPending(null);
+    orderShips(this.world, city, ids, kind === 'trade' ? { kind, cityId: opts.cityId } : { kind });
+  }
+
+  navyAction(act, a, b) {
+    const w = this.world;
+    const city = w.cities[0];
+    const ship = (id) => w.ships.find((s) => s.id === Number(id) && s.cityId === city.id);
+    if (act === 'build') {
+      const why = queueShip(w, city, a);
+      if (why) this.ui.toast({ type: 'ship', text: why });
+    } else if (act === 'cancel') cancelShip(w, city, Number(a));
+    else if (act === 'troops') { const s = ship(a); if (s) setTroops(w, city, s, s.troops.length + Number(b)); }
+    else if (act === 'supply') { const s = ship(a); if (s) setSupplyDays(w, city, s, s.supplyDays + Number(b)); }
+    else if (act === 'ship') this.pickShips([Number(a)]);
+    else if (act === 'pickShips') this.pickShips(a);
+    else if (act === 'fleet') this.pickShips(city.fleets?.find((f) => f.id === Number(a))?.ids ?? []);
+    else if (act === 'disband') disbandFleet(city, Number(a));
+    else if (act === 'mkfleet') { const f = createFleet(w, city, [...this.pickedShips]); if (f) this.ui.toast({ type: 'ship', text: `ตั้ง${f.name} · ${f.ids.length} ลำ` }); }
+    if (this.selected) this.ui.updateCity(this.stats(this.selected));
+  }
+
+  /** cityStats plus what only the scene knows (the ships picked), for the panel. */
+  stats(city) {
+    const st = cityStats(this.world, city);
+    st.navy.pickedShips = this.pickedShips.size;
+    for (const sh of st.navy.ships) sh.picked = this.pickedShips.has(sh.id);
+    return st;
+  }
+
+  /** The player's ships whose sprite lies inside a world-space rectangle. */
+  shipsIn(x0, y0, x1, y1) {
+    const out = [];
+    for (const sh of this.world.ships) {
+      if (sh.cityId !== this.world.cities[0].id) continue;
+      const s = this.shipSprites.get(sh.id);
+      if (!s) continue;
+      const { x, y } = s.img;
+      if (x >= x0 - 8 && x <= x1 + 8 && y - 18 <= y1 && y + 2 >= y0) out.push(sh.id);
+    }
+    return out;
   }
 
   /** Soldiers whose sprite stands inside a world-space rectangle (or, for a click, the nearest one under it). */
@@ -614,7 +764,13 @@ export default class PlayScene extends Phaser.Scene {
       g.lineStyle(1, color, 0.9);
       g.strokeEllipse(s.body.x, s.body.y, 12, 6);
     }
-    const route = this.pending === 'patrol' ? this.route : [];
+    for (const id of this.pickedShips) {
+      const s = this.shipSprites.get(id);
+      if (!s) continue;
+      g.lineStyle(1, color, 0.9);
+      g.strokeEllipse(s.img.x, s.img.y - 1, 26, 10);
+    }
+    const route = this.pending === 'patrol' ? this.route : this.shipPending === 'patrol' ? this.shipRoute : [];
     if (route.length) {
       const pts = route.map(([x, y]) => tileToWorld(x + 0.5, y + 0.5));
       g.lineStyle(1, color, 0.6);
@@ -659,8 +815,11 @@ export default class PlayScene extends Phaser.Scene {
     this.input.on('pointerup', (ptr) => {
       if (drag && drag.boxing && drag.moved) {
         this.box.clear();
-        const ids = this.soldiersIn(Math.min(drag.wx, ptr.worldX), Math.min(drag.wy, ptr.worldY), Math.max(drag.wx, ptr.worldX), Math.max(drag.wy, ptr.worldY));
-        this.pick(ptr.event?.shiftKey && !this.selectMode ? [...this.picked, ...ids] : ids);
+        const r = [Math.min(drag.wx, ptr.worldX), Math.min(drag.wy, ptr.worldY), Math.max(drag.wx, ptr.worldX), Math.max(drag.wy, ptr.worldY)];
+        const ids = this.soldiersIn(...r);
+        const ships = ids.length ? [] : this.shipsIn(...r); // a box over water picks ships
+        if (ships.length) this.pickShips(ptr.event?.shiftKey && !this.selectMode ? [...this.pickedShips, ...ships] : ships);
+        else this.pick(ptr.event?.shiftKey && !this.selectMode ? [...this.picked, ...ids] : ids);
       } else if (drag && !drag.moved) this.clickAt(ptr.worldX, ptr.worldY);
       drag = null;
     });
@@ -677,7 +836,10 @@ export default class PlayScene extends Phaser.Scene {
     if (this.tapForOrder(x, y)) return;
     const hit = this.soldiersIn(wx - 5, wy - 2, wx + 5, wy + 16)[0]; // tapping a soldier picks them
     if (hit) return this.pick([hit]);
+    const boat = this.shipsIn(wx, wy, wx, wy)[0]; // tapping a ship picks it
+    if (boat) return this.pickShips([boat]);
     if (this.selectMode && this.picked.size) return this.pick([]);
+    if (this.pickedShips.size) return this.pickShips([]);
     for (const city of this.world.cities) {
       const inside = territory(this.world, city).some((t) => t.x === x && t.y === y);
       if (inside) return this.selectCity(city);
@@ -686,7 +848,7 @@ export default class PlayScene extends Phaser.Scene {
 
   selectCity(city) {
     this.selected = city;
-    this.ui.openCity(cityStats(this.world, city));
+    this.ui.openCity(this.stats(city));
   }
 
   // ---------------------------------------------------------------- loop
@@ -704,6 +866,7 @@ export default class PlayScene extends Phaser.Scene {
     this.syncPeople((delta / 1000) * this.speed);
     this.syncCaravans((delta / 1000) * this.speed);
     this.syncAnimals((delta / 1000) * this.speed);
+    this.syncShips((delta / 1000) * this.speed);
     this.seeThroughTrees(delta / 1000);
     if (this.picked.size) { // the dead and the discharged drop out
       const alive = new Set(soldiersOf(this.world, this.world.cities[0]).map((v) => v.id));
@@ -720,6 +883,11 @@ export default class PlayScene extends Phaser.Scene {
         this.fx.spawn(fx[0], { x: p.x, y: p.y, ...fx[1] });
       }
       if (e.type === 'levelup') this.cameras.main.shake(200, 0.004);
+      if (e.type === 'cannon') { // a broadside: smoke at the gun, a splash by the target
+        const p = tileToWorld(e.x + 0.5, e.y + 0.5), t = tileToWorld(e.tx, e.ty);
+        this.fx.spawn(muzzle, { x: p.x, y: p.y + 2, height: 5, flip: t.x < p.x, seed: (e.x * 7 + e.y) % 97, light: 0.4 });
+        this.time.delayedCall(300, () => this.splashAt(t.x, t.y + 4));
+      }
     }
     this.fx.update(delta);
 
@@ -729,7 +897,7 @@ export default class PlayScene extends Phaser.Scene {
       this.uiTimer = 250;
       const c = clock(this.world);
       this.ui.setDay(this.world.day, c.hour);
-      if (this.selected) this.ui.updateCity(cityStats(this.world, this.selected));
+      if (this.selected) this.ui.updateCity(this.stats(this.selected));
     }
   }
 }

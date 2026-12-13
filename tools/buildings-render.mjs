@@ -12,6 +12,10 @@ import { makeBuildings } from '../src/art/buildings.js';
 const seed = Number(process.argv[2] ?? 4);
 const map = generateMap({ seed });
 for (let i = 0; i < map.tile.length; i++) map.tile[i] = T.GRASS; // a clean lawn to judge buildings on
+if (process.env.NAVY) {
+  for (let y = 0; y < map.h; y++) for (let x = 13; x < map.w; x++) map.tile[idx(map, x, y)] = T.WATER;
+  for (let y = 0; y < map.h; y++) map.tile[idx(map, 12, y)] = T.SAND;
+}
 const ctx = prepare(map);
 const b = makeBuildings();
 const layout = [['hall', 10, 10], ['house0', 8, 12], ['house1', 12, 8], ['house2', 13, 11], ['market', 10, 13], ['farm', 7, 9], ['storehouse', 12, 15], ['farm', 8, 8], ['site0', 13, 14], ['site1', 14, 13], ['site2', 15, 12]];
@@ -38,6 +42,11 @@ if (process.env.ARMY) {
     const x = bx + i, y = by + j;
     layout.push([i === bw - 1 && j === bh - 1 ? 'yard' : `tent${(x + y) % 2}`, x, y]);
   }
+}
+if (process.env.NAVY) {
+  // NAVY=1: a harbor and a shipyard on a shore, each with its pier on the water tile beside it
+  layout.length = 0;
+  layout.push(['house0', 10, 9], ['harbor', 12, 9], ['pier', 13, 9], ['shipyard', 12, 12], ['pier', 13, 12]);
 }
 const rect = process.env.CROP ? JSON.parse(process.env.CROP) : { x: -150, y: 110, w: 300, h: 190 };
 const rgba = bakeRect(ctx, rect);

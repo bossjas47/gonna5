@@ -731,3 +731,53 @@
     padding: 2px 3px;
   }
 }
+
+/* navy: harbor and shipyard state, ship orders (queue), one row per ship, fleets */
+.panel .body:has(.navy) {
+  overflow-y: auto;
+}
+.army button.off {
+  opacity: 0.45;
+}
+.navy .ships {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.srow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+}
+.srow.on .sname {
+  background: #6b5320;
+  color: #fff3c4;
+}
+.srow .sname {
+  min-width: 120px;
+}
+.srow .bar.hp {
+  flex: 0 0 48px;
+}
+.navy .unit .bar {
+  flex: 0 0 36px;
+}
+.stepper.sm b {
+  min-width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.army .stepper.sm button {
+  min-width: 24px;
+  height: 24px;
+}
+.army button.x {
+  padding: 0 2px;
+  margin-left: -2px;
+}
+.ico.warn {
+  filter: drop-shadow(0 0 2px #e0564f);
+}
