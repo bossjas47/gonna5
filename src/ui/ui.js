@@ -117,7 +117,7 @@ function resources(s) {
   <div class="res">
     <div class="rcols">${RES.map(col).join('')}</div>
     <div class="grid g4">
-      ${cell('house', s.houses, 'บ้าน')}${cell('farm', s.farms, 'ไร่ (ให้อาหารทุกวัน)')}${cell('market', s.markets, 'ตลาด (ให้ทองทุกวัน)')}${cell('hall', s.buildings, 'อาคารทั้งหมด')}
+      ${cell('house', s.houses, 'บ้าน')}${cell('farm', s.farms, 'ไร่ (ให้อาหารทุกวัน)')}${cell('market', s.markets, 'ตลาด (ให้ทองทุกวัน)')}${cell('crate', `${s.storehouses}/${s.maxStorehouses}`, `คลังสินค้า (+100 ที่เก็บต่อชนิด) · เมืองสร้างเองเมื่อคลังใกล้เต็ม · อาคารทั้งหมด ${s.buildings}`)}
     </div>
   </div>`;
 }

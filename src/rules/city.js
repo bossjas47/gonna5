@@ -18,8 +18,11 @@ export const ELDER_DAYS = 45; // from this age a villager is old: grey hair and 
 export const WALK_SPEED_ELDER = 0.7; // speed factor for the old
 export const LIFESPAN = [55, 75]; // days: each villager dies of old age at an age drawn from this range
 
-/** Max stock per resource: the hall's storage grows with the city level. */
-export const storageCap = (city) => 100 + city.level * 150;
+/** Max stock per resource: the hall's storage grows with the city level, and each storehouse adds more. */
+export const storageCap = (city) => 100 + city.level * 150 + countDone(city, 'storehouse') * BUILDINGS.storehouse.storage;
+/** Storehouses a city may have: 2 per level (village 2, town 4, city 6). */
+export const maxStorehouses = (city) => 2 * (city.level + 1);
+const STORE_FULL = 0.9; // a resource this close to the cap asks for a storehouse
 
 export const LEVELS = [
   { key: 'village', name: 'หมู่บ้าน', radius: 5, houses: 0, pop: 0 },
@@ -32,6 +35,7 @@ export const BUILDINGS = {
   house: { name: 'บ้าน', cost: { wood: 30 }, buildTime: 12, housing: 4 },
   farm: { name: 'ไร่', cost: { wood: 20 }, buildTime: 8, food: 24 },
   market: { name: 'ตลาด', cost: { wood: 30, stone: 20 }, buildTime: 15, gold: 20, minLevel: 1 },
+  storehouse: { name: 'คลังสินค้า', cost: { wood: 40, stone: 10 }, buildTime: 14, storage: 100 },
 };
 
 export const JOBS = {
@@ -350,6 +354,9 @@ function affordable(city, type) {
   return Object.entries(cost).every(([k, n]) => city.res[k] >= n);
 }
 
+/** Wood, stone or food is nearly at the cap. */
+const storeFull = (city) => ['wood', 'stone', 'food'].some((k) => city.res[k] >= storageCap(city) * STORE_FULL);
+
 function planConstruction(world, city) {
   if (site(city)) return;
   const pop = city.villagers().length;
@@ -358,6 +365,7 @@ function planConstruction(world, city) {
   let want = null;
   if (pop >= cap - 1) want = 'house';
   else if (farms * BUILDINGS.farm.food < pop && city.res.food < pop * 6) want = 'farm';
+  else if (storeFull(city) && city.buildings.filter((b) => b.type === 'storehouse').length < maxStorehouses(city)) want = 'storehouse';
   else if (city.level >= 1 && countDone(city, 'market') === 0) want = 'market';
   else if (pop >= cap - 4) want = 'house';
   if (!want || !affordable(city, want)) return;
@@ -794,6 +802,8 @@ export function cityStats(world, city) {
     houses: countDone(city, 'house'),
     farms: countDone(city, 'farm'),
     markets: countDone(city, 'market'),
+    storehouses: countDone(city, 'storehouse'),
+    maxStorehouses: maxStorehouses(city),
     buildings: city.buildings.filter((b) => b.done).length,
     site: s && { name: BUILDINGS[s.type].name, pct: Math.floor((s.progress / BUILDINGS[s.type].buildTime) * 100) },
     res: { ...city.res },

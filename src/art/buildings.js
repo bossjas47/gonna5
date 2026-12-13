@@ -17,6 +17,8 @@ const C = {
   soil: ramp(['#120e0a', '#19130e', '#211912', '#2a2017', '#33271c']),
   crop: ramp(['#252916', '#30341c', '#3c3f22', '#4a4a29', '#585430']),
   iron: ramp(['#0e0f11', '#1a1c1f', '#272a2e']),
+  shingle: ramp(['#170c09', '#24130e', '#321b13', '#402318', '#4e2c1e', '#5c3524']), // storehouse roof
+  board: ramp(['#1c140d', '#2a1e14', '#382819', '#46331f', '#543d25', '#624a2d']), // weathered barn boards
 };
 const SHADOW = (105 << 24) >>> 0; // black, ~41% alpha: real translucency
 const EDGE = C.timber[0];
@@ -298,6 +300,79 @@ function market(seed) {
   });
 }
 
+/** Storehouse: a plank barn on a stone footing, a shingled roof, wide double doors and crates by the wall. */
+/** Wooden shingles in staggered rows, reddish brown, so a storehouse reads apart from the thatched houses. */
+function shingles(x, y, u, s2, k, seed, shade = 0) {
+  const row = Math.floor(s2 * 6);
+  const off = row % 2 ? 0.5 : 0;
+  const joint = Math.abs(((u * k) / 2.5 + off) % 1) < 0.16 || (s2 * 6) % 1 < 0.2;
+  let v = 0.6 - s2 * 0.25 + shade + noise2(row, Math.floor((u * k) / 2.5 + off), seed) * 0.2;
+  if (joint) v -= 0.3;
+  if (s2 < 0.07) v -= 0.25; // ridge board
+  return dq(C.shingle, v, x, y);
+}
+
+function storehouse(seed) {
+  const w = 48, h = 50, cx = 24, cy = 37;
+  const k = 7.6, H = 11, R = 8;
+  const g = Geo(cx, cy, k);
+  const crates = [[1.3, 0.6, 3.4], [1.3, 0.05, 3.4]]; // (u, v, top z) beside the right wall
+  const boards = (x, y, a, z, sd, lit) => {
+    const seam = (a * 3) % 1 < 0.22;
+    return dq(C.board, 0.5 + lit * 0.45 - (seam ? 0.28 : 0) + noise2(Math.floor(a * 3), z * 0.4, sd) * 0.25, x, y);
+  };
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // crates: small boxes stacked against the shaded wall
+    for (const [cu, cv, top] of crates) {
+      const half = 0.28;
+      const fl = g.onV(px, py, cv + half);
+      if (fl.u >= cu - half && fl.u <= cu + half && fl.z >= top - 3.6 && fl.z <= top) {
+        const edge = Math.abs(fl.u - cu) > half - 0.06 || fl.z > top - 0.6 || fl.z < top - 3.1;
+        return edge ? C.timber[2] : boards(x, y, fl.u * 3, fl.z, seed + 7, 0.1);
+      }
+      const fr = g.onU(px, py, cu + half);
+      if (fr.v >= cv - half && fr.v <= cv + half && fr.z >= top - 3.6 && fr.z <= top) {
+        const edge = Math.abs(fr.v - cv) > half - 0.06 || fr.z > top - 0.6 || fr.z < top - 3.1;
+        return edge ? C.timber[1] : boards(x, y, fr.v * 3, fr.z, seed + 8, -0.35);
+      }
+      const tp = g.ground(px, py, top);
+      if (Math.abs(tp.u - cu) <= half && Math.abs(tp.v - cv) <= half) return dq(C.board, 0.65, x, y);
+    }
+    const f = g.roofFront(px, py, H, R, 0, 1.25);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -1.2 && f.u <= 1.2) return shingles(x, y, f.u, f.s, k, seed);
+    // right gable end (shaded): planks, a hay loft hatch under the ridge
+    const r = g.onU(px, py, 1);
+    if (r.v >= -1 && r.v <= 1 && r.z >= 0) {
+      const top = H + R * (1 - Math.abs(r.v)) * 0.8;
+      if (r.z <= top) {
+        if (r.z < 1.6) return ashlar(x, y, -r.v, r.z + 1, k, seed, -0.35);
+        if (Math.abs(r.v) < 0.22 && r.z > H + 0.8 && r.z < H + 4) return Math.abs(r.v) > 0.16 || r.z > H + 3.4 ? C.timber[1] : C.timber[0];
+        return boards(x, y, r.v * 2, r.z, seed, -0.3);
+      }
+    }
+    // left wall (lit): planks over a stone footing, wide double doors barred with iron
+    const l = g.onV(px, py, 1);
+    if (l.u >= -1 && l.u <= 1 && l.z >= 0 && l.z <= H) {
+      if (l.z < 1.6) return ashlar(x, y, l.u, l.z + 1, k, seed, 0.2);
+      const du = l.u + 0.05;
+      if (Math.abs(du) < 0.5 && l.z < 8.5) {
+        if (Math.abs(du) > 0.44 || l.z > 7.9) return C.timber[0]; // door frame
+        if (Math.abs(du) < 0.03) return C.timber[1]; // the gap between the leaves
+        if (Math.abs(l.z - 5) < 0.45) return C.iron[2]; // the bar
+        const brace = Math.abs(Math.abs(du) * 12 - (l.z - 1.6)) < 0.7;
+        return brace ? dq(C.board, 0.85, x, y) : boards(x, y, du * 4, l.z, seed + 5, -0.15);
+      }
+      const beam = Math.abs(l.z - H + 0.6) < 0.6 || Math.abs(Math.abs(l.u) - 0.97) < 0.04;
+      return beam ? dq(C.timber, 0.7, x, y) : boards(x, y, l.u * 2.5, l.z, seed, 0.25);
+    }
+    const b = g.roofBack(px, py, H, R, 0, -1.25);
+    if (b.s >= 0 && b.s <= 1 && b.u >= -1.2 && b.u <= 1.2) return shingles(x, y, b.u, b.s, k, seed, -0.25);
+    const gr = g.ground(px, py);
+    if (gr.v > -1.1 && gr.v < 1.15 && gr.u > -1.1 && gr.u < 2.1) return SHADOW;
+    return 0;
+  });
+}
+
 /** Farm: a flat field of furrows with a dull wheat crop and a low wattle fence on the two front edges. */
 function farm(seed) {
   const w = 34, h = 22, cx = 17, cy = 10;
@@ -423,6 +498,7 @@ export function makeBuildings() {
     hall: hall(5),
     market: market(9),
     farm: farm(13),
+    storehouse: storehouse(29),
     site0: site(0, 21),
     site1: site(1, 21),
     site2: site(2, 21),

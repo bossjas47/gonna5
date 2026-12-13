@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, drainEvents, cityStats, storageCap, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK } from '../src/rules/city.js';
+import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK } from '../src/rules/city.js';
 import { T } from '../src/rules/mapgen.js';
 
 const run = (seed, minutes) => {
@@ -181,4 +181,30 @@ test('the old walk slower', () => {
   const young = pace(20), old = pace(ELDER_DAYS);
   assert.ok(!young.elder && old.elder);
   assert.ok(old.ticks > young.ticks * 1.3, `old ${old.ticks} ticks vs young ${young.ticks}`);
+});
+
+test('a full store makes the city build a storehouse, which raises the cap', () => {
+  const w = createWorld({ seed: 4 });
+  const c = w.cities[0];
+  const cap0 = storageCap(c);
+  c.res.wood = cap0; // full of wood, plenty of stone to pay with
+  c.res.stone = 50;
+  let planned = false;
+  for (let t = 0; t < DAY * 2 && !c.buildings.some((b) => b.type === 'storehouse' && b.done); t += TICK) {
+    stepWorld(w, TICK);
+    planned ||= c.buildings.some((b) => b.type === 'storehouse');
+  }
+  assert.ok(planned, 'a storehouse was planned');
+  assert.ok(c.buildings.some((b) => b.type === 'storehouse' && b.done), 'and finished within 2 days');
+  assert.equal(storageCap(c), cap0 + BUILDINGS.storehouse.storage * c.buildings.filter((b) => b.type === 'storehouse' && b.done).length);
+});
+
+test('storehouses stop at the per-level limit', () => {
+  const w = createWorld({ seed: 1 });
+  const c = w.cities[0];
+  for (let t = 0; t < DAY * 20; t += TICK) {
+    stepWorld(w, TICK);
+    assert.ok(c.buildings.filter((b) => b.type === 'storehouse').length <= maxStorehouses(c));
+  }
+  assert.ok(c.buildings.some((b) => b.type === 'storehouse'));
 });
