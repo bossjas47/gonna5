@@ -34,6 +34,7 @@ Phaser 4.3 changelog before relying on it.
   - `iso.js`: `tileToWorld`, `worldToTile`, `isoDepth`. Tiles are 32x16, one z level = 8px.
   - `mapgen.js`: seeded map (pixelfx `fbm`), tiles water/sand/grass/forest/stone, trees, rocks, berry bushes.
   - `city.js`: the city-development sim (villagers, jobs, construction, daily economy, levels) and `cityStats()` for UI.
+  - `animals.js`: wild herds, pens (multi-tile buildings `w`/`h`), herding, hunting, riding, bears; bound to city.js via `bindAnimals()`.
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
 - `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`) and props
   (`props.js`: trees, rocks, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
@@ -43,6 +44,8 @@ Phaser 4.3 changelog before relying on it.
 - `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
   Sheets of 2 views x 11 frames (idle, walk x4, work x2, carry x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
   (`VARIANTS='0,3' ZOOM=8`).
+- `src/art/animals.js` — cow, horse, sheep, goat, pig, bear painted as one parametric quadruped, 26x22, feet at (13, 20),
+  columns idle, walk x4, graze, rear; young at 0.65. Pens are `makePens()` in buildings.js. Preview: `npm run animals:render`.
 - `src/art/lights.js`, `src/art/torches.js` — night lights (torch post, flame, halo) and the sky grade by hour; preview
   `npm run daynight:render` (`HOURS='6,9,13,18.5,21,0'`).
 - `src/scenes/` — `DayNight` (graded main camera + unfiltered light camera; create it first, pass lights to

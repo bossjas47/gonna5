@@ -12,7 +12,7 @@ export const FH = 20;
 export const FOOT = [8, 18]; // feet inside a frame, the sprite origin
 export const COLS = { idle: 0, walk: 1, work: 5, carry: 7 };
 export const NCOLS = 11;
-export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'plant', 'idle'];
+export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'plant', 'herd', 'hunt', 'idle'];
 export const MERCHANT = 'merchant'; // caravan traders: a dark teal coat, a felt hat, a big pack; variants 0..2
 export const CHILD = 'child'; // a smaller body with a big head; sheets for variants 0..2 only
 export const VARIANTS = 3; // plus variant 3 = the leader
@@ -37,6 +37,8 @@ const P = {
     stone: ramp(['#121315', '#36373a', '#47474a', '#5b5a59']),
     food: ramp(['#0f130b', '#2e371f', '#3d4729', '#4e5a33']),
     plant: ramp(['#08110d', '#183224', '#21432f', '#2c573c']), // a forester: deep pine green
+    herd: ramp(['#160f07', '#4a3418', '#5f4520', '#76572a']), // a herder: a rust smock
+    hunt: ramp(['#0d0f09', '#2a2a17', '#38371f', '#474528']), // a hunter: drab leather, hooded
     build: ramp(['#101216', '#2c3139', '#3b414b', '#4b525d']),
     idle: ramp(['#111418', '#343a45', '#434a56', '#545c69']),
     merchant: ramp(['#0a1413', '#1d3533', '#284541', '#345753']),
@@ -54,6 +56,8 @@ const P = {
   iron: ramp(['#0e0f11', '#40444a', '#5c6168', '#828891']),
   rock: ramp(['#141213', '#4a423a', '#625849', '#7e735f']),
   basket: ramp(['#1a1208', '#3d2c16', '#52401f', '#66512a']),
+  ash: ramp(['#2a2418', '#7a6a48', '#968461', '#b3a07a']), // pale ash wood for long shafts
+  meat: ramp(['#1c0b08', '#5a2a1e', '#723828', '#8c4a34']),
   berry: ramp(['#1c0709', '#3e1016', '#5c1a20', '#7a2a2c']),
 };
 const SHADOW = (100 << 24) >>> 0;
@@ -134,6 +138,14 @@ function pose(job, col) {
       return f === 0
         ? { ...base, bob: 0, hands: [[1.4, 8.6], [2.6, 6.4]], tool: { grip: [2.4, 7.4], dir: [0.12, -1] } }
         : { ...base, bend: 1, feet: [[-1.6, 0], [2.4, 1.6]], hands: [[1.6, 7.2], [2.8, 5.2]], tool: { grip: [2.6, 6], dir: [0.1, -1] } };
+    case 'herd': // a crook: held up to steer, then swept low behind an animal
+      return f === 0
+        ? { ...base, hands: [[-2.2, 5.6], [3, 7.8]], tool: { grip: [3, 7.8], dir: [0.12, 1] } }
+        : { ...base, hands: [[-2.2, 5.6], [3.6, 6.6]], tool: { grip: [3.6, 6.6], dir: [0.75, 0.66] } };
+    case 'hunt': // a spear: drawn back at the shoulder, then thrust forward
+      return f === 0
+        ? { ...base, feet: [[-2, 0], [1.4, 0]], hands: [[-1.6, 9.6], [0.4, 9]], tool: { grip: [-0.6, 9.3], dir: [0.97, 0.12] } }
+        : { ...base, feet: [[-1.4, 0], [2.6, 0]], bend: 1, hands: [[1.6, 7.6], [4, 7.4]], tool: { grip: [2.8, 7.5], dir: [0.99, 0.05] } };
     case 'food': // bending to pick
       return f === 0
         ? { ...base, bend: 2, hands: [[-2, 4.8], [4.4, 1.4]] }
@@ -210,6 +222,23 @@ function figure(job, variant, view, col, elder = false) {
         if (u < 4.4 || u > 6.8 || Math.abs(v) > 1.4 - Math.max(0, u - 6) * 0.8) return null;
         return v < -0.3 ? 3 : v > 0.6 ? 1 : 2;
       }));
+    } else if (job === 'herd') {
+      toolParts.push(cap(at(-1.4), at(6.6), 0.5, P.ash, 0.3));
+      const hc = [at(6.6)[0] - nrm[0] * 1.1, at(6.6)[1] + nrm[1] * 1.1]; // the hook curls over the top
+      toolParts.push(custom(P.ash, (x, y) => {
+        const r = Math.hypot(x - hc[0], y - hc[1]);
+        const up = (x - hc[0]) * d[0] + (y - hc[1]) * d[1];
+        return r > 0.5 && r < 1.6 && up > -0.3 ? 2 : null;
+      }));
+    } else if (job === 'hunt') {
+      toolParts.push(cap(at(-4), at(6), 0.5, P.ash, 0.3));
+      toolParts.push(custom(P.iron, (x, y) => { // a leaf-shaped head
+        const u = (x - g[0]) * d[0] + (y - g[1]) * d[1];
+        const v = (x - g[0]) * nrm[0] + (y - g[1]) * nrm[1];
+        if (u < 5.8 || u > 9) return null;
+        const half = Math.sin(((u - 5.8) / 3.2) * Math.PI) * 1.1 + 0.15;
+        return Math.abs(v) <= half ? (v < 0 ? 3 : 2) : null;
+      }));
     } else if (job === 'build') {
       toolParts.push(cap(at(-0.6), at(3.4), 0.5, P.wood));
       const hd = at(3.6);
@@ -255,6 +284,13 @@ function figure(job, variant, view, col, elder = false) {
         if (Math.abs(u) > half) return null;
         return u < -0.3 ? 3 : u > 0.6 ? 1 : 2;
       }));
+    } else if (job === 'hunt') {
+      // a haunch of meat over the shoulder, the bone end toward us
+      loadParts.push(custom(P.meat, (x, y) => {
+        const u = (x - c[0] + 0.6) / 2.8, v = (y - (c[1] - 0.2)) / 1.7;
+        return u * u + v * v <= 1 ? lit(u, v) : null;
+      }));
+      loadParts.push(cap([c[0] + 2, c[1] - 0.6], [c[0] + 3.6, c[1] - 1.4], 0.55, P.straw, 0.6));
     } else if (job === 'food') {
       loadParts.push(custom(P.berry, (x, y) => {
         const u = (x - c[0]) / 2.4, v = (y - (c[1] - 1.4)) / 1.2;
@@ -316,6 +352,15 @@ function figure(job, variant, view, col, elder = false) {
       return null;
     }));
   }
+  if (job === 'herd' && !leader) {
+    // a soft felt hat with a narrow brim
+    headgear.push(custom(P.felt, (x, y) => {
+      const u = x - head[0], v = y - head[1];
+      if (v > -0.9 && v < 0 && Math.abs(u) < 3) return u < -1 ? 3 : 2;
+      if (v <= -0.9 && v > -2.6 && Math.abs(u) < 1.9) return u < 0 ? 3 : 1;
+      return null;
+    }));
+  }
   if (job === 'food' && !leader) {
     // a wide straw hat
     headgear.push(custom(P.straw, (x, y) => {
@@ -333,7 +378,7 @@ function figure(job, variant, view, col, elder = false) {
       return null;
     }));
   }
-  const hooded = job === 'stone' && !leader && !elder; // an elder miner's hood is down so the grey shows
+  const hooded = (job === 'stone' || job === 'hunt') && !leader && !elder; // an elder miner's hood is down so the grey shows
   const headPart = custom(skin, (x, y) => {
     const u = (x - head[0]) / hr, v = (y - head[1]) / hr;
     if (u * u + v * v > 1) return null;

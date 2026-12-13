@@ -578,6 +578,71 @@ function farm(seed) {
   });
 }
 
+// ---------------------------------------------------------------- animal pens
+// A pen is w x h tiles (2..4 each). Its sprite origin is the centre of the rect. It comes in two layers with the
+// same origin: 'back' (the trodden floor, a trough and the two far fences) drawn at floor depth, and 'front'
+// (the two near fences and the gate) drawn just in front of the pen's animals. site: posts only, no rails yet.
+const PEN = { k: 8, post: 5 };
+
+function penLayer(tw, th, layer, site, seed) {
+  const { k, post } = PEN;
+  const U = tw, V = th; // u in [-U, U], v in [-V, V]: two units per tile
+  const w = (tw + th) * 16 + 4, h = (tw + th) * 8 + post + 6;
+  const cx = 2 + th * 16, cy = post + 3 + (tw + th) * 4;
+  const g = Geo(cx, cy, k);
+  const rail = (a, z) => !site && (Math.abs(z - 2) < 0.55 || Math.abs(z - 4.2) < 0.55);
+  const isPost = (a) => ((a + 64) % 6) < 1.05;
+  const gateAt = (u) => Math.abs(u) < 0.9; // a gate in the middle of the front-left fence
+  // one fence run: plane, coordinate along it, range, light
+  const fence = (f, a, lo, hi, lit, gate) => {
+    if (a < lo - 0.05 || a > hi + 0.05 || f.z < 0 || f.z > post + 0.6) return 0;
+    const pa = a * k;
+    const end = a < lo + 0.1 || a > hi - 0.1;
+    if (isPost(pa) || end) return f.z <= post + 0.6 ? dq(C.timber, 0.55 + lit, Math.floor(pa), Math.floor(f.z)) : 0;
+    if (gate && gateAt(a)) return !site && f.z > 0.6 && f.z < 4.8 && (Math.abs(f.z - 1.2) < 0.6 || Math.abs(f.z - 4.2) < 0.6 || Math.abs(pa - f.z * 1.6) % 7 < 0.9) ? dq(C.board, 0.6 + lit, Math.floor(pa), Math.floor(f.z)) : 0;
+    return rail(pa, f.z) ? dq(C.board, 0.45 + lit, Math.floor(pa), Math.floor(f.z)) : 0;
+  };
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    if (layer === 'front') {
+      const fl = g.onV(px, py, V); // front-left run
+      const a = fence(fl, fl.u, -U, U, 0.15, true);
+      if (a) return a;
+      const fr = g.onU(px, py, U); // front-right run
+      return fence(fr, -fr.v, -V, V, -0.2, false) || 0;
+    }
+    const bl = g.onV(px, py, -V); // back runs, seen from inside
+    const b1 = fence(bl, bl.u, -U, U, -0.05, false);
+    if (b1) return b1;
+    const br = g.onU(px, py, -U);
+    const b2 = fence(br, -br.v, -V, V, 0.05, false);
+    if (b2) return b2;
+    // a trough against the back-right fence
+    const tr = g.ground(px, py, 1.5);
+    if (!site && tr.u > U - 2.2 && tr.u < U - 0.6 && tr.v > -V + 0.35 && tr.v < -V + 1.05) return Math.abs(tr.v - (-V + 0.7)) < 0.2 ? dq(C.slate, 0.5, x, y) : dq(C.board, 0.65, x, y);
+    const ts = g.onV(px, py, -V + 1.05);
+    if (!site && ts.u > U - 2.2 && ts.u < U - 0.6 && ts.z >= 0 && ts.z <= 1.5) return dq(C.board, 0.35, x, y);
+    const gr = g.ground(px, py);
+    if (Math.abs(gr.u) > U || Math.abs(gr.v) > V) return 0;
+    // trodden mud with straw scattered over it, darker near the fences and the gate
+    const n = fbm(gr.u * 1.3, gr.v * 1.3, seed, 3);
+    const edge = Math.min(U - Math.abs(gr.u), V - Math.abs(gr.v));
+    if (!site && rand(x, y, seed + 3) < 0.16 + n * 0.12) return dq(C.thatch, 0.5 + rand(x, y, seed + 5) * 0.4, x, y);
+    return dq(C.soil, 0.38 + n * 0.45 - (edge < 0.4 ? 0.18 : 0), x, y);
+  });
+}
+
+/** Pen textures for every size: { 'pen-WxH-back': art, 'pen-WxH-front': art, 'pen-WxH-site-back', ... }. */
+export function makePens() {
+  const out = {};
+  for (let tw = 2; tw <= 4; tw++) for (let th = 2; th <= 4; th++) {
+    for (const site of [false, true]) {
+      for (const layer of ['back', 'front']) out[penKey(tw, th, site, layer)] = penLayer(tw, th, layer, site, 61 + tw * 7 + th);
+    }
+  }
+  return out;
+}
+export const penKey = (tw, th, site, layer) => `pen-${tw}x${th}${site ? '-site' : ''}-${layer}`;
+
 /** Construction site in three stages: 0 foundation and logs, 1 timber frame, 2 frame with half the walls. */
 function site(stage, seed) {
   const w = 44, h = 46, cx = 22, cy = 34;

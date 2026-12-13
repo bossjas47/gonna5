@@ -7,7 +7,9 @@ import TerrainLayer from './TerrainLayer.js';
 import DayNight from './DayNight.js';
 import { torchSpots } from '../art/torches.js';
 import { makeProps, VARIANTS } from '../terrain/props.js';
-import { makeBuildings, HOUSE_VARIANTS } from '../art/buildings.js';
+import { makeBuildings, makePens, penKey, HOUSE_VARIANTS } from '../art/buildings.js';
+import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
+import { isYoungAnimal } from '../rules/animals.js';
 import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, MERCHANT, MULE, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
@@ -50,6 +52,7 @@ export default class PlayScene extends Phaser.Scene {
     this.makePropTextures();
     this.makeBuildingTextures();
     this.makeVillagerTextures();
+    this.makeAnimalTextures();
     this.props = new Map(); // tile index -> [tree / rock / bush sprites]
     for (let y = 0; y < map.h; y++) {
       for (let x = 0; x < map.w; x++) this.drawProps(x, y);
@@ -59,6 +62,7 @@ export default class PlayScene extends Phaser.Scene {
     this.zoneLevel = -1;
     this.buildingSprites = new Map();
     this.people = new Map();
+    this.beasts = new Map(); // animal id -> sprite
     this.faded = new Set(); // trees made see-through
     this.fx = new FxLayer(this, undefined, undefined, (view) => this.dayNight.light(view)); // effects glow at night
     this.nightBits = new Map(); // building id -> lit windows, halos and torches
@@ -107,6 +111,24 @@ export default class PlayScene extends Phaser.Scene {
     }
   }
 
+  /** Animal sheets (frames named by column) and pen layers (b-pen-WxH[-site]-back/front). */
+  makeAnimalTextures() {
+    for (const [key, sh] of Object.entries(makeAnimals())) {
+      if (this.textures.exists(key)) this.textures.remove(key);
+      const tex = this.textures.createCanvas(key, sh.w, sh.h);
+      tex.context.putImageData(new ImageData(sh.rgba, sh.w, sh.h), 0, 0);
+      for (let col = 0; col < sh.w / AW; col++) tex.add(`${col}`, 0, col * AW, 0, AW, AH);
+      tex.refresh();
+    }
+    for (const [key, b] of Object.entries(makePens())) {
+      const k = `b-${key}`;
+      if (this.textures.exists(k)) this.textures.remove(k);
+      this.textures.createCanvas(k, b.w, b.h).context.putImageData(new ImageData(b.rgba, b.w, b.h), 0, 0);
+      this.textures.get(k).refresh();
+      this.artOrigin[k] = [b.ox / b.w, b.oy / b.h];
+    }
+  }
+
   /** One canvas texture per villager sheet, with frames named `${view}-${col}`. */
   makeVillagerTextures() {
     for (const [key, sh] of Object.entries(makeVillagers())) {
@@ -128,6 +150,7 @@ export default class PlayScene extends Phaser.Scene {
   /** Texture key for a building: a house picks one of its variants, a site shows its build stage. */
   buildingKey(b) {
     const def = BUILDINGS[b.type];
+    if (b.type === 'pen') return `b-${penKey(b.w, b.h, !b.done, 'back')}`;
     if (def.wall) {
       if (!b.done) return `b-wallsite${b.dir ?? 'x'}`;
       return b.type === 'tower' ? 'b-tower' : `b-${b.type}${b.dir ?? 'x'}`;
@@ -209,7 +232,14 @@ export default class PlayScene extends Phaser.Scene {
         const key = this.buildingKey(b);
         let s = this.buildingSprites.get(b.id);
         if (s && s.texture.key === key) continue;
-        if (s) s.destroy();
+        if (s) {
+          s.destroy();
+          for (const f of s.fronts ?? []) f.destroy();
+        }
+        if (b.type === 'pen') {
+          this.buildingSprites.set(b.id, this.penSprites(b, key));
+          continue;
+        }
         const p = tileToWorld(b.x + 0.5, b.y + 0.5);
         const [ox, oy] = this.artOrigin[key];
         const flat = b.type === 'farm' && b.done;
@@ -225,9 +255,71 @@ export default class PlayScene extends Phaser.Scene {
     for (const [id, s] of this.buildingSprites) {
       if (alive.has(id)) continue;
       s.destroy();
+      for (const f of s.fronts ?? []) f.destroy();
       this.buildingSprites.delete(id);
       for (const o of this.nightBits.get(id) ?? []) o.destroy();
       this.nightBits.delete(id);
+    }
+  }
+
+  /**
+   * A pen: the floor and far fences flat on the ground, and the near fences cut into one strip per edge tile,
+   * each drawn at that tile's depth so animals inside stand behind it and people outside in front of it.
+   */
+  penSprites(b, key) {
+    const c = tileToWorld(b.x + b.w / 2, b.y + b.h / 2);
+    const [ox, oy] = this.artOrigin[key];
+    const back = this.add.image(c.x, c.y, key).setOrigin(ox, oy).setDepth(GROUND_DEPTH + 2e5);
+    const fkey = key.replace(/-back$/, '-front');
+    const tex = this.textures.get(fkey).getSourceImage();
+    const vx = ox * tex.width + (b.w - b.h) * 8; // the pen's bottom corner, in texture px
+    back.fronts = [];
+    const strip = (x0, x1, tx, ty) => {
+      const f = this.add.image(c.x, c.y, fkey).setOrigin(ox, oy).setDepth(isoDepth(tx + 0.5, ty + 0.5) + 75);
+      f.setCrop(Math.max(0, Math.round(x0)), 0, Math.round(x1) - Math.max(0, Math.round(x0)), tex.height);
+      back.fronts.push(f);
+    };
+    for (let i = 0; i < b.w; i++) strip(i === 0 ? 0 : vx - (b.w - i) * 16, vx - (b.w - i - 1) * 16, b.x + i, b.y + b.h - 1);
+    for (let j = 0; j < b.h; j++) strip(vx + (b.h - j - 1) * 16, j === 0 ? tex.width : vx + (b.h - j) * 16, b.x + b.w - 1, b.y + j);
+    return back;
+  }
+
+  /** Animals: walk, graze and rear frames by what they do; a ridden horse goes under its rider. */
+  syncAnimals(dt) {
+    const seen = new Set();
+    const riders = new Map(this.world.villagers.filter((v) => v.horse).map((v) => [v.horse, v]));
+    for (const a of this.world.animals) {
+      seen.add(a.id);
+      const rider = a.state === 'ridden' ? riders.get(a.id) : null;
+      const ax = rider ? rider.x : a.x, ay = rider ? rider.y : a.y; // the sim moves horses before riders
+      let s = this.beasts.get(a.id);
+      if (!s) {
+        s = { img: this.add.image(0, 0, animalKey(a.species), '0').setOrigin(AFOOT[0] / AW, AFOOT[1] / AH), x: a.x, y: a.y, dist: 0, t: (a.id * 0.37) % 5, flip: (a.id & 1) === 1 };
+        this.beasts.set(a.id, s);
+      }
+      const dx = ax - s.x, dy = ay - s.y;
+      const moved = Math.hypot(dx, dy);
+      const sx = dx - dy;
+      if (Math.abs(sx) > 1e-3) s.flip = sx < 0;
+      s.x = ax;
+      s.y = ay;
+      s.dist += moved;
+      s.t += dt;
+      let col = ACOLS.idle;
+      if (a.swingT > 0) col = ACOLS.rear;
+      else if (moved > 1e-4 && dt > 0) col = ACOLS.walk + (Math.floor(s.dist / 0.25) % 4);
+      else if (a.state !== 'ridden' && Math.floor(s.t / 2.5) % 3 === 1) col = ACOLS.eat; // grazing now and then
+      const p = tileToWorld(ax, ay);
+      s.img
+        .setTexture(animalKey(a.species, isYoungAnimal(a)), `${col}`)
+        .setFlipX(s.flip)
+        .setPosition(p.x, p.y)
+        .setDepth(isoDepth(ax, ay) + (rider ? 0.5 : 0.8));
+    }
+    for (const [id, s] of this.beasts) {
+      if (seen.has(id)) continue;
+      s.img.destroy();
+      this.beasts.delete(id);
     }
   }
 
@@ -365,7 +457,7 @@ export default class PlayScene extends Phaser.Scene {
 
       const carry = v.carry?.kind;
       const child = isChild(v);
-      const job = child ? CHILD : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
+      const job = child ? CHILD : v.job === 'hunt' ? 'hunt' : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
       const variant = leaders.has(v.id) && !child ? LEADER : v.id % PERSON_VARIANTS;
       let col = COLS.idle;
       if (v.phase === 'working' && job !== 'idle' && !child) col = COLS.work + (Math.floor(s.t / 0.3) % 2);
@@ -373,7 +465,9 @@ export default class PlayScene extends Phaser.Scene {
         const step = Math.floor(s.dist / 0.2) % 4; // a stride of 4 frames every 0.8 tiles
         col = (carry ? COLS.carry : COLS.walk) + step;
       }
+      if (v.horse) col = COLS.idle; // seated
       const p = tileToWorld(v.x, v.y);
+      if (v.horse) p.y -= 5; // up in the saddle
       s.body
         .setTexture(sheetKey(job, variant, !child && isElder(v)), `${s.view}-${col}`)
         .setFlipX(s.flip)
@@ -447,6 +541,7 @@ export default class PlayScene extends Phaser.Scene {
     this.syncBuildings();
     this.syncPeople((delta / 1000) * this.speed);
     this.syncCaravans((delta / 1000) * this.speed);
+    this.syncAnimals((delta / 1000) * this.speed);
     this.seeThroughTrees(delta / 1000);
     this.dayNight.update(clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // buildings hide lights behind them
 

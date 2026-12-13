@@ -198,6 +198,9 @@
 .g4 {
   grid-template-columns: repeat(4, 1fr);
 }
+.g6 {
+  grid-template-columns: repeat(6, 1fr);
+}
 .cell {
   display: flex;
   align-items: center;
@@ -315,6 +318,23 @@
   background: var(--c);
   box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.25), inset -2px 0 0 rgba(0, 0, 0, 0.3), 0 0 0 1px #0b0c10;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+}
+
+/* animals: the city's pens, then the wild kinds near it */
+.ani {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ani .sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.ani .hint {
+  margin: 0;
 }
 
 /* resources: four columns (icon, amount, fill bar, yesterday's +/-) over a strip of buildings */
@@ -496,6 +516,9 @@
   }
   .grid {
     gap: 2px;
+  }
+  .g6 {
+    grid-template-columns: repeat(3, 1fr);
   }
   .toasts {
     top: calc(max(6px, env(safe-area-inset-top)) + 44px);

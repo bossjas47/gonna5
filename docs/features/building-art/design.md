@@ -19,6 +19,7 @@
    - **ฐานกำแพงที่ยังไม่เสร็จ:** แนวหินเรียงเตี้ย ๆ กับกองหิน (ใช้กับกำแพง ประตู และหอคอยที่กำลังสร้าง)
    - **ตลาด:** ผ้าใบลายแดงสลับเหลืองหม่นบนเสาไม้ เคาน์เตอร์ไม้มีสินค้า และถังไม้
    - **ไร่:** แปลงดินเป็นร่องพร้อมข้าวสาลีสีหม่น และรั้วไม้เตี้ยด้านหน้า · วางราบกับพื้น
+   - **คอกสัตว์ (2×2 ถึง 4×4 ไทล์):** พื้นโคลนโรยฟาง รั้วเสาไม้ราวกระดานสองชั้น ประตูไม้กลางรั้วหน้าซ้าย รางน้ำที่รั้วหลังขวา · วาดสองชั้นที่จุดกึ่งกลางเดียวกัน: พื้น+รั้วหลังวางราบกับพื้น · รั้วหน้าตัดเป็นแถบละไทล์ขอบ แต่ละแถบใช้ depth ของไทล์นั้น สัตว์ในคอกจึงอยู่หลังรั้ว คนนอกคอกอยู่หน้ารั้ว · คอกที่ยังสร้างไม่เสร็จมีแต่เสา · ขยายคอกแล้ววาดใหม่ตามขนาด ([animals](../animals/design.md))
    - **งานก่อสร้าง 3 ขั้น:** ฐานหิน + กองซุง → โครงไม้ → โครงไม้ + ผนังครึ่งหนึ่ง + จันทัน · เปลี่ยนขั้นตามความคืบหน้า (0–33%, 33–66%, 66–100%)
 4. บ้านแต่ละหลังเลือกแบบตามตำแหน่งไทล์ จึงไม่เปลี่ยนแบบเมื่อโหลดใหม่
 
@@ -29,6 +30,7 @@
 | cottage wall / roof | 8–9 / 7–8 | px | — |
 | hall k / wall / roof / tower | 8.5 / 11 / 9 / +10 | px | — |
 | wall k / height / gate height | 8 / 13 / 17 | px | กำแพงบังชาวบ้านที่เดินอยู่ข้างหลังมากไปไหม |
+| pen k / post height | 8 / 5 | px | รั้วบังสัตว์ในคอกมากไปไหม |
 | outline darken | 0.55 | × | — |
 | shadow alpha | ~41% | — | — |
 
@@ -37,6 +39,7 @@
 - ธงศาลากลางยังไม่เปลี่ยนตามสีประจำเมือง
 
 ## History
+- 2026-12-13: animal pens in every size from 2×2 to 4×4, with the near fence split per edge tile for depth.
 - 2026-12-13: church, wall (two directions), gate, corner tower and wall site added.
 - 2026-12-13: storehouse added; 4 look rounds (lighter boards, taller walls under the eave, smaller crates, a shingled roof because a thatched one read as a house).
 - 2026-12-13: designed and implemented; 2 look rounds (warmer hall stone vs cold slate, door frames, chimney through the ridge, torches).

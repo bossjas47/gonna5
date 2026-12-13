@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.13 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.14 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -44,7 +44,8 @@
 | Villager art (pixelfx) | implemented | MVP | ชาวบ้านวาดด้วย pixelfx: ชุดและเครื่องมือตามงาน ผู้นำผ้าคลุมแดง เดิน 4 เฟรม ทำงาน 2 เฟรม แบกของ | [design](features/villager-art/design.md) |
 | Day and night | implemented | MVP | รอบวัน 120 วิ: เช้าสว่าง เย็นอุ่น คืนมืดมีไฟหน้าต่างและคบเพลิง · ชาวบ้านทำงาน เดินเล่น นอน · ป่าเดินทะลุได้ ต้นไม้โปร่งให้มองทะลุ | [design](features/day-night/design.md) |
 | Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ ตลาด โบสถ์ และกำแพงเมือง ค้าขายกับกองคาราวาน เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
-| City panel | implemented | MVP | แผงรายละเอียดเมือง 4 แท็บ (ภาพรวม ทรัพยากร ผู้นำ บันทึก) + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
+| Animals and pens | implemented | MVP | วัว ม้า แกะ แพะ หมู หมี เดินกินหญ้าและออกลูกเอง · เมืองสร้างคอกขยายได้ ชาวบ้านต้อนสัตว์เข้าคอกหรือล่าเป็นอาหาร · ขี่ม้าไปทำงานไกล · หมีทำร้ายคน ชาวบ้านรวมตัวล่า | [design](features/animals/design.md) |
+| City panel | implemented | MVP | แผงรายละเอียดเมือง 5 แท็บ (ภาพรวม ทรัพยากร สัตว์ ผู้นำ บันทึก) + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
 | Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–4x แบบพิกเซลคม มินิแมป | — |
 | Town management | idea | MVP | โซนก่อสร้าง ลำดับงาน คลัง ภาษี และความสุข | — |
 | Heroes (RPG) | idea | MVP | ชาวบ้านบางคนกลายเป็นฮีโร่ มีเลเวล ค่าสถานะ นิสัย และอุปกรณ์ 3 ช่อง | — |
@@ -88,6 +89,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.14 (2026-12-13):** [animals](features/animals/design.md): สัตว์ 6 ชนิด คอกขยายได้ งานต้อนสัตว์และล่าสัตว์ การผสมพันธุ์ ขี่ม้า หมีบุก ([villager-art](features/villager-art/design.md), [building-art](features/building-art/design.md), [city-panel](features/city-panel/design.md))
 **0.13 (2026-12-13):** ป่างอกใหม่เองและมีงานปลูกป่านอกกำแพง ([village-sim](features/village-sim/design.md), [villager-art](features/villager-art/design.md), [terrain-art](features/terrain-art/design.md))
 **0.12 (2026-12-13):** กำแพงเมือง (หอคอยมุม ประตู 4 บาน เดินผ่านได้แค่ประตู สร้างวงใหม่เมื่อเป็นนคร) · โบสถ์หิน · กองคาราวานพ่อค้ามาซื้อวัสดุส่วนเกินแลกทอง ([village-sim](features/village-sim/design.md), [building-art](features/building-art/design.md), [villager-art](features/villager-art/design.md))
 **0.11 (2026-12-13):** คลังสินค้า: เมืองสร้างเองเมื่อคลังใกล้เต็ม ([village-sim](features/village-sim/design.md), [building-art](features/building-art/design.md))

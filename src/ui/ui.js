@@ -8,8 +8,8 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear']);
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
@@ -22,12 +22,15 @@ const JOB_ROWS = [
   ['food', 'basket', 'หาอาหาร'],
   ['build', 'build', 'ก่อสร้าง'],
   ['plant', 'sapling', 'ปลูกป่า'],
+  ['herd', 'herd', 'ต้อนสัตว์'],
+  ['hunt', 'hunt', 'ล่าสัตว์'],
   ['idle', 'idle', 'ว่าง'],
 ];
-const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', plant: 'sapling', idle: 'idle' };
+const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', plant: 'sapling', herd: 'herd', hunt: 'hunt', idle: 'idle' };
 const TABS = [
   ['overview', 'castle', 'ภาพรวม'],
   ['resources', 'crate', 'ทรัพยากร'],
+  ['animals', 'pen', 'สัตว์'],
   ['leader', 'crown', 'ผู้นำ'],
   ['log', 'scroll', 'บันทึก'],
 ];
@@ -84,7 +87,7 @@ function overview(s) {
         <span class="who" data-tip="ผู้นำ ${esc(s.leader?.name ?? '—')}">${ico('crown')}</span>
       </div>
       <div class="grid g4">
-        ${cell('pop', s.pop, `ประชากร ${s.pop} (เด็ก ${s.children}) · ที่อยู่ ${s.housing} · เกิดแล้ว ${s.born}`)}
+        ${cell('pop', s.pop, `ประชากร ${s.pop} (เด็ก ${s.children} เล่นอยู่รอบศาลากลาง ยังไม่ทำงาน) · ที่อยู่ ${s.housing} · เกิดแล้ว ${s.born} · ตายแล้ว ${s.died}`)}
         ${cell('house', s.houses, 'บ้าน')}
         ${cell('farm', s.farms, 'ไร่')}
         ${cell('market', s.markets, `ตลาด · ${caravanTip(s)}`)}
@@ -102,8 +105,6 @@ function overview(s) {
       ${JOB_ROWS.map(([k, i, l]) =>
         k === 'idle' && s.sleeping ? cell('sleep', s.sleeping, 'นอนหลับ') : cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], k === 'plant' ? `${l} · ต้นไม้รอบเมือง ${s.forest} (เป้า ${s.forestTarget}) · ต้นกล้า ${s.saplings}` : l),
       ).join('')}
-      ${cell('child', s.children, 'เด็ก (เล่นอยู่รอบศาลากลาง ยังไม่ทำงาน)')}
-      ${cell('died', s.died, 'ตาย')}
     </div>
   </div>`;
 }
@@ -162,6 +163,42 @@ function leader(s) {
   </div>`;
 }
 
+const KINDS = [
+  ['cow', 'วัว', 'ให้นมเป็นอาหารทุกวัน'],
+  ['horse', 'ม้า', 'ให้ชาวบ้านขี่ไปทำงานไกล'],
+  ['sheep', 'แกะ', 'ให้ขนแกะขายเป็นทองทุกวัน'],
+  ['goat', 'แพะ', 'ให้นมเป็นอาหารทุกวัน'],
+  ['pig', 'หมู', 'ออกลูกครอกละ 2 ตัว'],
+  ['bear', 'หมี', 'ดุร้าย ทำร้ายคนที่เข้าใกล้'],
+];
+const KIND = Object.fromEntries(KINDS.map(([k, n, d]) => [k, { n, d }]));
+
+function animals(s) {
+  const A = s.animals;
+  const pens = A.pens.length
+    ? A.pens
+        .map((p) =>
+          cell(
+            p.species,
+            p.done ? `${p.adults + p.young}/${p.cap}` : '—',
+            p.done
+              ? `${p.name} ${p.size} · โต ${p.adults} · ลูก ${p.young}${p.ridden ? ` · ถูกขี่ออกไป ${p.ridden}` : ''} · ${KIND[p.species].d}`
+              : `${p.name} (กำลังสร้าง)`,
+          ),
+        )
+        .join('')
+    : '';
+  return `
+  <div class="ani">
+    <div class="sub">${ico('pen')}<span>คอกสัตว์</span></div>
+    ${pens ? `<div class="grid g6">${pens}</div>` : '<p class="hint">ยังไม่มีคอก · เมืองสร้างคอกเมื่อมีประชากร 8 คนและเจอฝูงสัตว์ใกล้ ๆ</p>'}
+    <div class="sub">${ico('land')}<span>สัตว์ป่ารอบเมือง</span></div>
+    <div class="grid g6">
+      ${KINDS.map(([k, n, d]) => cell(k, A.wild[k] ?? 0, `${n}ป่าใกล้เมือง · ${d}`, k === 'bear' && A.wild[k] ? 'bad' : '')).join('')}
+    </div>
+  </div>`;
+}
+
 function log(s) {
   if (!s.log.length) return '<p class="hint">ยังไม่มีเหตุการณ์</p>';
   return `<ul class="log">${s.log
@@ -169,7 +206,7 @@ function log(s) {
     .join('')}</ul>`;
 }
 
-const RENDER = { overview, resources, leader, log };
+const RENDER = { overview, resources, animals, leader, log };
 
 export function createUi({ onSpeed, onClose, onOpenCity }) {
   installIcons();
