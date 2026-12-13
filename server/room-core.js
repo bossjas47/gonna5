@@ -13,7 +13,7 @@ export const ROOM = {
 };
 
 /** Commands a player may send (rules/commands.js); 'join', 'away' and 'back' are the server's own. 'speed' is the host's alone. */
-export const PLAYER_COMMANDS = new Set(['speed', 'kin', 'ksk', 'draft', 'order', 'ships', 'navy', 'build', 'road', 'auto', 'diplo', 'tribute', 'aid']);
+export const PLAYER_COMMANDS = new Set(['speed', 'kin', 'draft', 'order', 'ships', 'navy', 'build', 'road', 'auto', 'diplo', 'tribute', 'aid']);
 
 /** A room code: 3–20 letters, digits, - or _, upper-cased; else null. */
 export function roomCode(s) {

@@ -5,7 +5,7 @@ import { Rng } from './rng.js';
 import { generateMap, T, idx, inBounds, NODE_AMOUNT, WORLD } from './mapgen.js';
 import { scratch, astar } from './path.js';
 import { bindFog, stepFog, fogOf } from './fog.js';
-import { bindKing, stepKings, crownKing, KING } from './king.js';
+import { bindKing, stepKings, crownKing } from './king.js';
 import { bindRoads, tread, roadSpeed, roadsEndOfDay, setRoad, STONE, ROADS } from './roads.js';
 import { bindKingdom, govern, kingdomEndOfDay, noteTrade, countLoss, countPlunder, diplomacyStats, foreignStats } from './kingdom.js';
 import { townName, personName } from './names.js';
@@ -1089,7 +1089,7 @@ function walk(world, v, dt) {
   const m = world.map;
   const here = idx(m, Math.floor(v.x), Math.floor(v.y));
   const slow = m.tile[here] === T.FOREST && m.amount[here] > 0 ? WALK_SPEED_FOREST : m.tile[here] === T.WATER ? WADE_SPEED : 1;
-  let budget = WALK_SPEED * slow * roadSpeed(world, here) * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * (v.slowT > 0 ? KING.slow : 1) * dt;
+  let budget = WALK_SPEED * slow * roadSpeed(world, here) * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * dt;
   while (budget > 0 && v.path.length) {
     const [cx, cy] = v.path[0];
     const tx = cx + 0.5;
@@ -1212,7 +1212,6 @@ function goHome(world, city, v) {
 
 function stepVillager(world, city, v, dt) {
   if (v.aboard) return; // at sea: the ship carries them (naval.js)
-  if (v.stunT > 0) return; // knocked down by a king's skill
   if (v.boarding && stepBoarding(world, city, v, dt)) return;
   if (v.soldier && stepSoldier(world, city, v, dt)) return;
   switch (v.phase) {

@@ -1,6 +1,6 @@
-// The king's HUD in player mode: portrait, level, health and experience bars, two skill buttons with their
-// cooldowns, and on touch screens a joystick on the left and attack / skill buttons on the right.
-// Reads kingStats() only; input goes back through the handlers (the scene turns it into 'kin' / 'ksk' commands).
+// The king's HUD in player mode: portrait, level, health and experience bars, and on touch screens a joystick on
+// the left and an attack button on the right.
+// Reads kingStats() only; input goes back through the handlers (the scene turns it into 'kin' commands).
 import { kingPortrait, FW, FH } from '../art/villagers.js';
 import './kinghud.css';
 
@@ -17,8 +17,8 @@ function portraitUrl(race) {
   return portraits.get(race);
 }
 
-/** handlers: stick(x, y) screen direction -1..1 (0, 0 = stop), attack(on), skill(i). */
-export function createKingHud({ stick, attack, skill }) {
+/** handlers: stick(x, y) screen direction -1..1 (0, 0 = stop), attack(on). */
+export function createKingHud({ stick, attack }) {
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const root = document.createElement('div');
   root.className = `khud${touch ? ' touch' : ''}`;
@@ -33,20 +33,14 @@ export function createKingHud({ stick, attack, skill }) {
       </div>
     </div>
     <div class="kdead" hidden></div>
-    <div class="kkeys">${touch ? '' : 'WASD เดิน · คลิกหรือ Space โจมตี · 1 2 สกิล · K กลับโหมดเทพ'}</div>
+    <div class="kkeys">${touch ? '' : 'WASD เดิน · คลิกหรือ Space โจมตี · K กลับโหมดเทพ'}</div>
     <div class="kact">
-      <button class="kskill" data-sk="0"><span class="n">1</span><b></b><i class="cd"></i></button>
-      <button class="kskill" data-sk="1"><span class="n">2</span><b></b><i class="cd"></i></button>
       ${touch ? '<button class="katk">โจมตี</button>' : ''}
     </div>
     ${touch ? '<div class="kstick"><i></i></div>' : ''}`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
 
-  root.querySelectorAll('.kskill').forEach((b) => b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    skill(Number(b.dataset.sk));
-  }));
   const atk = $('.katk');
   if (atk) {
     atk.addEventListener('pointerdown', (e) => { e.preventDefault(); atk.setPointerCapture(e.pointerId); attack(true); });
@@ -100,15 +94,6 @@ export function createKingHud({ stick, attack, skill }) {
       const dead = $('.kdead');
       dead.hidden = !k.dead;
       if (k.dead) dead.textContent = `ราชาสิ้นพระชนม์ · ฟื้นที่ศาลากลางใน ${k.respawn} วินาที`;
-      k.skills.forEach((s, i) => {
-        const b = root.querySelector(`[data-sk="${i}"]`);
-        b.querySelector('b').textContent = s.name;
-        b.title = `${s.name} · คูลดาวน์ ${s.max} วินาที`;
-        b.querySelector('.cd').style.height = `${s.cd > 0 ? (s.cd / s.max) * 100 : 0}%`;
-        b.classList.toggle('wait', s.cd > 0);
-      });
-      root.classList.toggle('rage', !!k.buffs.rage);
-      root.classList.toggle('veil', !!k.buffs.veil);
     },
     destroy() {
       root.remove();

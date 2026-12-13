@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepTicks, stepWorld } from '../src/rules/city.js';
 import { applyCommand, worldHash } from '../src/rules/commands.js';
-import { kingOf, kingHp, RACES, SKILLS, KING, xpToNext } from '../src/rules/king.js';
+import { kingOf, kingHp, RACES, KING, xpToNext } from '../src/rules/king.js';
 import { newAnimal } from '../src/rules/animals.js';
 import { rise, setDraft } from '../src/rules/military.js';
 
@@ -25,7 +25,7 @@ test('join: each player gets a town and a king of their race; a second join is a
 test('lockstep: two machines applying the same commands at the same ticks stay identical', () => {
   const run = () => {
     const w = mp(9);
-    const script = { 0: [{ p: 0, c: 'join', name: 'A', race: 'fire' }], 5: [{ p: 1, c: 'join', name: 'B', race: 'shadow' }], 30: [{ p: 0, c: 'kin', mx: 1, my: 0, atk: true }], 60: [{ p: 0, c: 'ksk', i: 0 }], 90: [{ p: 1, c: 'draft', target: 4 }] };
+    const script = { 0: [{ p: 0, c: 'join', name: 'A', race: 'fire' }], 5: [{ p: 1, c: 'join', name: 'B', race: 'shadow' }], 30: [{ p: 0, c: 'kin', mx: 1, my: 0, atk: true }], 90: [{ p: 1, c: 'draft', target: 4 }] };
     for (let t = 0; t < 600; t++) {
       for (const c of script[t] ?? []) applyCommand(w, c);
       stepTicks(w, 1);
@@ -35,7 +35,7 @@ test('lockstep: two machines applying the same commands at the same ticks stay i
   assert.equal(run(), run());
 });
 
-test('king: walks with input, kills a wild animal for meat and XP, skills go on cooldown', () => {
+test('king: walks with input, kills a wild animal for meat and XP; kings have no skills', () => {
   const w = mp(5);
   applyCommand(w, { p: 0, c: 'join', name: 'A', race: 'fire' });
   const k = kingOf(w, 0);
@@ -53,9 +53,8 @@ test('king: walks with input, kills a wild animal for meat and XP, skills go on 
   assert.ok(!w.animals.includes(a), 'the sheep fell');
   assert.ok(w.cities[0].res.food > food, 'meat in store');
   assert.ok(k.xp > 0 || k.level > 1);
-  assert.equal(applyCommand(w, { p: 0, c: 'ksk', i: 0 }).why, '');
-  assert.equal(k.cd[0], SKILLS.fireball.cd);
-  assert.match(applyCommand(w, { p: 0, c: 'ksk', i: 0 }).why, /ยังไม่พร้อม/);
+  assert.ok(applyCommand(w, { p: 0, c: 'ksk', i: 0 }).why, 'a skill command from an old room log does nothing');
+  assert.equal(RACES.fire.skills, undefined);
   assert.equal(xpToNext(1), KING.level.xp);
 });
 

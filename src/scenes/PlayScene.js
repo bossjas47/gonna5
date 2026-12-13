@@ -31,41 +31,12 @@ import * as coinDrop from 'pixelfx/fx/spawn/coin-drop';
 import * as collectBurst from 'pixelfx/fx/pickups/collect-burst';
 import * as muzzle from 'pixelfx/fx/projectiles/muzzle-pistol';
 import { makeShips, shipKey, SHIP_COLS } from '../art/ships.js';
-import * as frostNova from 'pixelfx/fx/ice/frost-nova';
-import * as iceLance from 'pixelfx/fx/ice/ice-lance';
-import * as iceSpikes from 'pixelfx/fx/ice/ice-spikes';
-import * as fireball from 'pixelfx/fx/fire/fireball';
-import * as fireRing from 'pixelfx/fx/fire/fire-ring';
-import * as fireBreath from 'pixelfx/fx/fire/fire-breath';
-import * as groundSlam from 'pixelfx/fx/impacts/ground-slam';
-import * as blinkIn from 'pixelfx/fx/arcane/blink-in';
-import * as soulDrain from 'pixelfx/fx/shadow/soul-drain';
-import * as rageFx from 'pixelfx/fx/status/rage';
-import * as shieldBlock from 'pixelfx/fx/impacts/shield-block';
-import * as healAoe from 'pixelfx/fx/holy/heal-aoe';
 import * as swordSlash from 'pixelfx/fx/melee/sword-slash';
 
 /** Camera zoom steps (wheel, and pinch snaps to the nearest on release); 0.5 shows a wide area. */
 const ZOOMS = [0.5, 1, 2, 3, 4, 5];
 const GROUND_DEPTH = -1e6;
 const TICK = 0.1; // rules/city.js: one sim step
-// a pixelfx effect per king skill: [module, options, where]: 'at' the king, 'to' where it landed, 'aim' along his facing
-const SKILL_FX = { // sizes in px: a tile is 32 wide, so a radius of r tiles reaches about r * 16 across the screen
-  frostNova: [frostNova, { reach: 48, light: 0.5 }, 'at'],
-  iceLance: [iceLance, { length: 60, light: 0.5 }, 'aim'],
-  fireball: [fireball, { radius: 4, light: 0.6 }, 'aim'],
-  flameRing: [fireRing, { reach: 40, light: 0.6 }, 'at'],
-  breath: [fireBreath, { light: 0.6 }, 'aim'],
-  wingDash: [groundSlam, { reach: 36, palette: PAL.dust, light: 0.2 }, 'to'],
-  shadowStep: [blinkIn, { palette: PAL.shadow, light: 0.4 }, 'to'],
-  smoke: [poof, { palette: PAL.smoke, light: 0.1 }, 'at'],
-  drain: [soulDrain, { light: 0.5 }, 'to'],
-  boneSpikes: [iceSpikes, { palette: PAL.bone, light: 0.2 }, 'at'],
-  hellSlam: [groundSlam, { reach: 40, palette: PAL.fire, light: 0.5 }, 'at'],
-  bloodRage: [rageFx, { light: 0.5 }, 'at'],
-  shieldBash: [shieldBlock, { light: 0.3 }, 'aim'],
-  rally: [healAoe, { reach: 60, light: 0.5 }, 'at'],
-};
 const WALL_TOP = { wall: 13, tower: 24 }; // px a guard stands above the ground on each piece (buildings.js heights)
 const BANNER_COLORS = [0x3fa7d6, 0xe0564f, 0xe8c547, 0x7bc96f, 0xb57edc, 0xf08a3c];
 // effects toned for the dark scene: smoke-grey dust instead of white puffs, dimmer glows
@@ -172,7 +143,6 @@ export default class PlayScene extends Phaser.Scene {
     this.hud = createKingHud({
       stick: (x, y) => { this.stick = [x, y]; },
       attack: (on) => { this.touchAtk = on; },
-      skill: (i) => this.kingSkill(i),
     });
     this.keys = new Set();
     this.stick = [0, 0];
@@ -184,7 +154,6 @@ export default class PlayScene extends Phaser.Scene {
       const k = e.key.toLowerCase();
       if (k === 'k') return this.setKingMode(!this.kingMode);
       if (!this.kingMode) return;
-      if (k === '1' || k === '2') return this.kingSkill(Number(k) - 1);
       this.keys.add(k === ' ' ? 'space' : k);
     };
     const up = (e) => this.keys.delete(e.key === ' ' ? 'space' : e.key.toLowerCase());
@@ -900,6 +869,37 @@ export default class PlayScene extends Phaser.Scene {
     this.ghost = { x, y, type: this.buildType, why: this.buildType === 'road' ? roadBlock(this.world, this.buildCity, x, y) : placeBlock(this.world, this.buildCity, this.buildType, x, y) };
   }
 
+  /** The building being placed, finished and see-through, standing on its green (or red) footprint. */
+  drawGhostArt() {
+    const g = this.ghost && this.ghost.type !== 'road' ? this.ghost : null;
+    const tag = g ? `${g.type}@${g.x},${g.y}` : '';
+    if (tag !== this.ghostTag) {
+      for (const o of this.ghostArt ?? []) o.destroy();
+      this.ghostArt = [];
+      this.ghostTag = tag;
+      if (g) {
+        const n = footprint(g.type);
+        const top = 8e6; // over villagers and props, under the marks' own HUD bits
+        const put = (key, x, y) => {
+          if (!this.textures.exists(key) || !this.artOrigin[key]) return;
+          const p = tileToWorld(x + 0.5, y + 0.5);
+          const [ox, oy] = this.artOrigin[key];
+          this.ghostArt.push(this.add.image(p.x, p.y, key).setOrigin(ox, oy).setDepth(top + isoDepth(x + 0.5, y + 0.5) / 1e3));
+        };
+        if (g.type === 'barracks') {
+          for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) put(i === n - 1 && j === n - 1 ? 'b-yard' : `b-tent${(g.x + i + g.y + j) % 2}`, g.x + i, g.y + j);
+        } else put(this.buildingKey({ type: g.type, x: g.x, y: g.y, done: true }), g.x, g.y);
+      }
+    }
+    if (!g) return;
+    const pulse = 0.55 + 0.15 * Math.sin(this.time.now / 180);
+    for (const o of this.ghostArt) {
+      o.setAlpha(pulse);
+      if (g.why) o.setTint(0xff7060);
+      else o.clearTint();
+    }
+  }
+
   /** Road tool: add the tile under the pointer, and the tiles between it and the last one (a drag paints a line). */
   paintRoad(wx, wy) {
     const { tx, ty } = worldToTile(wx, wy);
@@ -1012,6 +1012,7 @@ export default class PlayScene extends Phaser.Scene {
       g.lineStyle(1, col, 0.95);
       g.strokePoints(pts, true);
     }
+    this.drawGhostArt();
     const route = this.pending === 'patrol' ? this.route : this.shipPending === 'patrol' ? this.shipRoute : [];
     if (route.length) {
       const pts = route.map(([x, y]) => tileToWorld(x + 0.5, y + 0.5));
@@ -1191,10 +1192,6 @@ export default class PlayScene extends Phaser.Scene {
   /** What our own command did, once applied: toasts, a puff where a building was ordered, panels refreshed. */
   result(cmd, r = {}) {
     const why = r.why;
-    if (cmd.c === 'ksk') {
-      if (why && !why.includes('ยังไม่พร้อม')) this.ui.toast({ type: 'alert', text: why }); // the HUD shows cooldowns
-      return;
-    }
     if (cmd.c === 'kin' || cmd.c === 'speed' || cmd.c === 'away') return;
     if (cmd.c === 'back') {
       const rep = r.report;
@@ -1302,23 +1299,6 @@ export default class PlayScene extends Phaser.Scene {
     this.exec({ c: 'kin', mx, my, atk, fx, fy });
   }
 
-  /** Skill slot i, aimed at the mouse on a desktop, along his facing on a touch screen. */
-  kingSkill(i) {
-    const k = kingOf(this.world, this.myP);
-    if (!k || !this.kingMode) return;
-    const cmd = { c: 'ksk', i };
-    const ptr = this.input.activePointer;
-    if (!matchMedia('(pointer: coarse)').matches && !navigator.maxTouchPoints && ptr) {
-      const w = this.screenToWorld(ptr.x, ptr.y);
-      const p = tileToWorld(k.x, k.y);
-      const ax = w.wx - p.x, ay = w.wy - p.y + 8;
-      const tx = ax / 32 + ay / 16, ty = ay / 16 - ax / 32;
-      const n = Math.hypot(tx, ty);
-      if (n > 0.01) { cmd.ax = Math.round((tx / n) * 100) / 100; cmd.ay = Math.round((ty / n) * 100) / 100; }
-    }
-    this.exec(cmd);
-  }
-
   /** Kings on the map: smoothed between sim ticks, a walk / swing / idle frame, a health bar; ours leads the camera. */
   syncKings(dt) {
     const seen = new Set();
@@ -1330,7 +1310,7 @@ export default class PlayScene extends Phaser.Scene {
         this.kingSprites.set(k.id, s);
       }
       const ox = s.x, oy = s.y;
-      if (Math.hypot(k.x - s.x, k.y - s.y) > 3) { s.x = k.x; s.y = k.y; } // respawned or blinked: no slide
+      if (Math.hypot(k.x - s.x, k.y - s.y) > 3) { s.x = k.x; s.y = k.y; } // respawned: no slide
       else {
         const a = Math.min(1, dt * 14);
         s.x += (k.x - s.x) * a;
@@ -1356,8 +1336,7 @@ export default class PlayScene extends Phaser.Scene {
         .setFlipX(s.flip)
         .setPosition(p.x, p.y)
         .setDepth(isoDepth(s.x, s.y) + 1)
-        .setVisible(vis)
-        .setAlpha(k.buffs.veil ? 0.45 : 1);
+        .setVisible(vis);
       if (k.hurtT > 0) s.body.setTint(0xff9090);
       else s.body.clearTint();
       s.bar.clear();
@@ -1381,21 +1360,6 @@ export default class PlayScene extends Phaser.Scene {
       s.bar.destroy();
       this.kingSprites.delete(id);
     }
-  }
-
-  /** A king's skill, drawn with its pixelfx effect where it lands. */
-  skillFx(e) {
-    if (e.player !== this.myP && !this.sees(e.x, e.y) && !this.sees(e.tx, e.ty)) return;
-    const d = SKILL_FX[e.skill];
-    if (!d) return;
-    const [mod, opts, where] = d;
-    const at = tileToWorld(e.x, e.y), to = tileToWorld(e.tx, e.ty);
-    const angle = Math.atan2((e.fx + e.fy) * 8, (e.fx - e.fy) * 16);
-    const seed = (e.kingId * 31 + Math.floor(this.world.time * 10)) % 997;
-    if (where === 'aim') this.fx.spawn(mod, { x: at.x, y: at.y - 8, angle, seed, ...opts });
-    else if (where === 'to') this.fx.spawn(mod, { x: to.x, y: to.y, seed, ...opts });
-    else this.fx.spawn(mod, { x: at.x, y: at.y, seed, ...opts });
-    if (e.player === this.myP) this.cameras.main.shake(120, 0.003);
   }
 
   // ---------------------------------------------------------------- loop
@@ -1452,7 +1416,6 @@ export default class PlayScene extends Phaser.Scene {
     this.dayNight.update(clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // buildings hide lights behind them
 
     for (const e of drainEvents(this.world)) {
-      if (e.type === 'skill') { this.skillFx(e); continue; }
       if (e.cityId !== this.me.id && !this.sees(e.x + 0.5, e.y + 0.5)) continue; // out of sight, out of mind
       if (e.cityId !== this.me.id && (e.type === 'war' || e.type === 'peace')) continue; // both sides log these: ours is enough
       this.ui.toast(e);

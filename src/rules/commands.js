@@ -7,7 +7,7 @@ import { setDraft, orderSoldiers } from './military.js';
 import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFleet, disbandFleet } from './naval.js';
 import { declareWar, offerPeace, sendGift } from './kingdom.js';
 import { setTribute, aidColony } from './colony.js';
-import { kingOf, steerKing, castSkill, RACES } from './king.js';
+import { kingOf, steerKing, RACES } from './king.js';
 import { goAway, comeBack } from './absence.js';
 import { playerRoad } from './roads.js';
 
@@ -42,10 +42,8 @@ export function applyCommand(world, cmd) {
       if (k && !k.dead) steerKing(k, num(cmd.mx), num(cmd.my), !!cmd.atk, num(cmd.fx), num(cmd.fy));
       return {};
     }
-    case 'ksk': {
-      const k = kingOf(world, p);
-      return k ? { why: castSkill(world, k, num(cmd.i) ? 1 : 0, num(cmd.ax, k.fx), num(cmd.ay, k.fy)) } : { why: 'ยังไม่มีราชา' };
-    }
+    case 'ksk':
+      return { why: 'ราชาไม่มีสกิลแล้ว' }; // removed: older room logs may still hold it
   }
   if (!city) return { why: 'ยังไม่มีเมือง' };
   switch (cmd.c) {

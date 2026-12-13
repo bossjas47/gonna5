@@ -2,7 +2,7 @@
 // Login name and password make (or open) an account on the room server; the room code is set by whoever
 // enters a room first, and friends type the same code to land in the same world, each with their own town.
 import { kingPortrait, FW, FH, KING_RACES } from '../art/villagers.js';
-import { RACES, SKILLS } from '../rules/king.js';
+import { RACES } from '../rules/king.js';
 import { joinRoom } from '../net/session.js';
 import './login.css';
 
@@ -59,8 +59,7 @@ export function showLogin() {
       const R = RACES[race];
       $('.race-name').textContent = `· ${R.th}`;
       $('.race-info').innerHTML = `
-        <span>พลังชีวิต <b>${R.hp}</b></span><span>โจมตี <b>${R.atk}</b></span><span>เกราะ <b>${R.armor}</b></span><span>ความเร็ว <b>${R.speed}</b></span>
-        <div class="skills">${R.skills.map((s, i) => `<span class="sk">${i + 1} · ${esc(SKILLS[s].th)} <small>${SKILLS[s].cd} วิ</small></span>`).join('')}</div>`;
+        <span>พลังชีวิต <b>${R.hp}</b></span><span>โจมตี <b>${R.atk}</b></span><span>เกราะ <b>${R.armor}</b></span><span>ความเร็ว <b>${R.speed}</b></span>`;
     };
     root.querySelectorAll('.race').forEach((b) => b.addEventListener('click', () => { race = b.dataset.race; showRace(); }));
     showRace();

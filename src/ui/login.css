@@ -81,9 +81,6 @@
 .login .race.on { background: #4a3c18; border-color: #e8c25a; box-shadow: inset 2px 2px 0 #6a5424; }
 .login .race-info { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #a59d8a; }
 .login .race-info b { color: #efe6cf; }
-.login .skills { width: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
-.login .sk { background: #1b1e23; padding: 2px 6px; color: #efe6cf; }
-.login .sk small { color: #a59d8a; }
 .login .status { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .login .msg.bad { color: #e66a5c; }
 .login .prog { height: 8px; background: #1b1e23; border: 2px solid #15171b; }
