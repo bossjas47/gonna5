@@ -267,6 +267,7 @@ test('a merchant caravan walks in, buys the surplus for gold and leaves', () => 
   let traded = null;
   let seen = false;
   for (let t = 0; t < DAY * 2; t += TICK) {
+    if (!traded) c.res.wood = storageCap(c); // the store stays full until it comes (builders draw on it meanwhile)
     const gold = c.res.gold, wood = c.res.wood;
     stepWorld(w, TICK);
     seen ||= w.caravans.length > 0;

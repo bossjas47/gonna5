@@ -127,6 +127,49 @@ function slate(gx, gy, sx, sy, s) {
   return dq(R.slate, v, sx, sy);
 }
 
+// ---------------------------------------------------------------- roads (map.road: 1 dirt path, 2 stone road)
+
+const ROAD_W = 0.27; // half-width of a road strip, in tiles
+
+/** The road kind drawn at tile-space point (tx, ty): a disc in the middle of a road tile and strips to its road neighbours. */
+function roadAt(map, tx, ty, gx, gy, s) {
+  const x = Math.floor(tx), y = Math.floor(ty);
+  const r = map.road;
+  const k = r[y * map.w + x];
+  if (!k) return 0;
+  const u = tx - x - 0.5, v = ty - y - 0.5;
+  const hw = ROAD_W + fbm(gx / 5, gy / 5, s + 61, 2) * 0.07; // ragged edges
+  if (u * u + v * v < hw * hw * 1.4) return k;
+  const at = (dx, dy) => inBounds(map, x + dx, y + dy) && r[(y + dy) * map.w + x + dx] > 0;
+  if (Math.abs(v) < hw && ((u > 0 && at(1, 0)) || (u < 0 && at(-1, 0)))) return k;
+  if (Math.abs(u) < hw && ((v > 0 && at(0, 1)) || (v < 0 && at(0, -1)))) return k;
+  // diagonal steps join corner to corner
+  const d = hw * 0.75;
+  if (Math.abs(u - v) < d && ((u > 0 && v > 0 && at(1, 1)) || (u < 0 && v < 0 && at(-1, -1)))) return k;
+  if (Math.abs(u + v) < d && ((u > 0 && v < 0 && at(1, -1)) || (u < 0 && v > 0 && at(-1, 1)))) return k;
+  return 0;
+}
+
+/** Packed earth with wheel-worn darker streaks. */
+function dirt(gx, gy, sx, sy, s) {
+  let v = 0.5 + fbm(gx / 6, gy / 6, s + 71, 2) * 0.45;
+  if (rand(sx, sy, s + 73) < 0.03) v += 0.3; // grit
+  return dq(R.mud, v + 0.15, sx, sy);
+}
+
+/** Cobbles: offset rows of small stones lit from the top left, dark mortar between. */
+function cobbles(gx, gy, sx, sy, s) {
+  const row = Math.floor(gy / 3);
+  const off = (row & 1) * 2;
+  const col = Math.floor((gx + off) / 4);
+  const fx = (gx + off) / 4 - col, fy = gy / 3 - row;
+  if (fx < 0.16 || fy < 0.2) return R.slate[1];
+  let v = 0.45 + rand(col, row, s + 77) * 0.3;
+  if (fy < 0.45 && fx < 0.6) v += 0.18; // lit corner
+  else if (fy > 0.8) v -= 0.12;
+  return dq(R.slate, v, sx, sy);
+}
+
 function water(ctx, gx, gy, sx, sy, tx, ty) {
   const { map, dist, seed: s } = ctx;
   const x = Math.floor(tx);
@@ -214,6 +257,10 @@ export function shadeAt(ctx, wx, wy, sx, sy) {
     else if (t === T.SAND) c = silt(gx, gy, sx, sy, s, wet);
     else if (t === T.DESERT) c = dunes(gx, gy, sx, sy, s);
     else c = slate(gx, gy, sx, sy, s);
+    if (map.road && t !== T.WATER) {
+      const r = roadAt(map, tx, ty, gx, gy, s);
+      if (r) c = r === 2 ? cobbles(gx, gy, sx, sy, s) : dirt(gx, gy, sx, sy, s);
+    }
   }
 
   // overcast: slow cloud shadows, then a cold haze over everything

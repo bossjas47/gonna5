@@ -8,6 +8,8 @@ import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFlee
 import { declareWar, offerPeace, sendGift } from './kingdom.js';
 import { setTribute, aidColony } from './colony.js';
 import { kingOf, steerKing, castSkill, RACES } from './king.js';
+import { goAway, comeBack } from './absence.js';
+import { playerRoad } from './roads.js';
 
 const num = (x, d = 0) => (Number.isFinite(Number(x)) ? Number(x) : d);
 const ids = (a) => (Array.isArray(a) ? a.slice(0, 2000).map((x) => num(x)) : []);
@@ -28,6 +30,10 @@ export function applyCommand(world, cmd) {
       const town = foundPlayerTown(world, p, String(cmd.name ?? '').slice(0, 24) || `ผู้เล่น ${p + 1}`, race);
       return town ? { town: town.id } : { why: 'แผนที่เต็มแล้ว ไม่มีที่ตั้งเมือง' };
     }
+    case 'away': // the room server: the player left (their towns go on under the town AI)
+      return goAway(world, p);
+    case 'back': // ... and came back: what changed meanwhile
+      return comeBack(world, p);
     case 'speed':
       world.speed = Math.max(0, Math.min(5, Math.floor(num(cmd.s, 1))));
       return {};
@@ -62,6 +68,10 @@ export function applyCommand(world, cmd) {
     }
     case 'build':
       return { why: playerBuild(world, city, String(cmd.type), Math.floor(num(cmd.x)), Math.floor(num(cmd.y))) };
+    case 'road': {
+      const tiles = Array.isArray(cmd.tiles) ? cmd.tiles.slice(0, 200).map((t) => [Math.floor(num(t?.[0])), Math.floor(num(t?.[1]))]) : [];
+      return playerRoad(world, city, tiles);
+    }
     case 'auto':
       setAutoBuild(city, !!cmd.on);
       return {};
@@ -98,5 +108,6 @@ export function worldHash(world) {
   for (const k of world.kings ?? []) { add(k.id); add(k.x); add(k.y); add(k.hp); add(k.xp); }
   for (const c of world.cities) for (const r of ['food', 'wood', 'stone', 'gold']) add(c.res[r] ?? 0);
   for (const s of world.ships ?? []) { add(s.id); add(s.x); add(s.y); }
+  add(world.roadN ?? 0); add(world.away?.length ?? 0);
   return h >>> 0;
 }

@@ -69,7 +69,7 @@ test('the draft fills a barracks; squads of 10; the barracks grows; lowering the
   const happy = c.happiness;
   setDraft(w, c, { target: 20, mode: 'draft' });
   let maxS = 0;
-  run(w, DAY * 2, () => {
+  run(w, DAY * 3, () => { // the adult share caps the draft until the town grows a little
     const n = soldiersOf(w, c).length;
     maxS = Math.max(maxS, n);
     assert.ok(n <= draftLimit(w, c) || n <= armyOf(c).target, 'never past the beds or the adult share');
@@ -165,8 +165,9 @@ test('a guard on the wall spots a bear and soldiers at the barracks go after it'
   run(w, 20);
   const guard = all.find((v) => v.phase === 'onWall');
   assert.ok(guard, 'a guard is up');
-  // a bear walks up to just outside the guard's post
-  const bear = newAnimal(w, 'bear', Math.floor(guard.x) + 3, Math.floor(guard.y) + 3, 5);
+  // a bear slips in just inside the guard's stretch of wall (outside, the nearest gate can be too far round to chase it)
+  const sx = Math.sign(c.hall.x - guard.x), sy = Math.sign(c.hall.y - guard.y);
+  const bear = newAnimal(w, 'bear', Math.floor(guard.x) + 3 * sx, Math.floor(guard.y) + 3 * sy, 5);
   run(w, 1.5);
   assert.ok(c.log.some((e) => e.type === 'alert'), c.log.slice(0, 5).map((e) => e.text).join('|'));
   const alert = c.log.find((e) => e.type === 'alert');

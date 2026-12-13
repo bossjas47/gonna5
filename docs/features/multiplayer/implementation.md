@@ -10,6 +10,7 @@
 | Cloudflare Worker: assets, `/api/ws?room=`, Room and Accounts Durable Objects | `server/worker.js`, `wrangler.jsonc` |
 | Client session: WebSocket, replay, live turns, hashes | `src/net/session.js` (`joinRoom`, `Session.pump`) |
 | Login and room screen | `src/ui/login.js`, `src/ui/login.css`; `src/scenes/BootScene.js` shows it unless the URL names a map |
+| Away and back: AI hand-over, report | `src/rules/absence.js` (`goAway`, `comeBack`, `isAway`); `kingdom.js` skips `campaign` and new wars/gifts when away; `room-core.js` `leave`/`join` push `away`/`back`; report card `showReport` in `src/ui/ui.js` |
 | Scene | `src/scenes/PlayScene.js`: `exec(cmd)` (offline applies at once, online sends), `result()`, `bindNet()`, `update()` pumps turns |
 
 Protocol: client `{t:'hello', name, pass, race}`, then `{t:'cmd', cmd}`, `{t:'hash', n, h}`; server `{t:'welcome'}`, `{t:'log', c}` parts

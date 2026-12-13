@@ -9,9 +9,13 @@
 - [x] A late joiner replaying the log gets the same `worldHash` (room.test.js: `room: a late joiner who replays the log…`)
 - [x] Two machines applying the same commands stay identical (king.test.js: `lockstep: two machines…`)
 - [x] Each joining player gets a town and a king; a second join is a no-op (king.test.js: `join: each player gets a town…`)
+- [x] Leaving pushes one `away`, coming back one `back` (roads.test.js: `room: leaving hands the towns to the AI…`)
+- [x] Away: the AI takes the towns; back: a report with before/now, births, deaths, builds (roads.test.js: `away: the town AI takes a leaving player’s towns…`)
+- [x] The AI never declares war for an absent player, though a sim town in its place would (roads.test.js: `away: the town AI never starts a war…`)
 - [ ] Two browsers on a deployed room for 30+ minutes with no desync warning
 - [ ] Replay time of a room several hours old
 
 ## How to check by hand
 `npm run build && npx wrangler dev --port 8787 --local`, open http://localhost:8787 in two windows, log in with different names and
 the same room code. Both see each other's towns and kings at the same positions; the third window that joins later replays first.
+Close one window, play on in the other for a day, open the first again: the "while you were away" report shows.

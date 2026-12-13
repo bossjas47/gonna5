@@ -36,6 +36,18 @@ const MAPS = {
     '.sSSswSSs.',
     '.ssssWsss.',
   ],
+  road: [ // a cobbled road running into the distance between grass
+    'E....sS..E',
+    'e...sSds..',
+    '...sdsSd..',
+    'e..sSdsSd.',
+    '..sdsSdsS.',
+    '.sSdsSdsSd',
+    '.sdsSdsSds',
+    'sSdsSdsSdS',
+    'dsSdsSdsSd',
+    'SdsSdsSdsS',
+  ],
   paddy: [ // rice shoots standing in water
     '.e..e..e..',
     '.E.eE.eE..',

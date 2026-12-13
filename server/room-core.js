@@ -12,8 +12,8 @@ export const ROOM = {
   hashEvery: 50, // turns between world checksums from the clients
 };
 
-/** Commands a player may send (rules/commands.js); 'join' is the server's own. 'speed' is the host's alone. */
-export const PLAYER_COMMANDS = new Set(['speed', 'kin', 'ksk', 'draft', 'order', 'ships', 'navy', 'build', 'auto', 'diplo', 'tribute', 'aid']);
+/** Commands a player may send (rules/commands.js); 'join', 'away' and 'back' are the server's own. 'speed' is the host's alone. */
+export const PLAYER_COMMANDS = new Set(['speed', 'kin', 'ksk', 'draft', 'order', 'ships', 'navy', 'build', 'road', 'auto', 'diplo', 'tribute', 'aid']);
 
 /** A room code: 3–20 letters, digits, - or _, upper-cased; else null. */
 export function roomCode(s) {
@@ -54,12 +54,14 @@ export class RoomCore {
       me = { name, race, p: this.players.length };
       this.players.push(me);
       this.pending.push({ p: me.p, c: 'join', name, race });
-    }
+    } else if (!this.online.has(name)) this.pending.push({ p: me.p, c: 'back' }); // the AI hands their towns back
     this.online.add(name);
     return { p: me.p };
   }
 
   leave(name) {
+    const me = this.players.find((o) => o.name === name);
+    if (me && this.online.has(name)) this.pending.push({ p: me.p, c: 'away' }); // the town AI takes over
     this.online.delete(name);
   }
 

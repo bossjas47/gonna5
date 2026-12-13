@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.23 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.24 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -57,8 +57,9 @@
 | Seasons and weather | idea | later | ฤดูกาลเปลี่ยนสีพื้นดินและผลผลิต · ฝนและหิมะจาก pixelfx | — |
 | Kingdom AI and diplomacy | implemented | MVP | เมืองของผู้เล่นอื่นบริหารตัวเอง (ทหาร เรือ ซื้อวัสดุด้วยทอง) · ความสัมพันธ์ขึ้นลงตามพรมแดน นิสัยผู้นำ การค้า และของขวัญ · ประกาศสงคราม ทัพบุกปล้น ขอสงบศึก ค่าปฏิกรรม · แท็บการทูตและคำสั่งบุกเมืองให้ผู้เล่น | [design](features/kingdom-ai/design.md) |
 | Colonies and revolt | implemented | MVP | นครที่มีประชากร 80 แตกหมู่บ้านลูกของผู้เล่นเดียวกัน · ส่งบรรณาการทองและอาหารทุก 3 วัน (ตั้งอัตราได้) · ความภักดีตามความสุข อัตราบรรณาการ และทหารประจำ · ต่ำกว่า 20 ชาวบ้านลุกฮือสู้ทหาร ปราบได้หรือแยกตัวเป็นผู้เล่นใหม่ | [design](features/colonies/design.md) |
-| Multiplayer rooms | in progress | MVP | ล็อกอินชื่อและรหัส เข้าห้องด้วยรหัสห้อง (คนแรกตั้ง) สูงสุด 7 คน คนละเมืองในโลกเดียวกัน ไม่มีเมือง AI · lockstep ผ่าน Cloudflare Worker | [design](features/multiplayer/design.md) |
+| Multiplayer rooms | in progress | MVP | ล็อกอินชื่อและรหัส เข้าห้องด้วยรหัสห้อง (คนแรกตั้ง) สูงสุด 7 คน คนละเมืองในโลกเดียวกัน ไม่มีเมือง AI · lockstep ผ่าน Cloudflare Worker · คนที่ออก AI ดูแลเมืองให้ (ไม่เริ่มสงคราม) กลับมาเห็นรายงานสิ่งที่เปลี่ยน | [design](features/multiplayer/design.md) |
 | Kings (player mode) | in progress | MVP | ราชาของเมืองเป็นตัวละครหลัก 7 เผ่า (Ice Fire Dragon Shadow Necro Demon Human) บังคับแบบ ARPG สกิลเผ่าละ 2 เลเวล ฟื้นที่ศาลากลาง · ยังไม่มีไอเท็ม | [design](features/kings/design.md) |
+| Roads | implemented | MVP | ทางดินเกิดเองตรงที่ชาวบ้านเดินบ่อย · ถนนหินลากปูจากเมนูสร้าง ไทล์ละหิน 1 · เดินบนถนนเร็วขึ้น | [design](features/roads/design.md) |
 | Save and load | idea | later | เซฟ seed + diff ของพื้นดิน + สถานะ sim ลง IndexedDB | — |
 
 ## Milestones
@@ -91,6 +92,7 @@
 | D-012 | 2026-12-13 | ผู้เล่นสั่งสร้างเองคู่กับตัววางแผน (ของที่สั่งได้สร้างก่อน ปิดตัววางแผนได้ต่อเมือง) · หมู่บ้านลูกเป็นเมืองของผู้เล่นเดียวกันที่ sim บริหารเอง ผู้เล่นสร้างในนั้นและตั้งบรรณาการได้ · กบฏลุกฮือในหมู่บ้านแล้วสู้กันจริง | สั่งเองอย่างเดียว · หมู่บ้านลูกเป็น AI ทั้งหมด · กบฏแยกตัวทันที | ผู้ใช้เลือกทั้งสามข้อ | village-sim, colonies, military, city-panel |
 | D-013 | 2026-12-13 | ออนไลน์แบบ lockstep: เซิร์ฟเวอร์ Cloudflare (Worker + Durable Objects) จัดคำสั่งเป็นเทิร์น 100 ms ทุกเครื่องรัน sim เอง · ห้องออนไลน์ไม่มีเมือง AI · rules ใช้คณิตที่ปัดเศษแน่นอน | เซิร์ฟเวอร์รัน sim แล้วส่ง state, P2P | sim มีหน่วยหลายพันและโลก 4 ล้านไทล์ ส่ง state ไม่ไหว · คำสั่งเล็กมาก · ต้องแลกกับการเข้าทีหลังที่ต้องย้อนเล่น | multiplayer, kings, ทุกไฟล์ใน rules |
 | D-014 | 2026-12-13 | ผู้เล่นมีราชาเป็นตัวละครหลัก บังคับแบบ ARPG สลับกับโหมดเทพได้ · เผ่าต่างกันแค่ตัวราชา | เผ่ามีผลทั้งเมือง, คลิกสั่งเดิน | ทางไป PvP/MMORPG โดยไม่ต้องทำชาวบ้าน 7 ชุด | kings |
+| D-015 | 2026-12-13 | คนที่ออกจากห้อง AI ของ kingdom.js ดูแลเมืองให้ แค่บริหารและป้องกัน (ไม่ประกาศสงคราม ไม่บุก ไม่ให้ของขวัญ) · ทุกคนออก โลกหยุด · เซิร์ฟเวอร์ส่ง `away`/`back` เป็นคำสั่งในเทิร์น | โลกเดินต่อบนเซิร์ฟเวอร์, เมืองหยุดนิ่ง, AI เต็มรูปแบบ | ผู้ใช้เลือก · lockstep ต้องให้ทุกเครื่องสลับที่ tick เดียวกัน · เซิร์ฟเวอร์ไม่รัน sim | multiplayer, kingdom-ai |
 | D-008 | 2026-12-13 | กลางวันกลางคืนใช้ ColorMatrix filter บนกล้องหลัก + กล้องแสงอีกตัวที่วาดเฉพาะแสง | วาดภาพมืดซ้อนแบบ multiply · lighting ของ Phaser (normal map) | filter ทำให้เช้าสว่างกว่าภาพเดิมได้ (multiply ทำได้แค่มืดลง) · แสงไม่ถูกทำให้มืดตาม · ไม่ต้องมี normal map | day-night |
 
 ## Open questions
@@ -102,6 +104,8 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.24 (2026-12-13):** [multiplayer](features/multiplayer/design.md): คนที่ออก AI ดูแลเมือง กลับมาเห็นรายงาน (D-015) · [roads](features/roads/design.md): ทางดินเกิดเองและถนนหินที่ผู้เล่นปู
+
 **0.23 (2026-12-13):** [multiplayer](features/multiplayer/design.md): หน้าล็อกอินและห้อง ห้องออนไลน์ 7 คนแบบ lockstep บน Cloudflare (D-013) · [kings](features/kings/design.md): ราชา 7 เผ่า โหมดผู้เล่นแบบ ARPG (D-014)
 **0.22 (2026-12-13):** [colonies](features/colonies/design.md): หมู่บ้านลูก บรรณาการ ความภักดี กบฏ (D-012) · [village-sim](features/village-sim/design.md): เมนูสร้างของผู้เล่น · [city-panel](features/city-panel/design.md): แถบสร้าง ซูม 0.5 บีบสองนิ้ว มือถือแนวนอน · [military](features/military/design.md): กบฏ การไล่ตามไม่สั่น
 **0.21 (2026-12-13):** [kingdom-ai](features/kingdom-ai/design.md): ผู้ว่าการเมือง sim ความสัมพันธ์ สงคราม ทัพบุกปล้น สงบศึก แท็บการทูต (D-011) · [village-sim](features/village-sim/design.md): ลุยข้ามแม่น้ำ ตรวจว่าเดินถึงก่อนวาง ยกเลิกงานที่ค้าง ชานเมือง ซื้อวัสดุด้วยทอง · [military](features/military/design.md): ต่อสู้และบุกเมือง · [navy](features/navy/design.md): ระยะเดินเรือค้าขาย ([city-panel](features/city-panel/design.md))

@@ -52,6 +52,8 @@ Phaser 4.3 changelog before relying on it.
     uprising (rebels fight loyal soldiers; unchecked, the village breaks away as a new player); bound via `bindColony()`.
     The player's build menu (`playerBuild`, `placeBlock`, `buildMenu`, `setAutoBuild`) is in city.js.
   - `king.js`: each player's king (7 races in `RACES`, 2 skills each in `SKILLS`, numbers in `KING`), ARPG combat, levels, respawn; `kingStats()` for the HUD.
+  - `roads.js`: dirt paths worn by villagers' steps and stone roads the player drags (`map.road`, numbers in `ROADS`), faster walking; bound via `bindRoads()`.
+  - `absence.js`: a player who leaves an online room (`away`) hands their towns to the kingdom AI (no wars), and on `back` gets a report of what changed.
   - `commands.js`: every world-changing action as a command (`applyCommand`) with ownership checks, and `worldHash`. Online it is the only way
     to change the world (lockstep): rules must stay deterministic and use only exactly-rounded math (`dist` from iso.js; no hypot, sin, cos, pow).
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.

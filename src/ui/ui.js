@@ -10,7 +10,7 @@ const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
 const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt' };
 const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace', 'colony', 'tribute', 'revolt']);
-const BUILD_ICON = { house: 'house', farm: 'farm', paddy: 'paddy', storehouse: 'crate', market: 'market', church: 'church', barracks: 'barracks', smelter: 'smelter', smithy: 'smithy', harbor: 'harbor', shipyard: 'shipyard' };
+const BUILD_ICON = { house: 'house', farm: 'farm', paddy: 'paddy', storehouse: 'crate', market: 'market', church: 'church', barracks: 'barracks', smelter: 'smelter', smithy: 'smithy', harbor: 'harbor', shipyard: 'shipyard', road: 'road' };
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
@@ -552,7 +552,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       .join('')}<button data-bauto class="${build.auto ? 'on' : ''}" data-tip="${build.auto ? 'เมืองวางแผนสร้างเองด้วย (กดเพื่อปิด: สร้างเฉพาะที่สั่ง)' : 'ปิดการวางแผนอัตโนมัติอยู่ (กดเพื่อเปิด)'}">${ico('plan')}</button><button data-bclose data-tip="ปิด">${ico('close')}</button>`;
     const m = build.menu.find((o) => o.type === building);
     bsub.hidden = !m;
-    if (m) bsub.innerHTML = `${ico(BUILD_ICON[m.type])}<span>แตะแผนที่เพื่อวาง${esc(m.name)} · ${esc(costText(m.cost))}</span><button data-bdone>เสร็จ</button>`;
+    if (m) bsub.innerHTML = `${ico(BUILD_ICON[m.type])}<span>${m.road ? `ลากบนแผนที่เพื่อปู${esc(m.name)} · ช่องละ ${esc(costText(m.cost))}` : `แตะแผนที่เพื่อวาง${esc(m.name)} · ${esc(costText(m.cost))}`}</span><button data-bdone>เสร็จ</button>`;
   };
   bbar.addEventListener('click', (e) => {
     const el = e.target.closest('[data-build], [data-bauto], [data-bclose], [data-bdone]');
@@ -682,6 +682,35 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       targets = foes;
       renderSub(points);
       root.querySelectorAll('[data-order]').forEach((b) => b.classList.toggle('on', b.dataset.order === mode));
+    },
+    /** Back in an online room after being away: what the town AI did meanwhile (absence.js comeBack's report). */
+    showReport(r) {
+      root.querySelector('.report')?.remove();
+      const diff = (a, b) => {
+        const d = b - a;
+        return d ? `<small class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</small>` : '';
+      };
+      const row = (icon, tip, a, b) => `<div class="cell" data-tip="${esc(tip)}">${ico(icon)}<b>${b}</b>${diff(a, b)}</div>`;
+      const towns = r.towns.map((t) => {
+        const A = t.before ?? { pop: 0, soldiers: 0, ships: 0, buildings: 0, res: {} }, B = t.now;
+        const res = ['food', 'wood', 'stone', 'gold'].map((k) => row(k, RES.find(([x]) => x === k)?.[1] ?? k, A.res[k] ?? 0, B.res[k])).join('');
+        const notes = t.notes.length ? `<ul>${t.notes.map((n) => `<li>${ico(EVENT_ICONS[n.type] ?? 'scroll')}<span>วันที่ ${n.day + 1} · ${esc(n.text)}</span></li>`).join('')}</ul>` : '';
+        return `<div class="rtown"><div class="rname">${esc(t.name)}${t.new ? ' <em>(หมู่บ้านใหม่)</em>' : ''}${B.level > (A.level ?? B.level) ? ' <em>เลื่อนขั้น!</em>' : ''}</div>
+          <div class="grid g4">${row('pop', 'ประชากร', A.pop, B.pop)}${row('soldier', 'ทหาร', A.soldiers, B.soldiers)}${row('anchor', 'เรือ', A.ships, B.ships)}${row('house', 'อาคาร', A.buildings, B.buildings)}${res}</div>
+          <div class="rcount">${ico('born')} เกิด ${t.births} · ${ico('died')} ตาย ${t.deaths} · ${ico('build')} สร้างเสร็จ ${t.built}</div>${notes}</div>`;
+      }).join('');
+      const lost = r.lost.length ? `<div class="rlost">${ico('alert')} เสียเมือง: ${r.lost.map(esc).join(', ')}</div>` : '';
+      const el = document.createElement('section');
+      el.className = 'report';
+      el.innerHTML = `<div class="rbody"><h3>${ico('scroll')} ระหว่างที่คุณไม่อยู่ · ${r.hours >= 24 ? `${Math.floor(r.hours / 24)} วัน ${r.hours % 24} ชม.` : `${r.hours} ชม.`} ในเกม</h3>
+        <p class="rsub">ผู้ช่วย AI ดูแลเมืองให้: บริหาร สร้างอาคาร และป้องกันเมือง แต่ไม่เริ่มสงคราม ไม่ส่งทัพบุก</p>
+        ${lost}${towns}<button class="rok">รับทราบ</button></div>`;
+      el.querySelector('.rok').addEventListener('click', () => el.remove());
+      root.appendChild(el);
+    },
+    /** Light the speed button for s (online the room's speed can change from the host's side). */
+    showSpeed(s) {
+      root.querySelectorAll('[data-speed]').forEach((x) => x.classList.toggle('on', Number(x.dataset.speed) === s));
     },
     /** Player mode: the king button lights up and the god-mode bars step aside. */
     setKing(on) {

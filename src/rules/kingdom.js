@@ -4,6 +4,7 @@
 // it, defends its own, and sues for peace when the war drags on or goes badly. The human player sees all of this
 // and answers it (declare war, offer peace, accept an offer, send a gift).
 // No Phaser; city.js binds the helpers it shares (see bindKingdom).
+import { isAway } from './absence.js';
 import { dist } from './iso.js';
 import { Rng } from './rng.js';
 import { ARMY, setDraft, soldiersOf, orderSoldiers } from './military.js';
@@ -90,7 +91,7 @@ export function govern(world, city) {
   city.governT = KINGDOM.every;
   governArmy(world, city);
   governShips(world, city);
-  if (enemiesOf(world, city).length) campaign(world, city);
+  if (enemiesOf(world, city).length && !isAway(world, city)) campaign(world, city); // standing in for an absent player: defend only
 }
 
 function governArmy(world, city) {
@@ -284,7 +285,7 @@ function thinkForeign(world, city) {
       K.logEvent(world, foe, 'peace', `${city.name} ขอสงบศึก (เปิดแผงเมืองของเขาเพื่อตอบ)`, city.hall.x, city.hall.y);
     }
   }
-  if (enemiesOf(world, city).length) return;
+  if (enemiesOf(world, city).length || isAway(world, city)) return; // an absent player's town starts no war and buys no favour
   const me = strengthOf(world, city);
   const fierce = temperOf(world, city) >= W.temper;
   let target = null;

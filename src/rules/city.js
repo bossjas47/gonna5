@@ -6,6 +6,7 @@ import { generateMap, T, idx, inBounds, NODE_AMOUNT, WORLD } from './mapgen.js';
 import { scratch, astar } from './path.js';
 import { bindFog, stepFog, fogOf } from './fog.js';
 import { bindKing, stepKings, crownKing, KING } from './king.js';
+import { bindRoads, tread, roadSpeed, roadsEndOfDay, setRoad, STONE, ROADS } from './roads.js';
 import { bindKingdom, govern, kingdomEndOfDay, noteTrade, countLoss, countPlunder, diplomacyStats, foreignStats } from './kingdom.js';
 import { townName, personName } from './names.js';
 import { bindColony, colonyEndOfDay, stepUprising, tributeMood, colonyStats } from './colony.js';
@@ -189,6 +190,7 @@ function isBuildable(world, x, y) {
   const i = idx(m, x, y);
   if (world.occ[i]) return false; // a gate is walkable but taken
   if (m.berries[i] > 0) return false;
+  if (m.road?.[i] === STONE) return false; // the player's roads stay roads
   const t = m.tile[i];
   if (t !== T.GRASS && t !== T.SAND && t !== T.DESERT) return false;
   // never build on top of someone, or on the cell they are stepping into
@@ -340,7 +342,10 @@ function occupy(world, b, x, y) {
   world.occ[i] = b.id;
   world.saplings.delete(i); // a young tree in the way is dug up
   if (b.type === 'gate') world.gates.add(i);
-  else blockTile(world, x, y);
+  else {
+    if (world.map.road?.[i]) setRoad(world, x, y, 0); // a building takes the path's tile
+    blockTile(world, x, y);
+  }
 }
 
 /** Building b covers tile (x, y). */
@@ -461,6 +466,7 @@ function logEvent(world, city, type, text, x, y) {
   world.events.push(e);
   city.log.unshift(e);
   if (city.log.length > 40) city.log.length = 40;
+  if (city.awayLog && city.awayLog.length < 400) city.awayLog.push(e); // its player is away (absence.js)
 }
 
 function gain(city, kind, n) {
@@ -827,7 +833,9 @@ export function playerBuild(world, city, type, x, y) {
 
 /** The build menu for one town: each entry's cost and whether it can be ordered now. */
 export function buildMenu(world, city) {
-  return BUILD_MENU.map((type) => ({ type, name: BUILDINGS[type].name, cost: costOf(type), size: footprint(type), block: buildBlock(world, city, type), afford: canPay(city, costOf(type)) }));
+  const menu = BUILD_MENU.map((type) => ({ type, name: BUILDINGS[type].name, cost: costOf(type), size: footprint(type), block: buildBlock(world, city, type), afford: canPay(city, costOf(type)) }));
+  menu.push({ type: 'road', name: 'ถนนหิน', cost: { ...ROADS.cost }, size: 1, block: city.uprising ? 'เมืองกำลังมีกบฏ' : '', afford: canPay(city, ROADS.cost), road: true });
+  return menu;
 }
 
 /** The player's own orders still waiting, and whether the planner may build too. */
@@ -1081,7 +1089,7 @@ function walk(world, v, dt) {
   const m = world.map;
   const here = idx(m, Math.floor(v.x), Math.floor(v.y));
   const slow = m.tile[here] === T.FOREST && m.amount[here] > 0 ? WALK_SPEED_FOREST : m.tile[here] === T.WATER ? WADE_SPEED : 1;
-  let budget = WALK_SPEED * slow * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * (v.slowT > 0 ? KING.slow : 1) * dt;
+  let budget = WALK_SPEED * slow * roadSpeed(world, here) * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * (v.slowT > 0 ? KING.slow : 1) * dt;
   while (budget > 0 && v.path.length) {
     const [cx, cy] = v.path[0];
     const tx = cx + 0.5;
@@ -1092,6 +1100,7 @@ function walk(world, v, dt) {
       v.y = ty;
       budget -= d;
       v.path.shift();
+      tread(world, v, cx, cy);
     } else {
       v.x += ((tx - v.x) / d) * budget;
       v.y += ((ty - v.y) / d) * budget;
@@ -1471,6 +1480,12 @@ export const RES_NAME = { food: 'อาหาร', wood: 'ไม้', stone: '�
 
 bindFog({ radius: (city) => LEVELS[city.level].radius });
 
+bindRoads({
+  radius: (city) => LEVELS[city.level].radius,
+  isWalkable: (...a) => isWalkable(...a),
+  spend: (...a) => spend(...a),
+  logEvent: (...a) => logEvent(...a),
+});
 bindKing({
   nearestWalkable: (...a) => nearestWalkable(...a),
   isWalkable: (...a) => isWalkable(...a),
@@ -1774,6 +1789,7 @@ function tick(world) {
     growForests(world);
     animalsEndOfDay(world);
     navalEndOfDay(world);
+    roadsEndOfDay(world);
     if (world.ai) kingdomEndOfDay(world);
     colonyEndOfDay(world);
   }

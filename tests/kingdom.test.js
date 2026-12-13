@@ -101,6 +101,7 @@ test('war: an expedition marches on an undefended town, plunders its hall and br
 
 test('peace: offered by the human after the first days, a truce follows; tribute from the side that did worse', () => {
   const { w, c, o } = armies(4);
+  for (const v of [...soldiersOf(w, c), ...soldiersOf(w, o)]) v.arms = null; // even strength: neither side is winning outright
   declareWar(w, c, o);
   assert.match(offerPeace(w, c, o), /ปฏิเสธ/, 'too early');
   w.day += DIPLO.war.minDays; // (the clock itself is not moved: only the war's age matters here)

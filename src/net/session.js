@@ -92,6 +92,7 @@ class Session {
     this.closed = false;
     this.handlers = {}; // result(cmd, r), players(list), desync(n), error(why), close()
     this.waiting = null;
+    this.unclaimed = [];
   }
 
   get online() {
@@ -115,7 +116,7 @@ class Session {
   /** Rebuild the world from the seed and every turn that carried commands, in slices so the page stays alive. */
   async replay(log, upTo, progress) {
     const { seed, size } = this.room;
-    this.world = createWorld({ seed, w: size, h: size, cities: 0, ai: false });
+    this.world = createWorld({ seed, w: size, h: size, cities: 0 }) // the town AI runs only for players who are away;
     this.world.speed = 1;
     let i = 0;
     const slice = 400; // turns between yields
@@ -138,7 +139,10 @@ class Session {
     const w = this.world;
     for (const cmd of cmds ?? []) {
       const r = applyCommand(w, cmd);
-      if (live && cmd.p === this.you.p) this.handlers.result?.(cmd, r);
+      if (live && cmd.p === this.you.p) {
+        if (this.handlers.result) this.handlers.result(cmd, r);
+        else this.unclaimed.push([cmd, r]); // before the scene listens (the 'back' report)
+      }
     }
     stepTicks(w, w.speed ?? 1);
     this.turn = n;

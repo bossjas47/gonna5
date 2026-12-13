@@ -3,6 +3,7 @@ import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso
 import { T, idx, ORE_KINDS } from '../rules/mapgen.js';
 import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST, placeBlock, footprint, buildMenu } from '../rules/city.js';
 import { applyCommand } from '../rules/commands.js';
+import { roadBlock } from '../rules/roads.js';
 import { crownKing, kingOf, kingStats, kingHp } from '../rules/king.js';
 import { createKingHud } from '../ui/kinghud.js';
 import FxLayer from '../fx/FxLayer.js';
@@ -896,7 +897,23 @@ export default class PlayScene extends Phaser.Scene {
     const { tx, ty } = worldToTile(wx, wy);
     const x = Math.floor(tx), y = Math.floor(ty);
     if (!force && this.ghost && this.ghost.x === x && this.ghost.y === y && this.ghost.type === this.buildType) return;
-    this.ghost = { x, y, type: this.buildType, why: placeBlock(this.world, this.buildCity, this.buildType, x, y) };
+    this.ghost = { x, y, type: this.buildType, why: this.buildType === 'road' ? roadBlock(this.world, this.buildCity, x, y) : placeBlock(this.world, this.buildCity, this.buildType, x, y) };
+  }
+
+  /** Road tool: add the tile under the pointer, and the tiles between it and the last one (a drag paints a line). */
+  paintRoad(wx, wy) {
+    const { tx, ty } = worldToTile(wx, wy);
+    const x = Math.floor(tx), y = Math.floor(ty);
+    const P = this.roadPaint;
+    const last = P[P.length - 1];
+    const add = (a, b) => { if (P.length < 120 && !P.some(([p, q]) => p === a && q === b)) P.push([a, b]); };
+    if (!last) return add(x, y);
+    let [cx, cy] = last;
+    while (cx !== x || cy !== y) { // one tile at a time, so the road stays joined
+      if (Math.abs(x - cx) >= Math.abs(y - cy)) cx += Math.sign(x - cx);
+      else cy += Math.sign(y - cy);
+      add(cx, cy);
+    }
   }
 
   /** A tap while placing: order the building there. */
@@ -980,6 +997,11 @@ export default class PlayScene extends Phaser.Scene {
       g.lineStyle(1, color, 0.9);
       g.strokeEllipse(s.img.x, s.img.y - 1, 26, 10);
     }
+    for (const [x, y] of this.roadPaint ?? []) { // road tiles being painted
+      const pts = [tileToWorld(x, y), tileToWorld(x + 1, y), tileToWorld(x + 1, y + 1), tileToWorld(x, y + 1)];
+      g.fillStyle(roadBlock(this.world, this.buildCity, x, y) ? 0xe0564f : 0xb8ad96, 0.35);
+      g.fillPoints(pts, true);
+    }
     if (this.ghost) { // the footprint being placed: green where it can go, red where not
       const { x, y, type, why } = this.ghost;
       const n = footprint(type);
@@ -1024,11 +1046,18 @@ export default class PlayScene extends Phaser.Scene {
         const [a, b] = two;
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
         pinch = { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom: cam.zoom, ...this.screenToWorld(mx, my) };
+        this.roadPaint = null;
         drag = null;
         this.box.clear();
         return;
       }
       if (pinch) return;
+      if (this.buildType === 'road' && this.buildCity) { // the road tool paints instead of panning
+        this.roadPaint = [];
+        this.paintRoad(ptr.worldX, ptr.worldY);
+        drag = null;
+        return;
+      }
       if (this.kingMode) { // player mode: a click or tap swings at what is there
         this.aim = { wx: ptr.worldX, wy: ptr.worldY };
         this.mouseAtk = true;
@@ -1051,6 +1080,7 @@ export default class PlayScene extends Phaser.Scene {
         if (ptr.isDown) this.aim = { wx: ptr.worldX, wy: ptr.worldY };
         return;
       }
+      if (this.roadPaint && ptr.isDown) return this.paintRoad(ptr.worldX, ptr.worldY);
       if (this.buildType && !ptr.isDown) this.aimBuild(ptr.worldX, ptr.worldY); // hover shows the footprint
       if (!drag || !ptr.isDown) return;
       const dx = ptr.x - drag.x;
@@ -1078,6 +1108,13 @@ export default class PlayScene extends Phaser.Scene {
       if (this.kingMode) {
         this.mouseAtk = false;
         drag = null;
+        return;
+      }
+      if (this.roadPaint) {
+        const tiles = this.roadPaint;
+        this.roadPaint = null;
+        drag = null;
+        if (tiles.length && this.buildCity) this.exec({ c: 'road', city: this.buildCity.id, tiles });
         return;
       }
       if (drag && drag.boxing && drag.moved) {
@@ -1158,8 +1195,14 @@ export default class PlayScene extends Phaser.Scene {
       if (why && !why.includes('ยังไม่พร้อม')) this.ui.toast({ type: 'alert', text: why }); // the HUD shows cooldowns
       return;
     }
-    if (cmd.c === 'kin' || cmd.c === 'speed') return;
-    const type = { build: 'hunger', navy: 'ship', ships: 'ship', diplo: 'war', tribute: 'colony', aid: 'colony' }[cmd.c] ?? 'alert';
+    if (cmd.c === 'kin' || cmd.c === 'speed' || cmd.c === 'away') return;
+    if (cmd.c === 'back') {
+      const rep = r.report;
+      if (rep && (rep.hours > 0 || rep.lost.length)) this.ui.showReport(rep);
+      else this.ui.toast({ type: 'peace', text: 'ยินดีต้อนรับกลับ' });
+      return;
+    }
+    const type = { build: 'hunger', road: 'hunger', navy: 'ship', ships: 'ship', diplo: 'war', tribute: 'colony', aid: 'colony' }[cmd.c] ?? 'alert';
     if (why) this.ui.toast({ type, text: why });
     else if (cmd.c === 'build') {
       const p = tileToWorld(cmd.x + footprint(cmd.type) / 2, cmd.y + footprint(cmd.type) / 2);
@@ -1176,6 +1219,7 @@ export default class PlayScene extends Phaser.Scene {
   bindNet() {
     const n = this.net;
     n.handlers.result = (cmd, r) => this.result(cmd, r);
+    for (const [cmd, r] of n.unclaimed.splice(0)) this.result(cmd, r); // what came before the scene listened
     n.handlers.players = () => this.showRoom();
     n.handlers.desync = () => this.ui.toast({ type: 'alert', text: 'โลกของคุณไม่ตรงกับผู้เล่นอื่น (desync) · ออกแล้วเข้าห้องใหม่เพื่อซิงก์' });
     n.handlers.error = (why) => this.ui.toast({ type: 'alert', text: why });
@@ -1372,6 +1416,7 @@ export default class PlayScene extends Phaser.Scene {
     if (this.net) this.net.pump(this.net.backlog > 6 ? Infinity : 2); // lockstep: the turns the room has sent
     else stepWorld(this.world, (delta / 1000) * this.speed);
     const simRate = this.net ? this.world.speed ?? 1 : this.speed; // sim seconds per real second, for animation
+    if (this.net && this.shownSpeed !== simRate) this.ui.showSpeed((this.shownSpeed = simRate));
     this.kingInput();
 
     for (const { x, y } of this.world.tileChanges.splice(0)) {
