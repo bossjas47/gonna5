@@ -2,6 +2,7 @@
 
 **Updated:** 2026-12-13 · [Design](design.md) · [Implementation](implementation.md)
 
+- [x] ตัววางแผนวางบ้านบนตาราง 2 ไทล์และไร่เป็นแปลงตามแถว (2026-12-13 `tests/city.test.js` "the planner lays the town out": ทุกเมืองของ seed 3 วันที่ 30 บ้านบนตาราง ≥ 80% ไร่อยู่ในแปลง ≥ ครึ่ง)
 - [x] seed เดิมได้ประวัติเมืองเดิม (`tests/city.test.js` "same seed, same city history")
 - [x] 5 ขั้น รัศมีและเงื่อนไขเพิ่มขึ้นทุกขั้น ตารางรายขั้นครบ (rule 8) (`tests/levels.test.js` "levels: five steps…")
 - [x] นครเป็นเมืองหลวงเมื่อมีตลาดและโบสถ์ อาณาจักรต้องมีหมู่บ้านลูก (rule 8) (`tests/levels.test.js` "levels: a city becomes a capital…")

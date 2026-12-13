@@ -193,7 +193,7 @@ export function isWalkable(world, x, y) {
   return true;
 }
 
-function isBuildable(world, x, y) {
+function isBuildable(world, x, y, field = false) {
   const m = world.map;
   if (!isWalkable(world, x, y)) return false;
   const i = idx(m, x, y);
@@ -207,13 +207,26 @@ function isBuildable(world, x, y) {
     if (Math.floor(v.x) === x && Math.floor(v.y) === y) return false;
     if (v.path.length && v.path[0][0] === x && v.path[0][1] === y) return false;
   }
-  // keep a free ring around every building so streets stay open
+  // keep a free ring around every building so streets stay open; a field may touch a field beside it in its row
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
-      if ((dx || dy) && inBounds(m, x + dx, y + dy) && world.occ[idx(m, x + dx, y + dy)]) return false;
+      if (!(dx || dy) || !inBounds(m, x + dx, y + dy)) continue;
+      const o = world.occ[idx(m, x + dx, y + dy)];
+      if (o && !(field && !dy && FIELDS.has(buildingType(world, o)))) return false;
     }
   }
   return true;
+}
+
+/** Field buildings, laid out in strips along a row. */
+export const FIELDS = new Set(['farm', 'paddy']);
+/** Town layout: buildings on a street grid of LAYOUT.grid tiles from the hall, fields in strips of up to LAYOUT.strip. */
+export const LAYOUT = { grid: 2, strip: 4 };
+
+/** The type of the building with id `id` (any town). */
+function buildingType(world, id) {
+  for (const c of world.cities) for (const b of c.buildings) if (b.id === id) return b.type;
+  return null;
 }
 
 function findCitySite(world) {
@@ -810,7 +823,7 @@ export function placeBlock(world, city, type, x, y) {
   const n = footprint(type);
   for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
     if (!inBuildArea(world, city, type, x + k, y + j)) return 'นอกเขตที่สร้างได้';
-    if (!isBuildable(world, x + k, y + j)) return 'ที่ตรงนี้ไม่ว่าง (ต้องเว้นทางเดินรอบอาคาร)';
+    if (!isBuildable(world, x + k, y + j, FIELDS.has(type))) return 'ที่ตรงนี้ไม่ว่าง (ต้องเว้นทางเดินรอบอาคาร)';
     if (!groundFor(world, type, x + k, y + j)) return type === 'paddy' ? 'นาข้าวต้องอยู่ใกล้แม่น้ำ' : 'ไร่ปลูกบนทะเลทรายไม่ได้';
   }
   if (world.cities.some((o) => o !== city && Math.max(Math.abs(o.hall.x - x), Math.abs(o.hall.y - y)) <= LEVELS[o.level].radius + 2)) return 'ใกล้เมืองอื่นเกินไป';
@@ -863,18 +876,51 @@ function placeWish(world, city, want, extra) {
   const radius = LEVELS[city.level].radius - (city.level >= 1 ? 1 : 0);
   const { x: hx, y: hy } = city.hall;
   const suburb = SUBURB.types.includes(want) && city.level >= 1 ? LEVELS[city.level].radius + SUBURB.depth : radius;
-  for (let r = 2; r <= suburb; r++) {
-    if (r > radius && r <= LEVELS[city.level].radius + 1) continue; // the wall ring and the lane outside it
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        if (!isBuildable(world, hx + dx, hy + dy) || !groundFor(world, want, hx + dx, hy + dy)) continue;
-        if (r > radius && world.cities.some((o) => o !== city && Math.max(Math.abs(o.hall.x - hx - dx), Math.abs(o.hall.y - hy - dy)) <= LEVELS[o.level].radius + 2)) continue;
-        if (!reachable(world, city, hx + dx, hy + dy)) continue;
-        for (const [k, n] of Object.entries(BUILDINGS[want].cost)) spend(city, k, n);
-        placeBuilding(world, city, want, hx + dx, hy + dy);
-        logEvent(world, city, 'plan', `เริ่มสร้าง${BUILDINGS[want].name}`, hx + dx, hy + dy);
-        return true;
+  const field = FIELDS.has(want);
+  const ok = (dx, dy) => {
+    const r = Math.max(Math.abs(dx), Math.abs(dy));
+    if (r < 2 || r > suburb || (r > radius && r <= LEVELS[city.level].radius + 1)) return false; // the wall ring and the lane outside it
+    if (!isBuildable(world, hx + dx, hy + dy, field) || !groundFor(world, want, hx + dx, hy + dy)) return false;
+    if (r > radius && world.cities.some((o) => o !== city && Math.max(Math.abs(o.hall.x - hx - dx), Math.abs(o.hall.y - hy - dy)) <= LEVELS[o.level].radius + 2)) return false;
+    return reachable(world, city, hx + dx, hy + dy);
+  };
+  const put = (dx, dy) => {
+    for (const [k, n] of Object.entries(BUILDINGS[want].cost)) spend(city, k, n);
+    placeBuilding(world, city, want, hx + dx, hy + dy);
+    logEvent(world, city, 'plan', `เริ่มสร้าง${BUILDINGS[want].name}`, hx + dx, hy + dy);
+    return true;
+  };
+  const G = LAYOUT.grid;
+  const onGrid = (dx, dy) => dx % G === 0 && dy % G === 0;
+  if (field) {
+    // 1. lengthen a strip of fields along its row, up to LAYOUT.strip
+    for (const b of city.buildings) {
+      if (!FIELDS.has(b.type)) continue;
+      for (const sx of [1, -1]) {
+        let n = 1;
+        for (let x = b.x - sx; city.buildings.some((o) => FIELDS.has(o.type) && o.x === x && o.y === b.y); x -= sx) n++;
+        if (n >= LAYOUT.strip || city.buildings.some((o) => o.x === b.x + sx && o.y === b.y)) continue;
+        if (ok(b.x + sx - hx, b.y - hy)) return put(b.x + sx - hx, b.y - hy);
+      }
+    }
+    // 2. start a new strip on a grid row, from the edge of the town inward: fields ring the houses
+    const rings = [];
+    for (let r = radius; r >= 2; r--) rings.push(r);
+    for (let r = LEVELS[city.level].radius + 2; r <= suburb; r++) rings.push(r);
+    for (const r of rings) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && onGrid(dx, dy) && ok(dx, dy)) return put(dx, dy);
+      }
+    }
+  }
+  // houses and the rest: grid spots from the hall outward, then anywhere that fits
+  for (const grid of [true, false]) {
+    for (let r = 2; r <= suburb; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || (grid && !onGrid(dx, dy))) continue;
+          if (ok(dx, dy)) return put(dx, dy);
+        }
       }
     }
   }

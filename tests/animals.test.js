@@ -143,8 +143,12 @@ test('a villager with a long way to go rides a horse from the stable, faster, an
   assert.ok(rode, 'somebody rode');
   assert.equal(rode.h.state, 'ridden');
   assert.ok(rode.h.ageDays >= ANIMAL.youngDays, 'a grown horse');
-  stepWorld(w, 1);
-  const moved = Math.hypot(rode.v.x - rode.x, rode.v.y - rode.y);
+  let moved = 0; // along the path: streets turn corners
+  for (let t = 0, x = rode.x, y = rode.y; t < 1 - 1e-9; t += 0.05) {
+    stepWorld(w, 0.05);
+    moved += Math.hypot(rode.v.x - x, rode.v.y - y);
+    [x, y] = [rode.v.x, rode.v.y];
+  }
   assert.ok(moved > 2 * 1.2, `rode ${moved.toFixed(2)} tiles in a second`);
   for (let t = 0; t < DAY && rode.v.horse; t += TICK) stepWorld(w, TICK);
   assert.equal(rode.v.horse, 0, 'got off again');

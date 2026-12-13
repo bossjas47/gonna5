@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK, wallRing, CARAVAN, FOREST } from '../src/rules/city.js';
+import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK, wallRing, CARAVAN, FOREST, LAYOUT, FIELDS } from '../src/rules/city.js';
 import { T } from '../src/rules/mapgen.js';
 
 const run = (seed, minutes) => {
@@ -340,4 +340,18 @@ test('the wall never shuts people off from the hall (seed 5 has a pocket between
     }
   }
   assert.ok(c.level >= 1 && c.buildings.some((b) => b.type === 'wall'), 'the wall went up');
+});
+
+test('the planner lays the town out: houses on a street grid, fields in strips along a row', () => {
+  const w = createWorld({ seed: 3, size: 160, cities: 3 });
+  for (let t = 0; t < DAY * 30; t += 0.25) stepWorld(w, 0.25);
+  for (const c of w.cities) {
+    const { x: hx, y: hy } = c.hall;
+    const houses = c.buildings.filter((b) => b.type === 'house');
+    const onGrid = houses.filter((b) => (b.x - hx) % LAYOUT.grid === 0 && (b.y - hy) % LAYOUT.grid === 0);
+    assert.ok(onGrid.length >= houses.length * 0.8, `${c.name}: ${onGrid.length}/${houses.length} houses on the grid`);
+    const fields = c.buildings.filter((b) => FIELDS.has(b.type));
+    const inStrip = fields.filter((b) => fields.some((o) => o !== b && o.y === b.y && Math.abs(o.x - b.x) === 1));
+    if (fields.length >= 3) assert.ok(inStrip.length >= fields.length / 2, `${c.name}: ${inStrip.length}/${fields.length} fields in strips`);
+  }
 });
