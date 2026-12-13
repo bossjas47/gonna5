@@ -622,7 +622,7 @@ export default class PlayScene extends Phaser.Scene {
       this.beasts.set(a.id, s);
       // they come by night with torches lit: a flame and a warm pool in the light buffer (DayNight), hidden behind buildings
       s.torch = this.dayNight.source(this.add.image(0, 0, 'torch-flame', 'f0').setOrigin(0.5, 1), 0);
-      this.dayNight.glows.add({ obj: s.torch, k: 1, kind: 'flame', phase: a.id % FLAME_FRAMES });
+      this.dayNight.glows.add({ obj: s.torch, k: 1, kind: 'flame', phase: Math.floor(a.id) % FLAME_FRAMES });
       s.glow = this.dayNight.addHalo(0, 0, 0.5, 0.7, 0);
       const kill = s.img.destroy.bind(s.img);
       s.img.destroy = () => { s.torch.destroy(); s.glow.destroy(); kill(); };

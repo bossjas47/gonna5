@@ -908,9 +908,17 @@ function placeWish(world, city, want, extra) {
     const rings = [];
     for (let r = radius; r >= 2; r--) rings.push(r);
     for (let r = LEVELS[city.level].radius + 2; r <= suburb; r++) rings.push(r);
-    for (const r of rings) {
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && onGrid(dx, dy) && ok(dx, dy)) return put(dx, dy);
+    // where the row has room for the whole strip first, then for part of one, then anywhere on the grid
+    const room = (dx, dy) => Math.max(...[1, -1].map((sx) => {
+      let k = 1;
+      while (k < LAYOUT.strip && ok(dx + sx * k, dy)) k++;
+      return k - 1;
+    }));
+    for (const need of [LAYOUT.strip - 1, 1, 0]) {
+      for (const r of rings) {
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === r && onGrid(dx, dy) && ok(dx, dy) && (need === 0 || room(dx, dy) >= need)) return put(dx, dy);
+        }
       }
     }
   }
@@ -1126,7 +1134,21 @@ function plantable(world, city, x, y) {
   return d > r + 1 && d <= r + FOREST.plantBand && m.tile[i] === T.GRASS && !world.occ[i] && !m.berries[i] && !world.saplings.has(i);
 }
 
+/**
+ * Seconds a town stops looking for a kind of work after a villager inside it found none in reach: a failed search
+ * walks the whole radius, and with hundreds of villagers asking every few seconds that was most of the sim's time.
+ */
+export const NO_WORK_WAIT = { stone: 60, wood: 30, mine: 30, food: 15, herd: 15, hunt: 15 };
+
 function findWork(world, city, v, job) {
+  const wait = NO_WORK_WAIT[job];
+  if (wait && (city.noWork?.[job] ?? 0) > world.time) return null;
+  const found = searchWork(world, city, v, job);
+  if (!found && wait && ringDist(city, Math.floor(v.x), Math.floor(v.y)) <= LEVELS[city.level].radius) (city.noWork ??= {})[job] = world.time + wait;
+  return found;
+}
+
+function searchWork(world, city, v, job) {
   const m = world.map;
   const sx = Math.floor(v.x);
   const sy = Math.floor(v.y);

@@ -81,14 +81,18 @@ export default class DayNight {
   addTorch(x, y, d) {
     const post = this.scene.add.image(x, y, 'torch-post').setOrigin(...this.postOrigin).setDepth(d);
     const flame = this.source(this.scene.add.image(x, y - 11, 'torch-flame', 'f0').setOrigin(3 / FLAME_W, (FLAME_H - 1) / FLAME_H), d + 0.1);
-    this.glows.add({ obj: flame, k: 1, kind: 'flame', phase: ((x * 7 + y * 13) % FLAME_FRAMES + FLAME_FRAMES) % FLAME_FRAMES });
+    this.glows.add({ obj: flame, k: 1, kind: 'flame', phase: ((Math.floor(x * 7 + y * 13) % FLAME_FRAMES) + FLAME_FRAMES) % FLAME_FRAMES });
     return [post, flame, this.addHalo(x, y, 0.34, 1, d - 0.1)];
   }
 
   /** The light buffer covers the camera's view; it is shown additively by the light camera. */
   ensureBuffer(w, h) {
-    if (this.buf && this.buf.width === w && this.buf.height === h) return;
+    // keep a buffer at least this big: the texture may round its size (429 -> 430), so an exact match would rebuild
+    // it (two framebuffers and a texture) on every frame; grow with headroom, shrink only when far too big
+    if (this.buf && this.buf.width >= w && this.buf.height >= h && this.buf.width <= w * 1.5 + 64 && this.buf.height <= h * 1.5 + 64) return;
     this.buf?.destroy();
+    w = Math.ceil(w / 32) * 32;
+    h = Math.ceil(h / 32) * 32;
     this.buf = this.light(this.scene.add.renderTexture(0, 0, w, h).setOrigin(0).setBlendMode(Phaser.BlendModes.ADD));
   }
 

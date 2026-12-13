@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK, wallRing, CARAVAN, FOREST, LAYOUT, FIELDS } from '../src/rules/city.js';
+import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK, wallRing, CARAVAN, FOREST, LAYOUT, FIELDS, NO_WORK_WAIT } from '../src/rules/city.js';
 import { T } from '../src/rules/mapgen.js';
 
 const run = (seed, minutes) => {
@@ -354,4 +354,16 @@ test('the planner lays the town out: houses on a street grid, fields in strips a
     const inStrip = fields.filter((b) => fields.some((o) => o !== b && o.y === b.y && Math.abs(o.x - b.x) === 1));
     if (fields.length >= 3) assert.ok(inStrip.length >= fields.length / 2, `${c.name}: ${inStrip.length}/${fields.length} fields in strips`);
   }
+});
+
+test('a town with no stone in reach stops searching for it for a while (a failed search walks the whole radius)', () => {
+  const w = createWorld({ seed: 4 });
+  const c = w.cities[0];
+  const m = w.map;
+  for (let i = 0; i < m.tile.length; i++) if (m.tile[i] === T.STONE) m.tile[i] = T.GRASS; // no stone anywhere
+  c.res.stone = 0;
+  for (let t = 0; t < DAY * 0.5; t += 0.25) stepWorld(w, 0.25);
+  assert.ok(c.noWork?.stone > w.time - NO_WORK_WAIT.stone, 'the failure is remembered');
+  assert.ok(c.noWork.stone <= w.time + NO_WORK_WAIT.stone);
+  assert.ok(!w.villagers.some((v) => v.job === 'stone'));
 });

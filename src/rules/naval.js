@@ -156,6 +156,17 @@ const LEVEL_RINGS = () => K.LEVELS.map((l) => l.radius);
 
 /** A coast tile for a harbor or shipyard: buildable land beside the sea, off every wall ring, near the hall. */
 function findCoastSpot(world, city, region = 0) {
+  // the planner asks on every step: keep the answer for a day per town level instead of scanning the square again
+  // (an inland town has none; a coastal one keeps its spot while it stays buildable)
+  const key = `${region}:${city.level}`;
+  const memo = city.coastSpot?.[key];
+  if (memo && memo.until > world.time && (!memo.spot || K.isBuildable(world, memo.spot.x, memo.spot.y))) return memo.spot;
+  const spot = scanCoast(world, city, region);
+  (city.coastSpot ??= {})[key] = { spot, until: world.time + K.DAY };
+  return spot;
+}
+
+function scanCoast(world, city, region) {
   const r0 = K.radius(city);
   const rings = LEVEL_RINGS();
   const { x: hx, y: hy } = city.hall;
