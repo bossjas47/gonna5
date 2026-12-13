@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.1 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.2 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -40,7 +40,8 @@
 | World generation | designed | MVP | สุ่มโลกจาก seed ด้วย noise สองชั้น (ความสูง ความชื้น) ได้ biome และระดับความสูง 0–3 | [design](features/world-gen/design.md) |
 | Terrain art (pixelfx) | designed | MVP | วาดไทล์ iso ของทุก biome ด้วย pixelfx core แล้ว bake ลง chunk texture · น้ำเคลื่อนไหว | [design](features/terrain-art/design.md) |
 | God powers | designed | MVP | พู่กันยก/ลด/ทาพื้น เรียกฝน ฟ้าผ่า ไฟ และวางชาวบ้าน | [design](features/god-powers/design.md) |
-| Village sim | designed | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน และเพิ่มประชากร | [design](features/village-sim/design.md) |
+| Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ และตลาด เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
+| City panel | implemented | MVP | แผงรายละเอียดเมือง 4 แท็บ (ภาพรวม ทรัพยากร ผู้นำ บันทึก) + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
 | Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–4x แบบพิกเซลคม มินิแมป | — |
 | Town management | idea | MVP | โซนก่อสร้าง ลำดับงาน คลัง ภาษี และความสุข | — |
 | Heroes (RPG) | idea | MVP | ชาวบ้านบางคนกลายเป็นฮีโร่ มีเลเวล ค่าสถานะ นิสัย และอุปกรณ์ 3 ช่อง | — |
@@ -50,10 +51,11 @@
 | Save and load | idea | later | เซฟ seed + diff ของพื้นดิน + สถานะ sim ลง IndexedDB | — |
 
 ## Milestones
-1. **M1, โลกที่มองได้:** world-gen + terrain-art + camera · done when: กดปุ่มสุ่มโลก 128×128 ได้ใน < 2 วินาที ภาพสวยทั้ง 7 biome และเลื่อนดูได้ที่ 60 fps
-2. **M2, มือของเทพ:** god-powers · done when: ยก/ลด/ทาพื้นแล้วไทล์รอบข้างต่อกันสวย (ขอบ biome และหน้าผา) และฟ้าผ่ากับไฟทำให้ป่าไหม้ลามได้
-3. **M3, หมู่บ้านแรก:** village-sim · done when: วางชาวบ้าน 5 คนแล้วปล่อยไว้ 10 นาที ได้หมู่บ้าน 8 หลังขึ้นไปโดยไม่ต้องสั่ง
-4. **M4, เจ้าเมือง + ฮีโร่ (demo):** town management + heroes + monsters · done when: เมืองรอดจากการบุก 3 ระลอกด้วยฮีโร่ที่เลเวลขึ้นเอง · ส่ง itch.io
+*ลำดับใหม่ตาม D-005: ทำระบบพัฒนาเมืองก่อน*
+1. **M1, เมืองที่โตเอง:** village-sim + city-panel + camera (แผนที่ 48×48 ภาพชั่วคราว) · done when: ปล่อยไว้ 10 นาทีที่ 1x แล้วเป็น "เมือง" ได้ทุก seed ที่เทสต์ และดูข้อมูลทุกอย่างได้จากแผงเมือง
+2. **M2, เจ้าเมือง:** town management (ภาษี ลำดับงาน ใช้ทอง อาคารใหม่) · done when: การตัดสินใจของผู้เล่นเปลี่ยนความเร็วการเติบโตได้อย่างเห็นชัดในแผงเมือง
+3. **M3, โลกที่มองได้:** world-gen 128×128 + terrain-art (pixelfx) · done when: สุ่มโลกได้ใน < 2 วินาที ภาพสวยทั้ง 7 biome และเลื่อนดูได้ที่ 60 fps
+4. **M4, ฮีโร่ + มือของเทพ (demo):** heroes + monsters + god-powers · done when: เมืองรอดจากการบุก 3 ระลอกด้วยฮีโร่ที่เลเวลขึ้นเอง · ส่ง itch.io
 5. **M5, โลกเต็มรูปแบบ:** rival kingdoms, seasons, save/load
 
 ## Direction
@@ -69,6 +71,8 @@
 | D-002 | 2026-12-13 | ศิลป์พื้นดินสร้างด้วยโค้ดผ่าน pixelfx core แล้ว bake เป็น texture | tileset วาดมือ, shader | สุ่มได้ เปลี่ยนสดตามการปั้นดิน และสไตล์เดียวกับเอฟเฟกต์ | terrain-art |
 | D-003 | 2026-12-13 | วาดพื้นดินเป็น chunk 16×16 ไทล์ ลง RenderTexture (ไม่ใช่ sprite ละไทล์) | sprite ต่อไทล์, Tilemap ของ Phaser | 16k ไทล์เป็น sprite จะหนักเกินไป · ไทล์ที่มีความสูงหลายระดับทำใน Tilemap iso ได้ยาก | terrain-art, world-gen |
 | D-004 | 2026-12-13 | sim อยู่ใน `src/rules/` แบบ tick คงที่ 10 Hz ไม่มี import ของ Phaser | ใส่ตรรกะใน scene | เทสต์ด้วย node ได้ · ย้ายไป Web Worker ภายหลังได้ | village-sim, god-powers |
+| D-005 | 2026-12-13 | ทำระบบพัฒนาเมืองเป็นอย่างแรก (M1) ใช้แผนที่ 48×48 กับภาพชั่วคราวไปก่อน | เริ่มจาก world-gen/terrain | ผู้ใช้ขอโฟกัสระบบเมือง · ตัว sim คือความเสี่ยงหลักด้านความสนุก | milestones, village-sim |
+| D-006 | 2026-12-13 | UI (แผงเมือง แถบบน ข้อความเหตุการณ์) เป็น HTML ซ้อนบน canvas | ข้อความใน Phaser | ตัวอักษรไทยคมทุกขนาด และจัดเลย์เอาต์ตามจอมือถือได้ | city-panel |
 
 ## Open questions
 - **Assumptions to confirm:** แนวทางหลัก (เทพ + เมืองเดียว + ฮีโร่ autonomous) · ผู้เล่นทั่วไปถึงกลาง · ทำคนเดียว · ส่ง demo ที่ M4 · ความสูงชั้นละ 8px · ขนาดโลก 128×128
@@ -79,3 +83,4 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.2 (2026-12-13):** refocused on city development (D-005, D-006); village-sim in progress, [city-panel](features/city-panel/design.md) implemented.

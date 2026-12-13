@@ -6,7 +6,7 @@ export const VIEW_W = 480;
 export const VIEW_H = 270;
 export const TILE_W = 32; // diamond width (2:1 dimetric "isometric")
 export const TILE_H = 16; // diamond height
-export const BLOCK_H = 16; // pixel height of one z level
+export const BLOCK_H = 8; // pixel height of one z level (see docs/features/terrain-art)
 
 export function tileToWorld(tx, ty, z = 0) {
   return {

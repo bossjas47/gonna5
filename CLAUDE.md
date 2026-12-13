@@ -31,18 +31,20 @@ Phaser 4.3 changelog before relying on it.
 ## Layout
 
 - `src/rules/` — game state and rules, **no Phaser import** (tested with `node --test`).
-  - `iso.js`: `tileToWorld`, `worldToTile`, `isoDepth`, `screenDirToTile`. Tiles are 32x16, one z level = 16px.
-  - `world.js`: level map, player movement with tile collision, coins.
-- `src/scenes/` — `BootScene` (generates placeholder iso textures), `PlayScene` (draws the grid, depth-sorts
-  with `isoDepth`), `HudScene` (parallel scene, reads `registry`).
-- `src/fx/FxLayer.js` — runs pixelfx effects and draws them into a CanvasTexture over the world.
+  - `iso.js`: `tileToWorld`, `worldToTile`, `isoDepth`. Tiles are 32x16, one z level = 8px.
+  - `mapgen.js`: seeded map (pixelfx `fbm`), tiles water/sand/grass/forest/stone, trees, rocks, berry bushes.
+  - `city.js`: the city-development sim (villagers, jobs, construction, daily economy, levels) and `cityStats()` for UI.
+  - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
+- `src/scenes/` — `BootScene` (placeholder textures), `PlayScene` (map, buildings, villagers, territory, camera
+  drag/zoom, pixelfx effects on sim events).
+- `src/ui/` — HTML overlay: top bar (day, speed), event toasts, city panel (tabs: overview, resources, leader, log).
+- `src/fx/FxLayer.js` — runs pixelfx effects in world space (pans/zooms with the camera).
   `this.fx.spawn(mod, { x, y, ...options })` with `import * as mod from 'pixelfx/fx/<category>/<name>'`.
-  The layer is drawn above all sprites (no depth sorting with the world).
 
 ## Rules of thumb
 
 - Every grid object sets `setDepth(isoDepth(tx, ty, z))`; floors sit below everything.
-- Keep logic in `src/rules/`; scenes only read state, draw it and pass input.
+- Keep logic in `src/rules/`; scenes only read state, draw it and pass input. UI reads `cityStats()` only.
 - Placeholder art lives in `BootScene`; replace textures with the same keys and origins
   (tiles: origin (0.5, 0) at the diamond's top vertex; actors: origin (0.5, 1) at the feet).
 
@@ -52,6 +54,7 @@ Phaser 4.3 changelog before relying on it.
 - `npm test` — rules tests
 - `npm run build` — production build to `dist/`
 - `npm run smoke -- <url>` — headless Playwright check of a running server; writes `smoke.png`
+  (`SMOKE_SIZE=390x844` for a phone, `SMOKE_WAIT=ms`, `SMOKE_OUT=path`). `?seed=N` in the URL fixes the map.
 - `npm run fx:list -- <words>` — search pixelfx effects
 - `npm run fx:render -- <category/name> [--opts '{...}']` — render a contact sheet to
   `node_modules/pixelfx/records/<category>/<name>/contact.png` (open the PNG to look at it).
