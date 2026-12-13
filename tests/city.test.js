@@ -40,7 +40,7 @@ for (const seed of [1, 2, 3, 4, 5]) {
     const st = cityStats(w, city);
     assert.ok(townAt !== null, `still a ${LEVELS[city.level].key}: ${JSON.stringify({ pop: st.pop, houses: st.houses })}`);
     assert.ok(st.houses >= 6);
-    assert.equal(st.died, 0);
+    assert.ok(!city.log.some((e) => e.type === 'hunger' || /อดอาหาร/.test(e.text)), 'nobody went hungry'); // bears may kill
   });
 }
 

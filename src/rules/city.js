@@ -3,6 +3,10 @@
 import { Rng } from './rng.js';
 import { generateMap, T, idx, inBounds, NODE_AMOUNT } from './mapgen.js';
 import { townName, personName } from './names.js';
+import {
+  bindAnimals, spawnWildlife, stepAnimals, animalsEndOfDay, animalScores, findAnimalWork, arriveAtAnimal, workOnAnimal,
+  penAnimal, dropAnimal, maybeRide, dismount, huntBear, wantPen, findPenSpot, growPens, animalStats, ANIMAL, SPECIES, penName,
+} from './animals.js';
 
 export const TICK = 0.1; // seconds per sim step (10 Hz)
 export const DAY = 120; // seconds per in-game day (a day starts at 06:00)
@@ -37,6 +41,7 @@ export const BUILDINGS = {
   market: { name: 'ตลาด', cost: { wood: 30, stone: 20 }, buildTime: 15, gold: 20, minLevel: 1 },
   storehouse: { name: 'คลังสินค้า', cost: { wood: 40, stone: 10 }, buildTime: 14, storage: 100 },
   church: { name: 'โบสถ์หิน', cost: { stone: 120, wood: 40, gold: 60 }, buildTime: 40, happy: 10, minLevel: 1 },
+  pen: { name: 'คอกสัตว์', cost: ANIMAL.pen.cost, buildTime: ANIMAL.pen.buildTime }, // size and kind per pen (animals.js)
   // the town wall: one piece per tile on the territory edge (see wallRing)
   wall: { name: 'กำแพง', cost: { stone: 6 }, buildTime: 3, wall: true },
   gate: { name: 'ประตูเมือง', cost: { stone: 20, wood: 10, gold: 10 }, buildTime: 10, wall: true },
@@ -48,6 +53,8 @@ export const JOBS = {
   stone: { name: 'ขุดหิน', time: 4 },
   food: { name: 'หาอาหาร', time: 2 },
   plant: { name: 'ปลูกป่า', time: 3 },
+  herd: { name: 'ต้อนสัตว์', time: 2 },
+  hunt: { name: 'ล่าสัตว์', time: 1 },
   build: { name: 'ก่อสร้าง', time: 0 },
   idle: { name: 'ว่าง', time: 0 },
 };
@@ -106,6 +113,7 @@ export function createWorld({ seed = 1, w = 48, h = 48 } = {}) {
     occ: new Int32Array(w * h), // building id per tile, 0 = free
     gates: new Set(), // tile indices of city gates: built, but walkable
     caravans: [],
+    animals: [], // wild, led, penned and ridden animals (animals.js)
     reserved: new Map(), // tile index -> gatherers heading there
     saplings: new Map(), // tile index -> days of growth left (the tile stays grass until it is a tree)
     cities: [],
@@ -115,6 +123,7 @@ export function createWorld({ seed = 1, w = 48, h = 48 } = {}) {
   };
   const site = findCitySite(world);
   foundCity(world, site.x, site.y, 6);
+  spawnWildlife(world);
   return world;
 }
 
@@ -211,22 +220,35 @@ function cityVillagers(world, city) {
   return world.villagers.filter((v) => v.cityId === city.id);
 }
 
-function placeBuilding(world, city, type, x, y, done = false, dir) {
-  const b = { id: world.nextId++, type, x, y, done, progress: 0 };
+function placeBuilding(world, city, type, x, y, done = false, dir, size) {
+  const b = { id: world.nextId++, type, x, y, w: 1, h: 1, done, progress: 0 };
   if (dir) b.dir = dir;
+  if (size) Object.assign(b, size); // { w, h, species } for a pen
   city.buildings.push(b);
-  const i = idx(world.map, x, y);
-  world.occ[i] = b.id;
-  world.saplings.delete(i); // a young tree in the way is dug up
-  if (type === 'gate') world.gates.add(i);
-  else blockTile(world, x, y);
+  for (let j = 0; j < b.h; j++) for (let k = 0; k < b.w; k++) occupy(world, b, x + k, y + j);
   return b;
 }
 
+/** Tile (x, y) becomes part of building b. */
+function occupy(world, b, x, y) {
+  const i = idx(world.map, x, y);
+  world.occ[i] = b.id;
+  world.saplings.delete(i); // a young tree in the way is dug up
+  if (b.type === 'gate') world.gates.add(i);
+  else blockTile(world, x, y);
+}
+
+/** Building b covers tile (x, y). */
+export const covers = (b, x, y) => x >= b.x && y >= b.y && x < b.x + (b.w ?? 1) && y < b.y + (b.h ?? 1);
+
 function removeBuilding(world, city, b) {
-  const i = idx(world.map, b.x, b.y);
-  world.occ[i] = 0;
-  world.gates.delete(i);
+  for (let j = 0; j < b.h; j++) {
+    for (let k = 0; k < b.w; k++) {
+      const i = idx(world.map, b.x + k, b.y + j);
+      world.occ[i] = 0;
+      world.gates.delete(i);
+    }
+  }
   city.buildings.splice(city.buildings.indexOf(b), 1);
 }
 
@@ -501,6 +523,7 @@ function planConstruction(world, city) {
   else if (storeFull(city) && city.buildings.filter((b) => b.type === 'storehouse').length < maxStorehouses(city)) want = 'storehouse';
   else if (city.level >= 1 && countDone(city, 'market') === 0) want = 'market';
   else if (city.level >= 1 && !city.buildings.some((b) => b.type === 'church')) want = 'church';
+  else if (wantPen(world, city) && affordable(city, 'pen')) return planPen(world, city, wantPen(world, city));
   else if (city.level >= 1 && nextWallPiece(world, city)) return planWall(world, city);
   else if (pop >= cap - 4) want = 'house';
   if (!want || !affordable(city, want)) return;
@@ -522,6 +545,18 @@ function planConstruction(world, city) {
   }
 }
 
+function planPen(world, city, species) {
+  const spot = findPenSpot(world, city);
+  if (!spot) return;
+  for (const [k, n] of Object.entries(BUILDINGS.pen.cost)) spend(city, k, n);
+  const n = ANIMAL.pen.size;
+  placeBuilding(world, city, 'pen', spot.x, spot.y, false, undefined, { w: n, h: n, species });
+  logEvent(world, city, 'plan', `เริ่มสร้าง${penName(species)}`, spot.x, spot.y);
+}
+
+/** A building's display name (a pen is named for its animals). */
+const nameOf = (b) => (b.type === 'pen' ? penName(b.species) : BUILDINGS[b.type].name);
+
 // ---------------------------------------------------------------- villagers
 
 function jobScores(world, city) {
@@ -536,6 +571,7 @@ function jobScores(world, city) {
     wood: !room('wood') ? 0 : city.res.wood < 40 ? 1.6 : 0.6,
     stone: !room('stone') ? 0 : city.level >= 1 && city.res.stone < 60 ? 1.6 : city.level >= 1 || city.res.stone < 20 ? 0.8 : 0.25, // the wall eats stone
     plant: (city.forest ?? 0) < FOREST.target && planters(world, city) < 1 + Math.floor(pop / FOREST.perPlanters) ? 1.2 : 0,
+    ...animalScores(world, city, pop, city.res.food < pop * 4, room('food')),
   };
 }
 
@@ -575,8 +611,9 @@ function findWork(world, city, v, job) {
   if (job === 'build') {
     const s = site(city);
     if (!s) return null;
-    return bfs(world, sx, sy, (x, y) => x === s.x && y === s.y, 40);
+    return bfs(world, sx, sy, (x, y) => covers(s, x, y), 40);
   }
+  if (job === 'herd' || job === 'hunt') return findAnimalWork(world, city, v, job, SEARCH_RADIUS + 10);
   const isTarget = (x, y) => {
     const i = idx(m, x, y);
     if ((world.reserved.get(i) ?? 0) >= RESERVE_LIMIT[job]) return false;
@@ -592,6 +629,7 @@ const isFarmOf = (city, id) => city.buildings.some((b) => b.id === id && b.type 
 
 function chooseJob(world, city, v) {
   if (v.carry?.kind === 'plant') v.carry = null; // an unplanted sapling goes back to the nursery
+  dismount(world, v); // a borrowed horse goes back to its pen
   const { hour } = clock(world);
   if (isBedTime(hour)) return goToBed(world, city, v);
   if (!isWorkTime(hour) || isChild(v)) return stroll(world, city, v); // children play by the hall all day
@@ -609,8 +647,9 @@ function chooseJob(world, city, v) {
     v.path = found.path.slice(1);
     v.target = { x: found.tx, y: found.ty };
     const ti = idx(world.map, found.tx, found.ty);
-    if (job !== 'build') world.reserved.set(ti, (world.reserved.get(ti) ?? 0) + 1);
+    if (!['build', 'herd', 'hunt'].includes(job)) world.reserved.set(ti, (world.reserved.get(ti) ?? 0) + 1);
     if (job === 'plant') v.carry = { kind: 'plant', n: 1 }; // a sapling from the hall's nursery
+    maybeRide(world, city, v);
     return;
   }
   v.job = 'idle';
@@ -619,7 +658,8 @@ function chooseJob(world, city, v) {
 }
 
 function release(world, v) {
-  if (!v.target || v.job === 'build') return;
+  dropAnimal(world, v);
+  if (!v.target || ['build', 'herd', 'hunt'].includes(v.job)) return;
   const ti = idx(world.map, v.target.x, v.target.y);
   const n = (world.reserved.get(ti) ?? 1) - 1;
   if (n > 0) world.reserved.set(ti, n);
@@ -631,7 +671,7 @@ function walk(world, v, dt) {
   const m = world.map;
   const here = idx(m, Math.floor(v.x), Math.floor(v.y));
   const slow = m.tile[here] === T.FOREST && m.amount[here] > 0 ? WALK_SPEED_FOREST : 1;
-  let budget = WALK_SPEED * slow * (isElder(v) ? WALK_SPEED_ELDER : 1) * dt;
+  let budget = WALK_SPEED * slow * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * dt;
   while (budget > 0 && v.path.length) {
     const [cx, cy] = v.path[0];
     const tx = cx + 0.5;
@@ -738,17 +778,46 @@ function stepVillager(world, city, v, dt) {
       if (v.waitT <= 0 || isBedTime(clock(world).hour)) chooseJob(world, city, v); // bedtime does not wait
       break;
     case 'toWork':
-      if (isBedTime(clock(world).hour)) { // a long walk out ran into the night: leave it for tomorrow
+      if (isBedTime(clock(world).hour) && !v.posse) { // a long walk out ran into the night: leave it for tomorrow
         release(world, v);
         chooseJob(world, city, v);
         break;
       }
       if (walk(world, v, dt)) {
+        if (v.job === 'herd' || v.job === 'hunt') {
+          const r = arriveAtAnimal(world, city, v);
+          if (r === 'walk') break;
+          if (r === 'lost') {
+            stopJob(world, v);
+            break;
+          }
+        }
         v.phase = 'working';
         v.workT = JOBS[v.job].time / (traitOf(v).speed ?? 1);
       }
       break;
+    case 'toPen':
+      if (walk(world, v, dt)) {
+        penAnimal(world, city, v);
+        v.job = 'idle';
+        v.phase = 'idle';
+        v.waitT = 0.3;
+      }
+      break;
     case 'working':
+      if (v.job === 'herd' || v.job === 'hunt') {
+        if (isBedTime(clock(world).hour) && !v.posse) {
+          release(world, v);
+          chooseJob(world, city, v);
+          break;
+        }
+        const r = workOnAnimal(world, city, v, dt, traitOf(v).speed ?? 1);
+        if (r === 'pen') v.phase = 'toPen';
+        else if (r === 'home') goHome(world, city, v);
+        else if (r === 'chase') v.phase = 'toWork'; // walk() finishes at once, then arriveAtAnimal re-paths
+        else if (r === 'lost') stopJob(world, v);
+        break;
+      }
       if (v.job === 'build') {
         const s = site(city);
         if (!isWorkTime(clock(world).hour)) {
@@ -757,7 +826,7 @@ function stepVillager(world, city, v, dt) {
           v.waitT = 0.5;
           break;
         }
-        if (!s || s.x !== v.target.x || s.y !== v.target.y) {
+        if (!s || !covers(s, v.target.x, v.target.y)) {
           v.phase = 'idle';
           v.job = 'idle';
           break;
@@ -822,7 +891,7 @@ function finishBuilding(world, city, b) {
     if (done === total) logEvent(world, city, 'wall', `กำแพงเมือง${city.name}สร้างครบรอบแล้ว`, b.x, b.y);
     return; // one toast per finished ring, not per piece
   }
-  logEvent(world, city, 'built', `สร้าง${BUILDINGS[b.type].name}เสร็จแล้ว`, b.x, b.y);
+  logEvent(world, city, 'built', `สร้าง${nameOf(b)}เสร็จแล้ว`, b.x, b.y);
 }
 
 // ---------------------------------------------------------------- daily economy
@@ -877,10 +946,47 @@ function endOfDay(world, city) {
 
 function removeVillager(world, city, v) {
   release(world, v);
+  dismount(world, v);
   world.villagers.splice(world.villagers.indexOf(v), 1);
   city.died += 1;
   if (v.id === city.leaderId) electLeader(world, city);
 }
+
+/** Give up the current job and stand idle a moment. */
+function stopJob(world, v) {
+  release(world, v);
+  v.job = 'idle';
+  v.phase = 'idle';
+  v.path = [];
+  v.waitT = 0.5;
+}
+
+bindAnimals({
+  isWalkable: (...a) => isWalkable(...a),
+  bfs: (...a) => bfs(...a),
+  logEvent: (...a) => logEvent(...a),
+  gain: (...a) => gain(...a),
+  spend: (...a) => spend(...a),
+  occupy: (...a) => occupy(...a),
+  isChild: (v) => isChild(v),
+  radius: (city) => LEVELS[city.level].radius,
+  stopJob: (...a) => stopJob(...a),
+  killVillager(world, city, v, text) {
+    logEvent(world, city, 'death', text, Math.floor(v.x), Math.floor(v.y));
+    removeVillager(world, city, v);
+  },
+  flee(world, city, v) {
+    release(world, v);
+    if (v.carry?.kind === 'plant') v.carry = null;
+    v.job = 'idle';
+    goHome(world, city, v);
+  },
+  sendHunter(world, city, v, bear) {
+    release(world, v);
+    if (v.carry?.kind === 'plant') v.carry = null;
+    if (!huntBear(world, city, v, bear)) stopJob(world, v);
+  },
+});
 
 function electLeader(world, city) {
   const all = city.villagers();
@@ -1055,6 +1161,7 @@ function tick(world) {
     if (city.planTimer <= 0) {
       city.planTimer = 2;
       city.forest = forestNear(world, city);
+      growPens(world, city);
       planConstruction(world, city);
     }
     stepBirths(world, city, TICK);
@@ -1065,6 +1172,7 @@ function tick(world) {
     ) spawnCaravan(world, city);
   }
   stepCaravans(world, TICK);
+  stepAnimals(world, TICK);
   for (const v of world.villagers) {
     const city = world.cities.find((c) => c.id === v.cityId);
     stepVillager(world, city, v, TICK);
@@ -1073,6 +1181,7 @@ function tick(world) {
     world.day = day;
     for (const city of world.cities) endOfDay(world, city);
     growForests(world);
+    animalsEndOfDay(world);
   }
 }
 
@@ -1140,7 +1249,7 @@ export function leaderLevel(xp) {
 
 export function cityStats(world, city) {
   const people = city.villagers();
-  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, idle: 0 };
+  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, herd: 0, hunt: 0, idle: 0 };
   let children = 0;
   for (const v of people) {
     if (isChild(v)) children += 1;
@@ -1167,7 +1276,7 @@ export function cityStats(world, city) {
     nextCaravan: countDone(city, 'market') ? Math.max(0, (city.nextCaravan ?? 0) - world.day) : null,
     maxStorehouses: maxStorehouses(city),
     buildings: city.buildings.filter((b) => b.done).length,
-    site: s && { name: BUILDINGS[s.type].name, pct: Math.floor((s.progress / BUILDINGS[s.type].buildTime) * 100) },
+    site: s && { name: nameOf(s), pct: Math.floor((s.progress / BUILDINGS[s.type].buildTime) * 100) },
     res: { ...city.res },
     cap: storageCap(city),
     yesterday: city.yesterday,
@@ -1181,6 +1290,7 @@ export function cityStats(world, city) {
     forest: city.forest ?? 0,
     forestTarget: FOREST.target,
     saplings: world.saplings.size,
+    animals: animalStats(world, city),
     sleeping: people.filter((v) => v.phase === 'sleep' && !isChild(v)).length,
     children,
     leader: leader && {
