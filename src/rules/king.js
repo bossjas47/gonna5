@@ -198,10 +198,13 @@ function gainXp(world, k, n) {
 // ---------------------------------------------------------------- input (from commands)
 
 /** Movement and attack held: mx, my a direction in tile space (0, 0 = stand). */
-export function steerKing(k, mx, my, atk) {
+export function steerKing(k, mx, my, atk, fx = 0, fy = 0) {
   const n = dist(mx, my);
   k.input = n > 0 ? { mx: mx / n, my: my / n, atk: !!atk } : { mx: 0, my: 0, atk: !!atk };
-  if (n > 0) { k.fx = mx / n; k.fy = my / n; }
+  if (n > 0) { k.fx = mx / n; k.fy = my / n; } else {
+    const f = dist(fx, fy); // standing still: turn to face (fx, fy), e.g. toward the cursor for a swing
+    if (f > 0) { k.fx = fx / f; k.fy = fy / f; }
+  }
 }
 
 /** Cast skill slot i (0 or 1) facing (ax, ay). Returns '' or why not. */

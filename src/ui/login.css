@@ -1,0 +1,98 @@
+/* The login and room screen: one pixel-framed card over a dark field, the same slate and iron as the game UI. */
+.login {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 12px;
+  background: radial-gradient(ellipse at 50% 30%, #262331 0%, #14121c 70%);
+  font: 14px/1.35 'Sarabun', 'Noto Sans Thai', system-ui, sans-serif;
+  color: #efe6cf;
+}
+.login * { box-sizing: border-box; }
+.login .card {
+  width: min(440px, 100%);
+  padding: 16px 18px 18px;
+  background: #2a2e35;
+  border: 2px solid #15171b;
+  box-shadow: inset 2px 2px 0 #454b55, inset -2px -2px 0 #1f2228, 4px 4px 0 #0b0c0f;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.login h1 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 2px;
+  color: #e8c25a;
+  text-shadow: 2px 2px 0 #5a3c10;
+}
+.login .sub { margin: 0 0 4px; color: #a59d8a; font-size: 13px; }
+.login label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; font-size: 13px; }
+.login .row { display: flex; gap: 6px; }
+.login .row input { flex: 1; min-width: 0; }
+.login input {
+  font: inherit;
+  font-weight: 400;
+  color: #efe6cf;
+  background: #1b1e23;
+  border: 2px solid #15171b;
+  box-shadow: inset 2px 2px 0 #101215;
+  padding: 7px 9px;
+  outline: none;
+}
+.login input:focus { border-color: #e8c25a; }
+.login button {
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  color: #1b1408;
+  background: #e8c25a;
+  border: 2px solid #15171b;
+  box-shadow: inset 2px 2px 0 #f6e09a, inset -2px -2px 0 #a8822c;
+  padding: 8px 12px;
+}
+.login button.ghost {
+  color: #efe6cf;
+  background: #3a3f48;
+  box-shadow: inset 2px 2px 0 #565d69, inset -2px -2px 0 #23262c;
+  font-weight: 600;
+}
+.login button:disabled { opacity: 0.5; cursor: default; }
+.login .hint { margin: 0; font-size: 12px; color: #a59d8a; }
+.login .races-h { font-weight: 600; font-size: 13px; margin-top: 4px; }
+.login .races-h span { color: #e8c25a; }
+.login .races { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.login .race {
+  padding: 4px 0 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #efe6cf;
+  background: #1b1e23;
+  box-shadow: inset 2px 2px 0 #101215;
+  font-size: 10px;
+  font-weight: 600;
+}
+.login .race img { width: 32px; height: 40px; image-rendering: pixelated; }
+.login .race.on { background: #4a3c18; border-color: #e8c25a; box-shadow: inset 2px 2px 0 #6a5424; }
+.login .race-info { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #a59d8a; }
+.login .race-info b { color: #efe6cf; }
+.login .skills { width: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
+.login .sk { background: #1b1e23; padding: 2px 6px; color: #efe6cf; }
+.login .sk small { color: #a59d8a; }
+.login .status { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.login .msg.bad { color: #e66a5c; }
+.login .prog { height: 8px; background: #1b1e23; border: 2px solid #15171b; }
+.login .prog i { display: block; height: 100%; width: 0; background: #8fcf6f; }
+.login .actions { display: flex; gap: 8px; margin-top: 4px; }
+.login .actions .go { flex: 1; }
+@media (max-height: 500px) {
+  .login { place-items: start center; }
+  .login .card { gap: 5px; padding: 10px 14px; }
+  .login h1 { font-size: 20px; }
+  .login .sub, .login .hint { display: none; }
+}

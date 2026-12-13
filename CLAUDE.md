@@ -51,6 +51,9 @@ Phaser 4.3 changelog before relying on it.
   - `colony.js`: colonies (a capital of level 2 with 80 people founds a village of the same player), tribute, loyalty,
     uprising (rebels fight loyal soldiers; unchecked, the village breaks away as a new player); bound via `bindColony()`.
     The player's build menu (`playerBuild`, `placeBlock`, `buildMenu`, `setAutoBuild`) is in city.js.
+  - `king.js`: each player's king (7 races in `RACES`, 2 skills each in `SKILLS`, numbers in `KING`), ARPG combat, levels, respawn; `kingStats()` for the HUD.
+  - `commands.js`: every world-changing action as a command (`applyCommand`) with ownership checks, and `worldHash`. Online it is the only way
+    to change the world (lockstep): rules must stay deterministic and use only exactly-rounded math (`dist` from iso.js; no hypot, sin, cos, pow).
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
 - `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`, `fastnoise.js` = bit-identical faster copies of the pixelfx noise) and props
   (`props.js`: trees, rocks, ore-vein boulders, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
@@ -59,7 +62,7 @@ Phaser 4.3 changelog before relying on it.
   per-face textures). Preview on terrain: `npm run buildings:render` (`ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
 - `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
   Sheets of 2 views x 11 frames (idle, walk x4, work x2, carry x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
-  (`VARIANTS='0,3' ZOOM=8`).
+  (`VARIANTS='0,3' ZOOM=8`; `KINGS=1` for the 7 race kings: `makeKings`, `kingPortrait`).
 - `src/art/animals.js` — cow, horse, sheep, goat, pig, bear painted as one parametric quadruped, 26x22, feet at (13, 20),
   columns idle, walk x4, graze, rear; young at 0.65. Pens are `makePens()` in buildings.js. Preview: `npm run animals:render`.
 - `src/art/ships.js` — boat, fishing boat, merchant ship and warship painted as one parametric hull with masts and sails,
@@ -72,7 +75,9 @@ Phaser 4.3 changelog before relying on it.
   drag/zoom, pixelfx effects on sim events).
 - `src/art/icons.js` — UI icons: 10x10 pixel maps painted with pixelfx into 12x12 icons with an outline, shown at 2x
   as CSS classes `.i-<name>`. No emoji in the UI. Preview: `npm run icons:render`.
-- `src/ui/` — HTML overlay: top bar (day, clock, speed), event toasts, city panel docked at the bottom (icon tabs:
+- `src/net/session.js` — the online room on the client: WebSocket, replay of the room log, live turns, hashes.
+- `server/` — the room server: `room-core.js` (turns, players, log; no Cloudflare), `worker.js` (Cloudflare Worker + Room and Accounts Durable Objects).
+- `src/ui/` — login and room screen (`login.js`), king HUD (`kinghud.js`), and the HTML overlay: top bar (day, clock, speed), event toasts, city panel docked at the bottom (icon tabs:
   overview, resources, leader, log; cells are icon + number, names in tap/hover tooltips).
 - `src/fx/FxLayer.js` — runs pixelfx effects in world space (pans/zooms with the camera).
   `this.fx.spawn(mod, { x, y, ...options })` with `import * as mod from 'pixelfx/fx/<category>/<name>'`.
@@ -93,6 +98,8 @@ Phaser 4.3 changelog before relying on it.
 - `npm run smoke -- <url>` — headless Playwright check of a running server; writes `smoke.png`
   (`SMOKE_SIZE=390x844` for a phone, `SMOKE_WAIT=ms`, `SMOKE_OUT=path`). `?seed=N` in the URL fixes the map; `?size=N` the map size (default 2000; under 256 the old island);
   `?cities=N` the player towns (default 7 on big maps, else 2); `?fog=0` turns fog off.
+- `npx wrangler dev --port 8787 --local` — the room server locally (after `npm run build`; serves `dist` too). `npm run dev` proxies `/api` to it.
+  A URL with `?seed`, `?size`, `?cities` or `?offline` skips the login screen and plays offline.
 - `npm run world:render -- <seed> [size] [towns]` — top-down PNG of a whole world in `records/terrain/world-<seed>.png`
 - `npm run fx:list -- <words>` — search pixelfx effects
 - `npm run fx:render -- <category/name> [--opts '{...}']` — render a contact sheet to

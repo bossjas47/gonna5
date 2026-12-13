@@ -401,7 +401,7 @@ function diplo(s) {
 
 const RENDER = { overview, resources, animals, army, navy, diplo, leader, log };
 
-export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo, onBuild }) {
+export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo, onBuild, onKing }) {
   installIcons();
   const root = document.createElement('div');
   root.className = 'ui';
@@ -416,6 +416,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       <button class="sel-mode" data-tip="ลากกรอบเลือกทหาร (หรือกด Shift ค้างแล้วลาก)">${ico('select')}</button>
       <button class="build-btn" data-tip="สร้างอาคารเอง (B)">${ico('build')}</button>
       <button class="open-city" data-tip="ดูเมือง">${ico('castle')}</button>
+      <button class="king-btn" data-tip="โหมดผู้เล่น: บังคับราชาของเมือง (K)">${ico('crown')}</button>
       <button class="map-toggle on" data-tip="แผนที่ย่อ (M): แตะหรือลากบนแผนที่เพื่อย้ายกล้อง">${ico('map')}</button>
     </div>
     <div class="minimap"><canvas></canvas><div class="mm-zoom"><button data-mz="1" data-tip="ซูมเข้า">+</button><button data-mz="-1" data-tip="ซูมออก (ทั้งโลก)">−</button></div></div>
@@ -565,6 +566,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
     if (el.dataset.bdone !== undefined) return onBuild('pick', null);
     onBuild('close');
   });
+  $('.king-btn').addEventListener('click', () => onKing?.());
   $('.build-btn').addEventListener('click', () => onBuild(build ? 'close' : 'open'));
   $('.sel-mode').addEventListener('click', (e) => {
     const on = !e.currentTarget.classList.contains('on');
@@ -681,6 +683,11 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       renderSub(points);
       root.querySelectorAll('[data-order]').forEach((b) => b.classList.toggle('on', b.dataset.order === mode));
     },
+    /** Player mode: the king button lights up and the god-mode bars step aside. */
+    setKing(on) {
+      root.classList.toggle('king', on);
+      $('.king-btn').classList.toggle('on', on);
+    },
     setSelectMode(on) {
       $('.sel-mode').classList.toggle('on', on);
     },
@@ -701,7 +708,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       }
     },
     setSeed(seed) {
-      $('[data-seed]').textContent = `seed ${seed}`;
+      $('[data-seed]').textContent = typeof seed === 'number' ? `seed ${seed}` : seed;
     },
     toast(e) {
       if (!TOAST_TYPES.has(e.type)) return;

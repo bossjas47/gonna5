@@ -33,7 +33,7 @@ export function applyCommand(world, cmd) {
       return {};
     case 'kin': {
       const k = kingOf(world, p);
-      if (k && !k.dead) steerKing(k, num(cmd.mx), num(cmd.my), !!cmd.atk);
+      if (k && !k.dead) steerKing(k, num(cmd.mx), num(cmd.my), !!cmd.atk, num(cmd.fx), num(cmd.fy));
       return {};
     }
     case 'ksk': {

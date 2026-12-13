@@ -68,6 +68,106 @@ const P = {
 };
 const SHADOW = (100 << 24) >>> 0;
 
+// ---------------------------------------------------------------- race kings
+// The king of each player is the leader's build in a race outfit: tunic, cloak, skin, blade, crown or hood,
+// horns or wings. Kept dark like the rest; only the eyes and the crown catch light.
+export const KING_RACES = ['ice', 'fire', 'dragon', 'shadow', 'necro', 'demon', 'human'];
+const KING_LOOK = {
+  ice: {
+    tunic: ramp(['#0c1420', '#4a6a86', '#6a8eaa', '#9cc0d8']), cloak: ramp(['#060d1c', '#1a3460', '#244478', '#335a96']),
+    blade: ramp(['#10263a', '#5aa0c8', '#8cd0ee', '#d8f4ff']), crown: ramp(['#10263a', '#5aa0c8', '#8cd0ee', '#e6faff']),
+    spikes: [2.6, 3.4, 2.6], eye: ramp(['#000', '#3a9ad0', '#6ad0ff', '#c8f4ff']),
+  },
+  fire: {
+    tunic: ramp(['#140806', '#3a1a12', '#4c2216', '#5e2c1c']), cloak: ramp(['#1c0602', '#7a2008', '#a0340c', '#c8501a']),
+    blade: ramp(['#2a0c02', '#c0500c', '#f08a1c', '#ffd25a']), crown: ramp(['#2a0c02', '#d0580c', '#ff9a20', '#ffe27a']),
+    spikes: [2.2, 3.6, 2.8], flame: true, eye: ramp(['#000', '#c0500c', '#ff9a20', '#ffe27a']),
+  },
+  dragon: {
+    skin: ramp(['#16200e', '#4a5a2c', '#5e7036', '#748844']),
+    tunic: ramp(['#0e130a', '#3a3a1c', '#4c4a24', '#62602e']), cloak: ramp(['#061008', '#1a3a20', '#24502a', '#306636']),
+    blade: ramp(['#1a1208', '#8a6a2a', '#b08a3a', '#e0c070']), crown: P.gold, spikes: [1.4, 2, 1.4],
+    horn: ramp(['#1a140c', '#6a5a40', '#8a7a58', '#b0a07a']), wings: ramp(['#061008', '#1e4424', '#2a5c30', '#3a763e']),
+    eye: ramp(['#000', '#a08010', '#e0c020', '#fff080']),
+  },
+  shadow: {
+    tunic: ramp(['#08060c', '#1c1626', '#262032', '#322a40']), cloak: ramp(['#040306', '#141020', '#1e182e', '#2a2240']),
+    blade: ramp(['#0c0614', '#4a2a7a', '#6a3cb0', '#b08aff']), hood: true, eye: ramp(['#000', '#7a3cd0', '#a86aff', '#e8d0ff']),
+  },
+  necro: {
+    skin: ramp(['#1a1e1a', '#6a7266', '#848c7e', '#a0a898']),
+    tunic: ramp(['#060a08', '#18241c', '#203026', '#2a3c30']), cloak: ramp(['#040606', '#121a18', '#1a2622', '#24322c']),
+    blade: ramp(['#0a1a10', '#3a8a5a', '#5ac080', '#b0ffc8']), crown: ramp(['#1c1a14', '#8a8268', '#aaa286', '#d6cfb0']),
+    spikes: [2.4, 1.6, 2.4], eye: ramp(['#000', '#2a9a50', '#4ae080', '#c0ffd0']),
+  },
+  demon: {
+    skin: ramp(['#1c0606', '#6a1e18', '#842a20', '#9e382a']),
+    tunic: ramp(['#0a0404', '#2a0c0c', '#3a1010', '#4c1616']), cloak: ramp(['#060202', '#1a0606', '#260a0a', '#340e0e']),
+    blade: ramp(['#200404', '#a01c10', '#e0401c', '#ffa060']), horn: ramp(['#0a0806', '#3c342a', '#564a3a', '#786852']),
+    wings: ramp(['#060202', '#2a0a0a', '#3c1010', '#521818']), eye: ramp(['#000', '#c0a010', '#ffe030', '#fff8b0']),
+  },
+  human: {
+    tunic: ramp(['#0a0e1c', '#22306a', '#2c3e86', '#3a50a6']), cloak: P.cloak,
+    blade: ramp(['#0e0f11', '#6a7078', '#9098a2', '#d0d8e0']), crown: P.gold, spikes: [1.8, 2.6, 1.8],
+  },
+};
+
+/** A race king's crown, horns or hood (head parts, tested before the head itself). */
+function kingHead(R, head, hr, back) {
+  const out = [];
+  if (R.crown) {
+    const [a, b, c] = R.spikes;
+    out.push(custom(R.crown, (x, y) => {
+      const u = x - head[0], v = y - head[1];
+      if (Math.abs(u) > hr + 0.1) return null;
+      if (v > -1.7 && v <= -0.8) return u < -0.6 ? 3 : u > 1.2 ? 1 : 2; // the band
+      // three points rising from the band: left, middle, right
+      const pk = [[-1.6, a], [0.1, b], [1.7, c]];
+      for (const [pu, ph] of pk) {
+        const k = Math.abs(u - pu);
+        if (v <= -1.7 && v > -1.7 - ph * (1 - k / 0.95) && k < 0.95) {
+          if (R.flame) return v < -1.7 - ph * 0.55 ? 3 : 2;
+          return v < -1.7 - ph * 0.6 ? 3 : 2;
+        }
+      }
+      return null;
+    }));
+  }
+  if (R.horn) {
+    // two horns curving up and back from the temples
+    const s = back ? -1 : 1;
+    out.push(cap([head[0] - 1.4 * s, head[1] - 1.4], [head[0] - 2.4 * s, head[1] - 3], 0.6, R.horn, 0.4));
+    out.push(cap([head[0] - 2.4 * s, head[1] - 3], [head[0] - 3.6 * s, head[1] - 3.6], 0.45, R.horn, 0.4));
+    out.push(cap([head[0] + 1.2 * s, head[1] - 1.6], [head[0] + 1.6 * s, head[1] - 3.2], 0.55, R.horn, 0.6));
+  }
+  if (R.hood) {
+    // a deep hood rising to a point behind the head
+    out.push(custom(R.cloak, (x, y) => {
+      const u = x - head[0], v = y - head[1];
+      if (v < -3.6 || v > -1.6) return null;
+      const half = (v + 3.6) * 1.1;
+      return Math.abs(u + 0.6) <= half ? (u < -0.6 ? 2 : 1) : null;
+    }));
+  }
+  return out;
+}
+
+/** Small folded wings behind the shoulders (dragon and demon kings). */
+function wings(R, shoulders, up, back) {
+  const c = [(shoulders[0][0] + shoulders[1][0]) / 2 - (back ? 0 : 1.2), shoulders[0][1] - 0.5];
+  return custom(R.wings, (x, y) => {
+    const u = x - c[0], v = y - c[1];
+    for (const sx of [-1, 1]) {
+      const w = u * sx;
+      if (w < 0 || w > 5.2 || v < -4.5 || v > 3.5) continue;
+      const topEdge = -4.5 + w * 0.35;
+      const bot = 3.5 - w * 0.9 - (Math.floor(w) % 2) * 0.8; // scalloped trailing edge
+      if (v >= topEdge && v <= bot) return v < topEdge + 0.8 ? 3 : w < 1.2 ? 2 : 1;
+    }
+    return null;
+  });
+}
+
 // ---------------------------------------------------------------- shapes (sprite px, y down)
 
 /** Closest point on segment ab to p; returns [distance, nx, ny] with n the unit offset from the axis. */
@@ -180,19 +280,21 @@ function basePose(job, col) {
 
 // ---------------------------------------------------------------- the figure
 
-function figure(job, variant, view, col, elder = false) {
+function figure(job, variant, view, col, elder = false, race = null) {
+  const R = race ? KING_LOOK[race] : null; // a race king: the leader's build with a race outfit, crown and sword
   const child = job === CHILD;
   // a child is about 2/3 as tall with narrower shoulders; the head shrinks less
   const kx = child ? 0.85 : 1, ky = child ? 0.62 : 1;
   const X = (x) => FOOT[0] + x * kx;
   const Y = (h) => FOOT[1] - h * ky;
   const r = rand(job.length * 97 + variant * 13 + 5);
-  const leader = variant === LEADER;
+  const leader = variant === LEADER || !!R;
   const look = variant % 3;
-  const skin = P.skin[look];
+  const skin = R?.skin ?? P.skin[look];
   const hair = elder ? P.grey : P.hair[(look + (job.length % 2)) % 3];
-  const tunic = P.tunic[job] ?? P.tunic.idle;
-  const pz = pose(job, col);
+  const tunic = R ? R.tunic : P.tunic[job] ?? P.tunic.idle;
+  const cloakP = R ? R.cloak : P.cloak;
+  const pz = pose(R ? 'soldier' : job, col);
   const back = view === 1;
   const up = pz.bob ? -pz.bob : 0; // screen px the upper body moves (negative = up)
   const bend = pz.bend ?? 0;
@@ -223,7 +325,18 @@ function figure(job, variant, view, col, elder = false) {
     const d = [dir[0], -dir[1]]; // dir is in figure coords (y up)
     const at = (t) => [g[0] + d[0] * t, g[1] + d[1] * t];
     const nrm = [-d[1], d[0]];
-    if (job === 'wood') {
+    if (R) {
+      // a sword: grip, a crossguard, a long blade in the race's metal
+      toolParts.push(cap(at(-1.4), at(0.2), 0.45, P.felt, 0.3));
+      toolParts.push(cap([at(0.6)[0] - nrm[0] * 1.5, at(0.6)[1] - nrm[1] * 1.5], [at(0.6)[0] + nrm[0] * 1.5, at(0.6)[1] + nrm[1] * 1.5], 0.45, P.gold, 0.3));
+      toolParts.push(custom(R.blade, (x, y) => {
+        const u = (x - g[0]) * d[0] + (y - g[1]) * d[1];
+        const v = (x - g[0]) * nrm[0] + (y - g[1]) * nrm[1];
+        if (u < 0.9 || u > 8.2) return null;
+        const half = u > 7 ? (8.2 - u) * 0.6 : 0.75;
+        return Math.abs(v) <= half ? (v < 0 ? 3 : 2) : null;
+      }));
+    } else if (job === 'wood') {
       toolParts.push(cap(at(-1.5), at(5.5), 0.6, P.wood, 0.3));
       const hd = at(4.6);
       toolParts.push(custom(P.iron, (x, y) => {
@@ -361,7 +474,7 @@ function figure(job, variant, view, col, elder = false) {
   if (!back) parts.push(...toolParts, ...loadParts);
   // near arm (screen-right side in front view, the far side when walking away)
   const armR = child ? 0.75 : 0.85;
-  const sleeve = leader ? P.cloak : tunic;
+  const sleeve = leader ? cloakP : tunic;
   const nearArm = [cap(shoulders[1], hands[1], armR, sleeve), disc(hands[1], 0.85, 0.85, skin, 0.3)];
   const farArm = [cap(shoulders[0], hands[0], armR, sleeve, -0.4), disc(hands[0], 0.8, 0.8, skin, -0.2)];
   if (job === 'soldier' && !leader && !pz.carry) {
@@ -436,7 +549,8 @@ function figure(job, variant, view, col, elder = false) {
       return null;
     }));
   }
-  if (leader) {
+  if (R) headgear.push(...kingHead(R, head, hr, back));
+  if (leader && !R) {
     headgear.push(custom(P.gold, (x, y) => {
       const u = x - head[0], v = y - head[1];
       if (Math.abs(u) <= hr && v > -1.05 && v <= -0.55) return u < -0.6 ? 3 : u > 1.2 ? 1 : 2;
@@ -444,7 +558,7 @@ function figure(job, variant, view, col, elder = false) {
       return null;
     }));
   }
-  const hooded = (job === 'stone' || job === 'hunt' || job === 'smelt') && !leader && !elder; // an elder miner's hood is down so the grey shows
+  const hooded = ((job === 'stone' || job === 'hunt' || job === 'smelt') && !leader && !elder) || !!R?.hood; // an elder miner's hood is down so the grey shows
   const headPart = custom(skin, (x, y) => {
     const u = (x - head[0]) / hr, v = (y - head[1]) / hr;
     if (u * u + v * v > 1) return null;
@@ -462,18 +576,18 @@ function figure(job, variant, view, col, elder = false) {
       if (hooded) covered = back || u < -0.05 || v < -0.35 || v > 0.75;
       else if (elder) covered = back || v < -0.25 + u * 0.2 || (u < -0.3 && v < 0.65); // fuller grey hair
       else covered = back || v < -0.45 + u * 0.25 || (u < -0.45 && v < 0.5);
-      if (covered) return { pal: hooded ? tunic : hair, step: hooded ? step : Math.min(step, 2) };
+      if (covered) return { pal: R?.hood ? cloakP : hooded ? tunic : hair, step: hooded ? step : Math.min(step, 2) };
       // an elder's beard: a short grey chin
       if (elder && !back && v > 0.6 && u > -0.2 && u < 0.7) return { pal: P.grey, step: 1 };
       // the face: one dark eye on the facing side, a darker jaw line
-      if (!back && Math.floor(x) === Math.floor(head[0] + 1) && Math.floor(y) === Math.floor(head[1])) return { pal: skin, step: 0 };
+      if (!back && Math.floor(x) === Math.floor(head[0] + 1) && Math.floor(y) === Math.floor(head[1])) return R?.eye ? { pal: R.eye, step: 3 } : { pal: skin, step: 0 };
       return { pal: skin, step: v > 0.55 ? 1 : step };
     },
   });
   void headPart;
 
   // leader's cloak collar over the shoulders
-  if (leader) parts.push(cap([shoulders[0][0], shoulders[0][1] + 0.3], [shoulders[1][0], shoulders[1][1] + 0.3], 1.1, P.cloak, 0.2));
+  if (leader) parts.push(cap([shoulders[0][0], shoulders[0][1] + 0.3], [shoulders[1][0], shoulders[1][1] + 0.3], 1.1, cloakP, 0.2));
 
   // torso: a tunic from the shoulders flaring to the knees, an apron for builders
   const top = Y(sh + 0.6) + up, bottom = Y(hip - 2.4) + up;
@@ -499,7 +613,7 @@ function figure(job, variant, view, col, elder = false) {
   }
   if (leader) {
     // the cloak drapes over the torso and hangs behind
-    parts.push(custom(P.cloak, (x, y) => {
+    parts.push(custom(cloakP, (x, y) => {
       const t = (y - top) / (bottom + 1 - top);
       if (t < 0 || t > 1) return null;
       const cx = X(-0.6 + lean * (1 - t));
@@ -525,9 +639,10 @@ function figure(job, variant, view, col, elder = false) {
   else parts.push(...nearArm.reverse());
   if (back) parts.push(...loadParts, ...toolParts);
   if (packBehind) parts.push(packBehind); // behind the body in front view
+  if (R?.wings) parts.push(wings(R, shoulders, up, back));
   // the leader's cloak tail behind everything when seen from the front
   if (leader && !back) {
-    parts.push(custom(P.cloak, (x, y) => {
+    parts.push(custom(cloakP, (x, y) => {
       const t = (y - top) / (bottom + 1.5 - top);
       if (t < 0.2 || t > 1) return null;
       const u = (x - X(-1.6)) / (2 + t);
@@ -538,8 +653,8 @@ function figure(job, variant, view, col, elder = false) {
   return { parts, feet };
 }
 
-function paintFrame(job, variant, view, col, elder = false) {
-  const { parts, feet } = figure(job, variant, view, col, elder);
+function paintFrame(job, variant, view, col, elder = false, race = null) {
+  const { parts, feet } = figure(job, variant, view, col, elder, race);
   const frame = createFrame(FW, FH);
   const p = painterFor(frame);
   p.place(0, 0);
@@ -595,12 +710,12 @@ export function makeVillagers() {
   return out;
 }
 
-function sheet(job, variant, elder = false) {
+function sheet(job, variant, elder = false, race = null) {
   const w = FW * NCOLS, h = FH * 2;
   const rgba = new Uint8ClampedArray(w * h * 4);
   for (let view = 0; view < 2; view++) {
     for (let col = 0; col < NCOLS; col++) {
-      const f = paintFrame(job, variant, view, col, elder);
+      const f = paintFrame(job, variant, view, col, elder, race);
       for (let y = 0; y < FH; y++) rgba.set(f.subarray(y * FW * 4, (y + 1) * FW * 4), ((view * FH + y) * w + col * FW) * 4);
     }
   }
@@ -696,4 +811,19 @@ function muleSheet() {
     for (let y = 0; y < FHm; y++) rgba.set(f.subarray(y * FWm * 4, (y + 1) * FWm * 4), (y * w + col * FWm) * 4);
   }
   return { w, h, rgba };
+}
+
+/** Sheet name of a race king. */
+export const kingSheetKey = (race) => `king-${race}`;
+
+/** Every race king's sheet: { [key]: { w, h, rgba } }, laid out like a villager sheet. */
+export function makeKings() {
+  const out = {};
+  for (const race of KING_RACES) out[kingSheetKey(race)] = sheet('soldier', LEADER, false, race);
+  return out;
+}
+
+/** One front idle frame of a race king (FW x FH RGBA), for the race picker. */
+export function kingPortrait(race) {
+  return paintFrame('soldier', LEADER, 0, COLS.idle, false, race);
 }

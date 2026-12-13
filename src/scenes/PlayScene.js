@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
 import { T, idx, ORE_KINDS } from '../rules/mapgen.js';
-import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST, playerBuild, placeBlock, setAutoBuild, footprint, buildMenu } from '../rules/city.js';
-import { setTribute, aidColony } from '../rules/colony.js';
+import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST, placeBlock, footprint, buildMenu } from '../rules/city.js';
+import { applyCommand } from '../rules/commands.js';
+import { crownKing, kingOf, kingStats, kingHp } from '../rules/king.js';
+import { createKingHud } from '../ui/kinghud.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
 import FogLayer from './FogLayer.js';
@@ -15,9 +17,8 @@ import { makeProps, VARIANTS } from '../terrain/props.js';
 import { makeBuildings, makePens, penKey, HOUSE_VARIANTS } from '../art/buildings.js';
 import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
 import { isYoungAnimal } from '../rules/animals.js';
-import { setDraft, orderSoldiers, unitMembers, soldiersOf } from '../rules/military.js';
-import { declareWar, offerPeace, sendGift } from '../rules/kingdom.js';
-import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, MERCHANT, MULE, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
+import { unitMembers, soldiersOf } from '../rules/military.js';
+import { makeVillagers, makeKings, kingSheetKey, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, MERCHANT, MULE, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
 import { PAL } from 'pixelfx';
@@ -29,11 +30,41 @@ import * as coinDrop from 'pixelfx/fx/spawn/coin-drop';
 import * as collectBurst from 'pixelfx/fx/pickups/collect-burst';
 import * as muzzle from 'pixelfx/fx/projectiles/muzzle-pistol';
 import { makeShips, shipKey, SHIP_COLS } from '../art/ships.js';
-import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFleet, disbandFleet } from '../rules/naval.js';
+import * as frostNova from 'pixelfx/fx/ice/frost-nova';
+import * as iceLance from 'pixelfx/fx/ice/ice-lance';
+import * as iceSpikes from 'pixelfx/fx/ice/ice-spikes';
+import * as fireball from 'pixelfx/fx/fire/fireball';
+import * as fireRing from 'pixelfx/fx/fire/fire-ring';
+import * as fireBreath from 'pixelfx/fx/fire/fire-breath';
+import * as groundSlam from 'pixelfx/fx/impacts/ground-slam';
+import * as blinkIn from 'pixelfx/fx/arcane/blink-in';
+import * as soulDrain from 'pixelfx/fx/shadow/soul-drain';
+import * as rageFx from 'pixelfx/fx/status/rage';
+import * as shieldBlock from 'pixelfx/fx/impacts/shield-block';
+import * as healAoe from 'pixelfx/fx/holy/heal-aoe';
+import * as swordSlash from 'pixelfx/fx/melee/sword-slash';
 
 /** Camera zoom steps (wheel, and pinch snaps to the nearest on release); 0.5 shows a wide area. */
 const ZOOMS = [0.5, 1, 2, 3, 4, 5];
 const GROUND_DEPTH = -1e6;
+const TICK = 0.1; // rules/city.js: one sim step
+// a pixelfx effect per king skill: [module, options, where]: 'at' the king, 'to' where it landed, 'aim' along his facing
+const SKILL_FX = { // sizes in px: a tile is 32 wide, so a radius of r tiles reaches about r * 16 across the screen
+  frostNova: [frostNova, { reach: 48, light: 0.5 }, 'at'],
+  iceLance: [iceLance, { length: 60, light: 0.5 }, 'aim'],
+  fireball: [fireball, { radius: 4, light: 0.6 }, 'aim'],
+  flameRing: [fireRing, { reach: 40, light: 0.6 }, 'at'],
+  breath: [fireBreath, { light: 0.6 }, 'aim'],
+  wingDash: [groundSlam, { reach: 36, palette: PAL.dust, light: 0.2 }, 'to'],
+  shadowStep: [blinkIn, { palette: PAL.shadow, light: 0.4 }, 'to'],
+  smoke: [poof, { palette: PAL.smoke, light: 0.1 }, 'at'],
+  drain: [soulDrain, { light: 0.5 }, 'to'],
+  boneSpikes: [iceSpikes, { palette: PAL.bone, light: 0.2 }, 'at'],
+  hellSlam: [groundSlam, { reach: 40, palette: PAL.fire, light: 0.5 }, 'at'],
+  bloodRage: [rageFx, { light: 0.5 }, 'at'],
+  shieldBash: [shieldBlock, { light: 0.3 }, 'aim'],
+  rally: [healAoe, { reach: 60, light: 0.5 }, 'at'],
+};
 const WALL_TOP = { wall: 13, tower: 24 }; // px a guard stands above the ground on each piece (buildings.js heights)
 const BANNER_COLORS = [0x3fa7d6, 0xe0564f, 0xe8c547, 0x7bc96f, 0xb57edc, 0xf08a3c];
 // effects toned for the dark scene: smoke-grey dust instead of white puffs, dimmer glows
@@ -51,16 +82,26 @@ export default class PlayScene extends Phaser.Scene {
     super('play');
   }
 
-  init() {
+  init(data = {}) {
     const q = new URLSearchParams(location.search);
+    this.net = data.online ? data : null; // an online room (net/session.js), or null offline
+    this.kingMode = false;
     this.seed = Number(q.get('seed')) || (Date.now() % 100000);
     // ?size=N: map side in tiles (2000 by default; under 256 it is the old single island)
     // ?cities=N: player towns on the map (the others stand in for other players until multiplayer); 7 by default
     // ?fog=0: no fog of war
     const size = Math.max(32, Math.min(2000, Number(q.get('size')) || 2000));
     const cities = Math.max(1, Math.min(7, Number(q.get('cities')) || (size >= 256 ? 7 : 2)));
-    this.world = createWorld({ seed: this.seed, w: size, h: size, cities });
-    this.me = this.world.cities[0];
+    if (this.net) {
+      this.world = this.net.world;
+      this.seed = this.world.seed;
+      this.me = this.net.myTown();
+    } else {
+      this.world = createWorld({ seed: this.seed, w: size, h: size, cities });
+      this.me = this.world.cities[0];
+      crownKing(this.world, this.me, data.name ?? 'ราชา', data.race ?? 'human'); // offline: the first town's king is ours
+    }
+    this.myP = this.me.player ?? 0;
     fogOf(this.world, this.me);
     if (q.get('fog') === '0') revealAll(this.world, this.me);
     this.speed = 1;
@@ -107,12 +148,12 @@ export default class PlayScene extends Phaser.Scene {
     this.marks = this.add.graphics().setDepth(GROUND_DEPTH + 3e5); // selection rings and patrol points, on the ground
     this.box = this.add.graphics().setDepth(1e7); // the drag box, over everything
     this.ui = createUi({
-      onSpeed: (s) => (this.speed = s),
+      onSpeed: (s) => (this.net ? this.exec({ c: 'speed', s }) : (this.speed = s)),
       onClose: () => (this.selected = null),
-      onOpenCity: () => this.selectCity(this.world.cities[0]),
-      onDraft: (d) => setDraft(this.world, this.world.cities[0], d),
+      onOpenCity: () => this.selectCity(this.me),
+      onDraft: (d) => this.exec({ c: 'draft', city: this.me.id, ...d }),
       onPickUnit: (level, i) => {
-        const city = this.world.cities[0];
+        const city = this.me;
         this.pick(level === 'all' ? soldiersOf(this.world, city).map((v) => v.id) : unitMembers(city, level, i));
       },
       onOrder: (kind, opts) => this.order(kind, opts),
@@ -122,13 +163,46 @@ export default class PlayScene extends Phaser.Scene {
       onShipOrder: (kind, opts) => this.shipOrder(kind, opts),
       onDiplo: (act, id, arg) => this.diplo(act, id, arg),
       onBuild: (act, arg) => this.buildAction(act, arg),
+      onKing: () => this.setKingMode(!this.kingMode),
     });
     this.ui.setSeed(this.seed);
+    this.makeKingTextures();
+    this.kingSprites = new Map(); // king id -> { body, bar, x, y, swing }
+    this.hud = createKingHud({
+      stick: (x, y) => { this.stick = [x, y]; },
+      attack: (on) => { this.touchAtk = on; },
+      skill: (i) => this.kingSkill(i),
+    });
+    this.keys = new Set();
+    this.stick = [0, 0];
+    this.touchAtk = false;
+    this.mouseAtk = false;
+    this.kinSent = '';
+    const down = (e) => {
+      if (e.target.closest?.('input, textarea')) return;
+      const k = e.key.toLowerCase();
+      if (k === 'k') return this.setKingMode(!this.kingMode);
+      if (!this.kingMode) return;
+      if (k === '1' || k === '2') return this.kingSkill(Number(k) - 1);
+      this.keys.add(k === ' ' ? 'space' : k);
+    };
+    const up = (e) => this.keys.delete(e.key === ' ' ? 'space' : e.key.toLowerCase());
+    const blur = () => this.keys.clear();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    if (this.net) this.bindNet();
+    this.events.once('shutdown', () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+      this.hud.destroy();
+    });
 
     this.setupCamera();
     this.minimap = new Minimap(this.ui.minimap, this.world, this.me, (x, y) => this.cameras.main.centerOn(x, y));
     this.terrain.update(this.view(), Infinity); // the home ground, all at once before the first frame
-    this.selectCity(this.world.cities[0]);
+    this.selectCity(this.me);
     this.uiTimer = 0;
     this.events.once('shutdown', () => this.ui.destroy());
   }
@@ -666,7 +740,7 @@ export default class PlayScene extends Phaser.Scene {
 
   /** Pick soldiers (ids); the order bar shows while any are picked. */
   pick(ids) {
-    const city = this.world.cities[0];
+    const city = this.me;
     const ok = new Set(soldiersOf(this.world, city).map((v) => v.id));
     this.picked = new Set(ids.filter((id) => ok.has(id)));
     if (this.picked.size && this.pickedShips.size) this.pickShips([]);
@@ -682,7 +756,7 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   order(kind, opts = {}) {
-    const city = this.world.cities[0];
+    const city = this.me;
     const ids = [...this.picked];
     if (kind === 'cancel') return this.setPending(null);
     if (kind === 'scatter-radius') return void (this.radius = opts.r);
@@ -701,23 +775,22 @@ export default class PlayScene extends Phaser.Scene {
       return this.ui.setPending('attack', 0, foes);
     }
     if (kind === 'attack-start') {
-      const n = orderSoldiers(this.world, city, ids, { kind: 'attack', cityId: opts.cityId });
-      if (n) this.ui.toast({ type: 'war', text: `ทหาร ${n} คนออกเดินทัพ` });
+      this.exec({ c: 'order', city: city.id, ids, o: { kind: 'attack', cityId: opts.cityId } });
       return this.setPending(null);
     }
     if (kind === 'patrol-start') {
-      orderSoldiers(this.world, city, ids, { kind: 'patrol', route: this.route.map((p) => [...p]) });
+      this.exec({ c: 'order', city: city.id, ids, o: { kind: 'patrol', route: this.route.map((p) => [...p]) } });
       this.lastRoute = this.route;
       return this.setPending(null);
     }
     this.setPending(null);
-    orderSoldiers(this.world, city, ids, { kind });
+    this.exec({ c: 'order', city: city.id, ids, o: { kind } });
   }
 
   /** A tap on the map while an order waits for one. Returns true if it was used. */
   tapForOrder(x, y) {
     if (this.shipPending) {
-      const city = this.world.cities[0];
+      const city = this.me;
       const ids = [...this.pickedShips];
       if (this.shipPending === 'patrol') {
         if (this.shipRoute.length < 8) this.shipRoute.push([x, y]);
@@ -725,20 +798,19 @@ export default class PlayScene extends Phaser.Scene {
         return true;
       }
       if (this.shipPending === 'trade') return true;
-      const n = orderShips(this.world, city, ids, { kind: this.shipPending, x, y });
-      if (!n && this.shipPending === 'land') this.ui.toast({ type: 'ship', text: 'ไม่มีทหารบนเรือที่เลือก' });
+      this.exec({ c: 'ships', city: city.id, ids, o: { kind: this.shipPending, x, y } });
       this.setShipPending(null);
       return true;
     }
     if (!this.pending) return false;
     if (this.pending === 'attack') return true; // choosing a town in the bar
-    const city = this.world.cities[0];
+    const city = this.me;
     if (this.pending === 'patrol') {
       if (this.route.length < 8) this.route.push([x, y]);
       this.ui.setPending('patrol', this.route.length);
       return true;
     }
-    orderSoldiers(this.world, city, [...this.picked], { kind: 'scatter', x, y, r: this.radius });
+    this.exec({ c: 'order', city: city.id, ids: [...this.picked], o: { kind: 'scatter', x, y, r: this.radius } });
     this.setPending(null);
     return true;
   }
@@ -746,7 +818,7 @@ export default class PlayScene extends Phaser.Scene {
   // ---------------------------------------------------------------- ships: picking, orders and the navy tab
 
   pickShips(ids) {
-    const own = new Set(this.world.ships.filter((s) => s.cityId === this.world.cities[0].id).map((s) => s.id));
+    const own = new Set(this.world.ships.filter((s) => s.cityId === this.me.id).map((s) => s.id));
     this.pickedShips = new Set(ids.filter((id) => own.has(id)));
     if (this.pickedShips.size && this.picked.size) this.pick([]); // one kind of selection at a time
     if (this.pickedShips.size && this.buildCity) this.buildAction('close');
@@ -761,33 +833,27 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   shipOrder(kind, opts = {}) {
-    const city = this.world.cities[0];
+    const city = this.me;
     const ids = [...this.pickedShips];
     if (kind === 'cancel') return this.setShipPending(null);
     if (['move', 'patrol', 'guard', 'land'].includes(kind) || (kind === 'trade' && opts.cityId === undefined)) return this.setShipPending(kind);
     if (kind === 'patrol-start') {
-      orderShips(this.world, city, ids, { kind: 'patrol', route: this.shipRoute.map((p) => [...p]) });
+      this.exec({ c: 'ships', city: city.id, ids, o: { kind: 'patrol', route: this.shipRoute.map((p) => [...p]) } });
       return this.setShipPending(null);
     }
     this.setShipPending(null);
-    orderShips(this.world, city, ids, kind === 'trade' ? { kind, cityId: opts.cityId } : { kind });
+    this.exec({ c: 'ships', city: city.id, ids, o: kind === 'trade' ? { kind, cityId: opts.cityId } : { kind } });
   }
 
   navyAction(act, a, b) {
     const w = this.world;
-    const city = w.cities[0];
-    const ship = (id) => w.ships.find((s) => s.id === Number(id) && s.cityId === city.id);
-    if (act === 'build') {
-      const why = queueShip(w, city, a);
-      if (why) this.ui.toast({ type: 'ship', text: why });
-    } else if (act === 'cancel') cancelShip(w, city, Number(a));
-    else if (act === 'troops') { const s = ship(a); if (s) setTroops(w, city, s, s.troops.length + Number(b)); }
-    else if (act === 'supply') { const s = ship(a); if (s) setSupplyDays(w, city, s, s.supplyDays + Number(b)); }
+    const city = this.me;
+    if (['build', 'cancel', 'troops', 'supply', 'disband'].includes(act)) this.exec({ c: 'navy', city: city.id, act, a, b });
     else if (act === 'ship') this.pickShips([Number(a)]);
     else if (act === 'pickShips') this.pickShips(a);
     else if (act === 'fleet') this.pickShips(city.fleets?.find((f) => f.id === Number(a))?.ids ?? []);
-    else if (act === 'disband') disbandFleet(city, Number(a));
-    else if (act === 'mkfleet') { const f = createFleet(w, city, [...this.pickedShips]); if (f) this.ui.toast({ type: 'ship', text: `ตั้ง${f.name} · ${f.ids.length} ลำ` }); }
+    else if (act === 'mkfleet') this.exec({ c: 'navy', city: city.id, act, ids: [...this.pickedShips] });
+    void w;
     if (this.selected) this.ui.updateCity(this.stats(this.selected));
   }
 
@@ -802,7 +868,7 @@ export default class PlayScene extends Phaser.Scene {
       this.pick([]);
       this.pickShips([]);
     } else if (act === 'pick') this.buildType = arg;
-    else if (act === 'auto' && this.buildCity) setAutoBuild(this.buildCity, arg);
+    else if (act === 'auto' && this.buildCity) this.exec({ c: 'auto', city: this.buildCity.id, on: !!arg });
     else if (act === 'close') {
       this.buildCity = null;
       this.buildType = null;
@@ -836,12 +902,7 @@ export default class PlayScene extends Phaser.Scene {
   /** A tap while placing: order the building there. */
   placeBuild(x, y) {
     const type = this.buildType;
-    const why = playerBuild(this.world, this.buildCity, type, x, y);
-    if (why) this.ui.toast({ type: 'hunger', text: why });
-    else {
-      const p = tileToWorld(x + footprint(type) / 2, y + footprint(type) / 2);
-      this.fx.spawn(poof, { x: p.x, y: p.y, palette: PAL.smoke, light: 0.2 });
-    }
+    this.exec({ c: 'build', city: this.buildCity.id, type, x, y });
     this.ghost = null;
     this.buildKey = null;
     this.refreshBuild();
@@ -855,10 +916,7 @@ export default class PlayScene extends Phaser.Scene {
     let why = '';
     if (act === 'tribute' || act === 'aid') { // our colonies: the tribute rate, or gold sent to help
       if (other.parent !== this.me.id) return;
-      if (act === 'tribute') setTribute(this.world, other, Number(arg));
-      else why = aidColony(this.world, other);
-      if (why) this.ui.toast({ type: 'colony', text: why });
-      if (this.selected) this.ui.updateCity(this.stats(this.selected));
+      this.exec(act === 'tribute' ? { c: 'tribute', colony: other.id, rate: Number(arg) } : { c: 'aid', colony: other.id });
       return;
     }
     if (other === this.me) return;
@@ -867,11 +925,8 @@ export default class PlayScene extends Phaser.Scene {
       this.cameras.main.centerOn(p.x, p.y);
       return this.selectCity(other);
     }
-    if (act === 'war') why = declareWar(this.world, this.me, other);
-    else if (act === 'peace') why = offerPeace(this.world, this.me, other);
-    else if (act === 'gift') why = sendGift(this.world, this.me, other);
-    if (why) this.ui.toast({ type: 'war', text: why });
-    if (this.selected) this.ui.updateCity(this.stats(this.selected));
+    if (act === 'war' || act === 'peace' || act === 'gift') this.exec({ c: 'diplo', act, city: this.me.id, target: other.id });
+    void why;
   }
 
   /** cityStats (as our town sees it) plus what only the scene knows (the ships picked), for the panel. */
@@ -886,7 +941,7 @@ export default class PlayScene extends Phaser.Scene {
   shipsIn(x0, y0, x1, y1) {
     const out = [];
     for (const sh of this.world.ships) {
-      if (sh.cityId !== this.world.cities[0].id) continue;
+      if (sh.cityId !== this.me.id) continue;
       const s = this.shipSprites.get(sh.id);
       if (!s) continue;
       const { x, y } = s.img;
@@ -897,7 +952,7 @@ export default class PlayScene extends Phaser.Scene {
 
   /** Soldiers whose sprite stands inside a world-space rectangle (or, for a click, the nearest one under it). */
   soldiersIn(x0, y0, x1, y1) {
-    const city = this.world.cities[0];
+    const city = this.me;
     const out = [];
     for (const v of soldiersOf(this.world, city)) {
       const s = this.people.get(v.id);
@@ -952,7 +1007,7 @@ export default class PlayScene extends Phaser.Scene {
 
   setupCamera() {
     const cam = this.cameras.main;
-    const hall = this.world.cities[0].hall;
+    const hall = this.me.hall;
     const p = tileToWorld(hall.x + 0.5, hall.y + 0.5);
     cam.setZoom(Math.min(this.scale.width, this.scale.height) < 600 ? 2 : 3); // phones (either way up) start one step wider
     cam.centerOn(p.x, p.y);
@@ -974,6 +1029,12 @@ export default class PlayScene extends Phaser.Scene {
         return;
       }
       if (pinch) return;
+      if (this.kingMode) { // player mode: a click or tap swings at what is there
+        this.aim = { wx: ptr.worldX, wy: ptr.worldY };
+        this.mouseAtk = true;
+        drag = null;
+        return;
+      }
       const boxing = this.selectMode || ptr.event?.shiftKey;
       drag = { x: ptr.x, y: ptr.y, wx: ptr.worldX, wy: ptr.worldY, sx: cam.scrollX, sy: cam.scrollY, moved: false, boxing };
     });
@@ -984,6 +1045,10 @@ export default class PlayScene extends Phaser.Scene {
         const [a, b] = two;
         const z = Phaser.Math.Clamp(pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, ZOOMS[0], ZOOMS[ZOOMS.length - 1]);
         this.zoomAt(z, pinch.wx, pinch.wy, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        return;
+      }
+      if (this.kingMode) {
+        if (ptr.isDown) this.aim = { wx: ptr.worldX, wy: ptr.worldY };
         return;
       }
       if (this.buildType && !ptr.isDown) this.aimBuild(ptr.worldX, ptr.worldY); // hover shows the footprint
@@ -1007,6 +1072,11 @@ export default class PlayScene extends Phaser.Scene {
         const z = ZOOMS.reduce((a, b) => (Math.abs(b - cam.zoom) < Math.abs(a - cam.zoom) ? b : a));
         const c = this.screenToWorld(cam.width / 2, cam.height / 2);
         this.zoomAt(z, c.wx, c.wy, cam.width / 2, cam.height / 2);
+        drag = null;
+        return;
+      }
+      if (this.kingMode) {
+        this.mouseAtk = false;
         drag = null;
         return;
       }
@@ -1073,6 +1143,217 @@ export default class PlayScene extends Phaser.Scene {
     this.ui.openCity(this.stats(city));
   }
 
+  // ---------------------------------------------------------------- commands: offline at once, online through the room
+
+  /** Every action that changes the world: applied here offline, sent to the room online (and applied in its turn). */
+  exec(cmd) {
+    if (this.net) return void this.net.send(cmd);
+    this.result(cmd, applyCommand(this.world, { ...cmd, p: this.myP }));
+  }
+
+  /** What our own command did, once applied: toasts, a puff where a building was ordered, panels refreshed. */
+  result(cmd, r = {}) {
+    const why = r.why;
+    if (cmd.c === 'ksk') {
+      if (why && !why.includes('ยังไม่พร้อม')) this.ui.toast({ type: 'alert', text: why }); // the HUD shows cooldowns
+      return;
+    }
+    if (cmd.c === 'kin' || cmd.c === 'speed') return;
+    const type = { build: 'hunger', navy: 'ship', ships: 'ship', diplo: 'war', tribute: 'colony', aid: 'colony' }[cmd.c] ?? 'alert';
+    if (why) this.ui.toast({ type, text: why });
+    else if (cmd.c === 'build') {
+      const p = tileToWorld(cmd.x + footprint(cmd.type) / 2, cmd.y + footprint(cmd.type) / 2);
+      this.fx.spawn(poof, { x: p.x, y: p.y, palette: PAL.smoke, light: 0.2 });
+    }
+    if (cmd.c === 'order' && cmd.o?.kind === 'attack' && r.n) this.ui.toast({ type: 'war', text: `ทหาร ${r.n} คนออกเดินทัพ` });
+    if (cmd.c === 'ships' && cmd.o?.kind === 'land' && !r.n) this.ui.toast({ type: 'ship', text: 'ไม่มีทหารบนเรือที่เลือก' });
+    if (r.fleet) this.ui.toast({ type: 'ship', text: `ตั้ง${r.fleet.name} · ${r.fleet.n} ลำ` });
+    this.buildKey = null;
+    if (this.buildCity) this.refreshBuild();
+    if (this.selected) this.ui.updateCity(this.stats(this.selected));
+  }
+
+  bindNet() {
+    const n = this.net;
+    n.handlers.result = (cmd, r) => this.result(cmd, r);
+    n.handlers.players = () => this.showRoom();
+    n.handlers.desync = () => this.ui.toast({ type: 'alert', text: 'โลกของคุณไม่ตรงกับผู้เล่นอื่น (desync) · ออกแล้วเข้าห้องใหม่เพื่อซิงก์' });
+    n.handlers.error = (why) => this.ui.toast({ type: 'alert', text: why });
+    n.handlers.close = () => this.ui.toast({ type: 'alert', text: 'หลุดจากห้อง · รีเฟรชหน้าเพื่อเข้าใหม่' });
+    this.showRoom();
+  }
+
+  showRoom() {
+    const pl = this.net.players ?? [];
+    this.ui.setSeed(`ห้อง ${this.net.room.code} · ออนไลน์ ${pl.filter((o) => o.online).length}/${pl.length} คน`);
+  }
+
+  // ---------------------------------------------------------------- player mode: the king
+
+  makeKingTextures() {
+    for (const [key, sh] of Object.entries(makeKings())) {
+      if (this.textures.exists(key)) this.textures.remove(key);
+      const tex = this.textures.createCanvas(key, sh.w, sh.h);
+      tex.context.putImageData(new ImageData(sh.rgba, sh.w, sh.h), 0, 0);
+      for (let view = 0; view < 2; view++) for (let col = 0; col < NCOLS; col++) tex.add(`${view}-${col}`, 0, col * FW, view * FH, FW, FH);
+      tex.refresh();
+    }
+  }
+
+  /** Switch between god mode (the town and its armies) and player mode (you are the king; the camera follows him). */
+  setKingMode(on) {
+    if (on && !kingOf(this.world, this.myP)) return this.ui.toast({ type: 'alert', text: 'ยังไม่มีราชา' });
+    this.kingMode = on;
+    this.ui.setKing(on);
+    this.hud.show(on);
+    this.keys.clear();
+    this.stick = [0, 0];
+    this.mouseAtk = this.touchAtk = false;
+    if (on) {
+      this.pick([]);
+      this.pickShips([]);
+      this.setPending(null);
+      if (this.buildCity) this.buildAction('close');
+      const cam = this.cameras.main;
+      if (cam.zoom < 2) {
+        const c = this.screenToWorld(cam.width / 2, cam.height / 2);
+        this.zoomAt(3, c.wx, c.wy, cam.width / 2, cam.height / 2);
+      }
+      this.hud.update(kingStats(this.world, this.myP));
+    } else {
+      this.kinSent = '';
+      this.exec({ c: 'kin', mx: 0, my: 0, atk: false }); // he stops where he is
+    }
+  }
+
+  /** Keys, joystick and mouse to a 'kin' command, sent only when the input changes. */
+  kingInput() {
+    if (!this.kingMode) return;
+    const k = kingOf(this.world, this.myP);
+    if (!k) return;
+    const K = this.keys;
+    let sx = (K.has('d') || K.has('arrowright') ? 1 : 0) - (K.has('a') || K.has('arrowleft') ? 1 : 0);
+    let sy = (K.has('s') || K.has('arrowdown') ? 1 : 0) - (K.has('w') || K.has('arrowup') ? 1 : 0);
+    if (!sx && !sy) [sx, sy] = this.stick;
+    // a screen direction to tiles: screen x = (tx - ty) * 16, screen y = (tx + ty) * 8
+    const dir = (ax, ay) => {
+      let mx = ax / 32 + ay / 16, my = ay / 16 - ax / 32;
+      const n = Math.hypot(mx, my);
+      if (!n) return [0, 0];
+      const a = Math.round(Math.atan2(my, mx) / (Math.PI / 8)) * (Math.PI / 8); // 16 directions: few commands
+      mx = Math.round(Math.cos(a) * 100) / 100;
+      my = Math.round(Math.sin(a) * 100) / 100;
+      return [mx, my];
+    };
+    const [mx, my] = dir(sx, sy);
+    const atk = K.has('space') || this.mouseAtk || this.touchAtk;
+    let fx = 0, fy = 0;
+    if (this.mouseAtk && this.aim) {
+      const p = tileToWorld(k.x, k.y);
+      [fx, fy] = dir(this.aim.wx - p.x, this.aim.wy - p.y + 8);
+    }
+    const key = `${mx},${my},${atk},${fx},${fy}`;
+    if (key === this.kinSent) return;
+    this.kinSent = key;
+    this.exec({ c: 'kin', mx, my, atk, fx, fy });
+  }
+
+  /** Skill slot i, aimed at the mouse on a desktop, along his facing on a touch screen. */
+  kingSkill(i) {
+    const k = kingOf(this.world, this.myP);
+    if (!k || !this.kingMode) return;
+    const cmd = { c: 'ksk', i };
+    const ptr = this.input.activePointer;
+    if (!matchMedia('(pointer: coarse)').matches && !navigator.maxTouchPoints && ptr) {
+      const w = this.screenToWorld(ptr.x, ptr.y);
+      const p = tileToWorld(k.x, k.y);
+      const ax = w.wx - p.x, ay = w.wy - p.y + 8;
+      const tx = ax / 32 + ay / 16, ty = ay / 16 - ax / 32;
+      const n = Math.hypot(tx, ty);
+      if (n > 0.01) { cmd.ax = Math.round((tx / n) * 100) / 100; cmd.ay = Math.round((ty / n) * 100) / 100; }
+    }
+    this.exec(cmd);
+  }
+
+  /** Kings on the map: smoothed between sim ticks, a walk / swing / idle frame, a health bar; ours leads the camera. */
+  syncKings(dt) {
+    const seen = new Set();
+    for (const k of this.world.kings) {
+      seen.add(k.id);
+      let s = this.kingSprites.get(k.id);
+      if (!s) {
+        s = { body: this.add.image(0, 0, kingSheetKey(k.race), '0-0').setOrigin(FOOT[0] / FW, FOOT[1] / FH), bar: this.add.graphics().setDepth(9e6), x: k.x, y: k.y, dist: 0, view: 0, flip: false, swing: 0 };
+        this.kingSprites.set(k.id, s);
+      }
+      const ox = s.x, oy = s.y;
+      if (Math.hypot(k.x - s.x, k.y - s.y) > 3) { s.x = k.x; s.y = k.y; } // respawned or blinked: no slide
+      else {
+        const a = Math.min(1, dt * 14);
+        s.x += (k.x - s.x) * a;
+        s.y += (k.y - s.y) * a;
+      }
+      s.dist += Math.hypot(s.x - ox, s.y - oy);
+      const sx = k.fx - k.fy, sy = k.fx + k.fy;
+      if (Math.abs(sy) > 0.05) s.view = sy > 0 ? 0 : 1;
+      if (Math.abs(sx) > 0.05) s.flip = sx < 0;
+      let col = COLS.idle;
+      if (k.swingT > 0) col = COLS.work + (k.swingT > 0.15 ? 0 : 1);
+      else if (k.moving) col = COLS.walk + (Math.floor(s.dist / 0.2) % 4);
+      const p = tileToWorld(s.x, s.y);
+      const mine = k.player === this.myP;
+      const vis = !k.dead && (mine || this.sees(k.x, k.y));
+      if (vis && k.swingT > s.swing + 0.05) { // a new swing: a slash in front of him
+        const ang = Math.atan2((k.fx + k.fy) * 8, (k.fx - k.fy) * 16);
+        this.fx.spawn(swordSlash, { x: p.x + Math.cos(ang) * 6, y: p.y - 7 + Math.sin(ang) * 4, angle: ang, radius: 12, palette: PAL.metal, light: 0.2, seed: k.id + Math.floor(this.world.time * 10) });
+      }
+      s.swing = k.swingT;
+      s.body
+        .setTexture(kingSheetKey(k.race), `${s.view}-${col}`)
+        .setFlipX(s.flip)
+        .setPosition(p.x, p.y)
+        .setDepth(isoDepth(s.x, s.y) + 1)
+        .setVisible(vis)
+        .setAlpha(k.buffs.veil ? 0.45 : 1);
+      if (k.hurtT > 0) s.body.setTint(0xff9090);
+      else s.body.clearTint();
+      s.bar.clear();
+      if (vis) {
+        const f = Math.max(0, Math.min(1, k.hp / kingHp(k)));
+        s.bar.fillStyle(0x0b0c0f, 0.85).fillRect(p.x - 7, p.y - 24, 14, 3);
+        s.bar.fillStyle(mine ? 0x8fcf6f : 0xe0564f, 1).fillRect(p.x - 6, p.y - 23, Math.round(12 * f), 1);
+        if (mine) s.bar.fillStyle(0xe8c25a, 1).fillTriangle(p.x - 2, p.y - 29, p.x + 2, p.y - 29, p.x, p.y - 26); // ours
+      }
+      if (mine && this.kingMode) { // the camera leads toward him (or his hall while he waits to rise)
+        const cam = this.cameras.main;
+        const c = this.screenToWorld(cam.width / 2, cam.height / 2);
+        const t = k.dead ? tileToWorld(this.me.hall.x + 0.5, this.me.hall.y + 0.5) : { x: p.x, y: p.y - 8 };
+        const a = Math.min(1, dt * 8);
+        cam.centerOn(c.wx + (t.x - c.wx) * a, c.wy + (t.y - c.wy) * a);
+      }
+    }
+    for (const [id, s] of this.kingSprites) {
+      if (seen.has(id)) continue;
+      s.body.destroy();
+      s.bar.destroy();
+      this.kingSprites.delete(id);
+    }
+  }
+
+  /** A king's skill, drawn with its pixelfx effect where it lands. */
+  skillFx(e) {
+    if (e.player !== this.myP && !this.sees(e.x, e.y) && !this.sees(e.tx, e.ty)) return;
+    const d = SKILL_FX[e.skill];
+    if (!d) return;
+    const [mod, opts, where] = d;
+    const at = tileToWorld(e.x, e.y), to = tileToWorld(e.tx, e.ty);
+    const angle = Math.atan2((e.fx + e.fy) * 8, (e.fx - e.fy) * 16);
+    const seed = (e.kingId * 31 + Math.floor(this.world.time * 10)) % 997;
+    if (where === 'aim') this.fx.spawn(mod, { x: at.x, y: at.y - 8, angle, seed, ...opts });
+    else if (where === 'to') this.fx.spawn(mod, { x: to.x, y: to.y, seed, ...opts });
+    else this.fx.spawn(mod, { x: at.x, y: at.y, seed, ...opts });
+    if (e.player === this.myP) this.cameras.main.shake(120, 0.003);
+  }
+
   // ---------------------------------------------------------------- loop
 
   /** The world rect the main camera shows now (worldView lags a frame after a scroll or zoom). */
@@ -1088,7 +1369,10 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   update(_time, delta) {
-    stepWorld(this.world, (delta / 1000) * this.speed);
+    if (this.net) this.net.pump(this.net.backlog > 6 ? Infinity : 2); // lockstep: the turns the room has sent
+    else stepWorld(this.world, (delta / 1000) * this.speed);
+    const simRate = this.net ? this.world.speed ?? 1 : this.speed; // sim seconds per real second, for animation
+    this.kingInput();
 
     for (const { x, y } of this.world.tileChanges.splice(0)) {
       this.terrain.updateTile(x, y);
@@ -1106,22 +1390,24 @@ export default class PlayScene extends Phaser.Scene {
         for (const o of bits) if (o.texture?.key !== 'torch-post') o.setVisible(on);
       }
     }
-    const city = this.world.cities[0];
+    const city = this.me;
     if (city.level !== this.zoneLevel) this.drawZone(city);
     this.syncBuildings();
-    this.syncPeople((delta / 1000) * this.speed);
-    this.syncCaravans((delta / 1000) * this.speed);
-    this.syncAnimals((delta / 1000) * this.speed);
-    this.syncShips((delta / 1000) * this.speed);
+    this.syncPeople((delta / 1000) * simRate);
+    this.syncCaravans((delta / 1000) * simRate);
+    this.syncAnimals((delta / 1000) * simRate);
+    this.syncShips((delta / 1000) * simRate);
+    this.syncKings(delta / 1000);
     this.seeThroughTrees(delta / 1000);
     if (this.picked.size) { // the dead and the discharged drop out
-      const alive = new Set(soldiersOf(this.world, this.world.cities[0]).map((v) => v.id));
+      const alive = new Set(soldiersOf(this.world, this.me).map((v) => v.id));
       if ([...this.picked].some((id) => !alive.has(id))) this.pick([...this.picked]);
     }
     this.drawMarks();
     this.dayNight.update(clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // buildings hide lights behind them
 
     for (const e of drainEvents(this.world)) {
+      if (e.type === 'skill') { this.skillFx(e); continue; }
       if (e.cityId !== this.me.id && !this.sees(e.x + 0.5, e.y + 0.5)) continue; // out of sight, out of mind
       if (e.cityId !== this.me.id && (e.type === 'war' || e.type === 'peace')) continue; // both sides log these: ours is enough
       this.ui.toast(e);
@@ -1150,6 +1436,7 @@ export default class PlayScene extends Phaser.Scene {
         if (this.ghost) this.aimBuild(...Object.values(tileToWorld(this.ghost.x + 0.5, this.ghost.y + 0.5)), true);
       }
       if (this.selected) this.ui.updateCity(this.stats(this.selected));
+      if (this.kingMode) this.hud.update(kingStats(this.world, this.myP));
     }
   }
 }
