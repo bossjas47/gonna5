@@ -373,6 +373,183 @@ function storehouse(seed) {
   });
 }
 
+// ---------------------------------------------------------------- town wall
+// Pieces fill a whole tile along their run (k = 8: u or v from -1 to 1 is one tile), so neighbours join up.
+const WALL = { k: 8, H: 13, T: 0.42, merlon: 3 }; // height, half thickness, merlon height
+
+/** Stone on the wall's faces: big ashlar blocks, darker low down where the damp gets in. */
+function wallStone(x, y, a, z, seed, lit) {
+  const row = Math.floor(z / 3.2);
+  const off = row % 2 ? 2.5 : 0;
+  const joint = z % 3.2 < 0.75 || (a + off) % 5 < 0.75;
+  let v = 0.56 + lit * 0.42 + noise2(row, Math.floor((a + off) / 5), seed) * 0.22 - (z < 2.5 ? 0.18 : 0);
+  if (joint) v -= 0.32;
+  if (rand(x, y, seed + 4) < 0.04) v -= 0.2; // a chipped block
+  return dq(C.stone, v, x, y);
+}
+
+/**
+ * A straight wall block one tile long. dir 'x' runs along u (tile x), 'y' along v (tile y).
+ * opts.arch: a gateway through the middle; opts.H: height.
+ */
+function wallPiece(dir, seed, opts = {}) {
+  const { k, T: t, merlon } = WALL;
+  const H = opts.H ?? WALL.H;
+  const w = 36, h = 48, cx = 18, cy = 39;
+  const g = Geo(cx, cy, k);
+  const along = dir === 'x';
+  // footprint: [u0, u1] x [v0, v1]
+  const u0 = along ? -1 : -t, u1 = along ? 1 : t, v0 = along ? -t : -1, v1 = along ? t : 1;
+  const crenel = (a) => Math.floor((a + 8) / 3) % 2 === 0; // merlon or gap, by px along the run
+  const arch = (a, z) => {
+    if (!opts.arch) return false;
+    const d = a / (k * 0.5); // -1..1 across the opening
+    return Math.abs(d) < 1 && z < 7.5 + Math.sqrt(Math.max(0, 1 - d * d)) * 3;
+  };
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // front faces first (they hide what is behind them), then the top and the merlons
+    // the long face toward the camera
+    if (along) {
+      const f = g.onV(px, py, v1);
+      const a = f.u * k;
+      if (f.u >= u0 && f.u <= u1 && f.z >= 0 && f.z <= H + (crenel(a) ? merlon : 0)) {
+        if (arch(a, f.z)) return f.z > 8 && Math.abs(a) > k * 0.35 ? C.timber[1] : C.timber[0]; // dark passage, gate leaves at the sides
+        if (opts.arch && arch(a * 0.82, f.z - 1)) return C.stone[2]; // voussoirs
+        return wallStone(x, y, a, f.z, seed, 0.2);
+      }
+      const e = g.onU(px, py, u1); // the end face (hidden by the next piece when there is one)
+      if (e.v >= v0 && e.v <= v1 && e.z >= 0 && e.z <= H) return wallStone(x, y, e.v * k, e.z, seed + 1, -0.35);
+    } else {
+      const f = g.onU(px, py, u1);
+      const a = -f.v * k;
+      if (f.v >= v0 && f.v <= v1 && f.z >= 0 && f.z <= H + (crenel(a) ? merlon : 0)) {
+        if (arch(a, f.z)) return f.z > 8 && Math.abs(a) > k * 0.35 ? C.timber[1] : C.timber[0];
+        if (opts.arch && arch(a * 0.82, f.z - 1)) return C.stone[1];
+        return wallStone(x, y, a, f.z, seed, -0.35);
+      }
+      const e = g.onV(px, py, v1);
+      if (e.u >= u0 && e.u <= u1 && e.z >= 0 && e.z <= H) return wallStone(x, y, e.u * k, e.z, seed + 1, 0.2);
+    }
+    // the walkway on top, and the back parapet's merlons rising behind it
+    const top = g.ground(px, py, H);
+    if (top.u >= u0 && top.u <= u1 && top.v >= v0 && top.v <= v1) return dq(C.stone, 0.42 + noise2(top.u * 4, top.v * 4, seed) * 0.15, x, y);
+    const back = along ? g.onV(px, py, v0) : g.onU(px, py, u0);
+    const ba = along ? back.u * k : -back.v * k;
+    const inRun = along ? back.u >= u0 && back.u <= u1 : back.v >= v0 && back.v <= v1;
+    if (inRun && back.z > H && back.z <= H + merlon && crenel(ba)) return wallStone(x, y, ba, back.z, seed, along ? -0.1 : -0.2);
+    const gr = g.ground(px, py);
+    if (gr.u >= u0 - 0.1 && gr.u <= u1 + 0.6 && gr.v >= v0 - 0.1 && gr.v <= v1 + 0.25) return SHADOW;
+    return 0;
+  });
+}
+
+/** Corner tower: a square stone tower taller than the wall, crenellated, with arrow slits (one lit at night). */
+function tower(seed) {
+  const k = WALL.k, H = 24, t = 0.62, merlon = 3;
+  const w = 36, h = 56, cx = 18, cy = 46;
+  const g = Geo(cx, cy, k);
+  const crenel = (a) => Math.floor((a + 8) / 3) % 2 === 0;
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    const l = g.onV(px, py, t);
+    if (l.u >= -t && l.u <= t && l.z >= 0 && l.z <= H + (crenel(l.u * k) ? merlon : 0)) {
+      if (Math.abs(l.u) < 0.06 && l.z > 13 && l.z < 18) return dq(C.glow, 0.6, x, y); // lit slit
+      return wallStone(x, y, l.u * k, l.z, seed, 0.2);
+    }
+    const r = g.onU(px, py, t);
+    if (r.v >= -t && r.v <= t && r.z >= 0 && r.z <= H + (crenel(-r.v * k) ? merlon : 0)) {
+      if (Math.abs(r.v) < 0.06 && r.z > 13 && r.z < 18) return C.timber[0]; // dark slit
+      return wallStone(x, y, -r.v * k, r.z, seed + 1, -0.35);
+    }
+    const top = g.ground(px, py, H);
+    if (Math.abs(top.u) <= t && Math.abs(top.v) <= t) return dq(C.stone, 0.4, x, y);
+    for (const [plane, fixed] of [['v', -t], ['u', -t]]) {
+      const b = plane === 'v' ? g.onV(px, py, fixed) : g.onU(px, py, fixed);
+      const a = plane === 'v' ? b.u : -b.v;
+      if (Math.abs(a) <= t && b.z > H && b.z <= H + merlon && crenel(a * k)) return wallStone(x, y, a * k, b.z, seed, -0.15);
+    }
+    const gr = g.ground(px, py);
+    if (gr.u >= -t - 0.1 && gr.u <= t + 1.2 && gr.v >= -t - 0.1 && gr.v <= t + 0.4) return SHADOW;
+    return 0;
+  });
+}
+
+/** A wall piece under construction: the footing course, a few loose blocks and a pole. */
+function wallSite(dir, seed) {
+  const k = WALL.k, t = WALL.T;
+  const w = 36, h = 30, cx = 18, cy = 21;
+  const g = Geo(cx, cy, k);
+  const along = dir === 'x';
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    if (Math.abs(px - (cx - 6)) < 0.6 && py > cy - 12 && py < cy + 1) return C.timber[2]; // a pole
+    const f = along ? g.onV(px, py, t) : g.onU(px, py, t);
+    const a = along ? f.u : -f.v;
+    const lim = (Math.floor((a + 1) * 3) % 2 ? 4.5 : 2.5); // a ragged, unfinished course
+    if (Math.abs(a) <= 1 && f.z >= 0 && f.z <= lim) return wallStone(x, y, a * k, f.z, seed, along ? 0.2 : -0.35);
+    const top = g.ground(px, py, 2.5);
+    if (along ? Math.abs(top.u) <= 1 && Math.abs(top.v) <= t : Math.abs(top.v) <= 1 && Math.abs(top.u) <= t) return dq(C.stone, 0.4, x, y);
+    const gr = g.ground(px, py);
+    if (Math.abs(gr.u) <= 1 && Math.abs(gr.v) <= 1) return dq(C.soil, 0.45 + fbm(gr.u * 5, gr.v * 5, seed, 2) * 0.4, x, y);
+    return 0;
+  });
+}
+
+/** Stone church: a long nave with a slate roof, tall lit windows, an arched door in the gable, a bell tower and spire. */
+function church(seed) {
+  const w = 60, h = 92, cx = 30, cy = 76;
+  const k = 8.5, H = 13, R = 10, nv = 0.62; // nave half width in v
+  const g = Geo(cx, cy, k);
+  const T = { u0: 0.35, u1: 1, v0: -0.35, v1: 0.3, H: H + R + 6 }; // tower at the front end, rising above the ridge
+  const spire = 16;
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // bell tower (in front of the nave's front end), then its spire
+    const tl = g.onV(px, py, T.v1);
+    if (tl.u >= T.u0 && tl.u <= T.u1 && tl.z >= 0 && tl.z <= T.H) {
+      if (Math.abs(tl.u - (T.u0 + T.u1) / 2) < 0.08 && tl.z > T.H - 6 && tl.z < T.H - 1.5) return C.timber[0]; // belfry
+      return ashlar(x, y, tl.u, tl.z, k, seed + 1, 0.2);
+    }
+    const tr = g.onU(px, py, T.u1);
+    if (tr.v >= T.v0 && tr.v <= T.v1 && tr.z >= 0 && tr.z <= T.H) {
+      const dv = tr.v - (T.v0 + T.v1) / 2;
+      const arch = 6.5 + Math.sqrt(Math.max(0, 1 - (dv / 0.18) ** 2)) * 1.5;
+      if (Math.abs(dv) < 0.18 && tr.z < arch) return Math.abs(dv) < 0.02 ? C.timber[0] : planks(x, y, dv * 6, tr.z, seed + 3, -0.1); // door
+      if (Math.abs(dv) < 0.22 && tr.z < arch + 1) return C.stone[1];
+      if (Math.abs(dv) < 0.06 && tr.z > T.H - 6 && tr.z < T.H - 1.5) return C.timber[0];
+      return ashlar(x, y, -tr.v, tr.z, k, seed + 1, -0.35);
+    }
+    // spire: a slate pyramid on the tower
+    const mu = (T.u0 + T.u1) / 2, mv = (T.v0 + T.v1) / 2;
+    const ax = cx + (mu - mv) * k, ay = cy + ((mu + mv) * k) / 2 - T.H - spire;
+    const baseY = cy + ((T.u1 + T.v1) * k) / 2 - T.H;
+    const halfW = (T.u1 - T.u0) * k * 0.95;
+    if (py >= ay && py <= baseY && Math.abs(px - ax) <= ((py - ay) / (baseY - ay)) * halfW) {
+      return slate(x, y, px - ax, (py - ay) / (baseY - ay + 1), 2, seed + 2, px < ax ? 0.15 : -0.25);
+    }
+    if (Math.abs(px - ax) < 0.6 && py < ay && py > ay - 4) return C.iron[2]; // finial
+    // nave roof (front plane), gable end and side wall
+    const f = g.roofFront(px, py, H, R, 0, nv + 0.15);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -1.1 && f.u <= 1.05) return slate(x, y, f.u, f.s, k, seed);
+    const r = g.onU(px, py, 1);
+    if (r.v >= -nv && r.v <= nv && r.z >= 0 && r.z <= H + R * (1 - Math.abs(r.v) / nv) * 0.95) {
+      const rv = r.v / 0.16, rz = (r.z - (H + 3)) / 2.2;
+      if (rv * rv + rz * rz < 1) return windowGlow(x, y, rv, rz); // rose window
+      return ashlar(x, y, -r.v, r.z, k, seed, -0.35);
+    }
+    const l = g.onV(px, py, nv);
+    if (l.u >= -1 && l.u <= 1 && l.z >= 0 && l.z <= H) {
+      for (const wu of [-0.6, -0.05]) {
+        if (Math.abs(l.u - wu) < 0.09 && l.z > 4 && l.z < 10.5) return windowGlow(x, y, (l.u - wu) / 0.09, (l.z - 7.5) / 3);
+      }
+      if (Math.abs(((l.u + 1) * k) % 7) < 1.2 && l.z < H - 1) return ashlar(x, y, l.u, l.z, k, seed, 0.35); // buttresses
+      return ashlar(x, y, l.u, l.z, k, seed, 0.2);
+    }
+    const b = g.roofBack(px, py, H, R, 0, -nv - 0.15);
+    if (b.s >= 0 && b.s <= 1 && b.u >= -1.1 && b.u <= 1.05) return slate(x, y, b.u, b.s, k, seed, -0.25);
+    const gr = g.ground(px, py);
+    if (gr.v > -0.8 && gr.v < 0.9 && gr.u > -1.1 && gr.u < 2.2) return SHADOW;
+    return 0;
+  });
+}
+
 /** Farm: a flat field of furrows with a dull wheat crop and a low wattle fence on the two front edges. */
 function farm(seed) {
   const w = 34, h = 22, cx = 17, cy = 10;
@@ -499,6 +676,14 @@ export function makeBuildings() {
     market: market(9),
     farm: farm(13),
     storehouse: storehouse(29),
+    church: church(31),
+    wallx: wallPiece('x', 37),
+    wally: wallPiece('y', 37),
+    gatex: wallPiece('x', 43, { arch: true, H: 17 }),
+    gatey: wallPiece('y', 43, { arch: true, H: 17 }),
+    tower: tower(47),
+    wallsitex: wallSite('x', 53),
+    wallsitey: wallSite('y', 53),
     site0: site(0, 21),
     site1: site(1, 21),
     site2: site(2, 21),

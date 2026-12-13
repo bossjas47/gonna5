@@ -1,4 +1,5 @@
 // Buildings preview on real terrain: node tools/buildings-render.mjs [seed] -> records/terrain/buildings.png (3x)
+// WALL=1 shows a walled yard (wall, gates, towers, wall sites, church) instead of the town.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodePNG } from '../node_modules/pixelfx/tools/lib/png.mjs';
 import { generateMap, T, idx } from '../src/rules/mapgen.js';
@@ -13,10 +14,24 @@ for (let i = 0; i < map.tile.length; i++) map.tile[i] = T.GRASS; // a clean lawn
 const ctx = prepare(map);
 const b = makeBuildings();
 const layout = [['hall', 10, 10], ['house0', 8, 12], ['house1', 12, 8], ['house2', 13, 11], ['market', 10, 13], ['farm', 7, 9], ['storehouse', 12, 15], ['farm', 8, 8], ['site0', 13, 14], ['site1', 14, 13], ['site2', 15, 12]];
+if (process.env.WALL) {
+  // WALL=1: a small walled yard with a church: towers on the corners, a gate on each side, two sites
+  layout.length = 0;
+  const [x0, y0, r] = [10, 10, 3];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+    const corner = Math.abs(dx) === r && Math.abs(dy) === r;
+    const dir = Math.abs(dy) === r ? 'x' : 'y';
+    const gate = (dx === 0 || dy === 0);
+    const site = dx === 2 && dy === r;
+    layout.push([corner ? 'tower' : site ? `wallsite${dir}` : gate ? `gate${dir}` : `wall${dir}`, x0 + dx, y0 + dy]);
+  }
+  layout.push(['church', x0, y0], ['house0', x0 - 1, y0 + 2]);
+}
 const rect = process.env.CROP ? JSON.parse(process.env.CROP) : { x: -150, y: 110, w: 300, h: 190 };
 const rgba = bakeRect(ctx, rect);
-// draw back-to-front by tile depth
-layout.sort((a, c) => a[1] + a[2] - (c[1] + c[2]));
+// draw back-to-front by tile depth (ties: left to right)
+layout.sort((a, c) => a[1] + a[2] - (c[1] + c[2]) || a[1] - c[1]);
 for (const [key, tx, ty] of layout) {
   const s = b[key];
   const p = tileToWorld(tx + 0.5, ty + 0.5);

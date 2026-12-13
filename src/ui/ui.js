@@ -8,8 +8,8 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan']);
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
@@ -57,6 +57,13 @@ function banner(s) {
   return `<div class="banner" style="--c:${BANNER_COLORS[s.banner]}"><div class="flag">${ico(CRESTS[s.banner])}</div><div class="pole"></div></div>`;
 }
 
+function caravanTip(s) {
+  if (s.caravan === 'trade') return 'กองคาราวานกำลังซื้อของอยู่ที่ตลาด';
+  if (s.caravan) return 'กองคาราวานกำลังเดินทาง';
+  if (s.nextCaravan === null) return 'ยังไม่มีกองคาราวาน (ต้องมีตลาดก่อน)';
+  return s.nextCaravan ? `กองคาราวานมาอีก ${s.nextCaravan} วัน` : 'กองคาราวานมาวันนี้';
+}
+
 function overview(s) {
   const goal = s.next
     ? `เป้าหมาย: เลื่อนเป็น${s.next.name} · บ้าน ${Math.min(s.houses, s.next.houses)}/${s.next.houses} · ประชากร ${Math.min(s.pop, s.next.pop)}/${s.next.pop}`
@@ -79,14 +86,14 @@ function overview(s) {
         ${cell('pop', s.pop, `ประชากร ${s.pop} (เด็ก ${s.children}) · ที่อยู่ ${s.housing}`)}
         ${cell('house', s.houses, 'บ้าน')}
         ${cell('farm', s.farms, 'ไร่')}
-        ${cell('market', s.markets, 'ตลาด')}
+        ${cell('market', s.markets, `ตลาด · ${caravanTip(s)}`)}
         ${cell('food', s.res.food, 'อาหาร')}
         ${cell('wood', s.res.wood, 'ไม้')}
         ${cell('stone', s.res.stone, 'หิน')}
         ${cell('gold', s.res.gold, 'ทอง')}
-        ${cell(mood, `${s.happiness}%`, 'ความสุข', s.happiness < 40 ? 'bad' : '')}
+        ${cell(mood, `${s.happiness}%`, `ความสุข${s.church ? ' · โบสถ์หิน +10' : ''}`, s.happiness < 40 ? 'bad' : '')}
         ${cell('tax', `${Math.round(s.taxRate * 100)}%`, 'ภาษี')}
-        ${cell('land', s.territory, 'พื้นที่ (ไทล์)')}
+        ${cell('land', s.territory, `พื้นที่ (ไทล์)${s.wall ? ` · กำแพงเมือง ${s.wall.done}/${s.wall.total}` : ''}`)}
         ${cell('build', s.site ? `${s.site.pct}%` : '—', s.site ? `กำลังสร้าง${s.site.name}` : 'ไม่มีงานก่อสร้าง')}
       </div>
     </div>

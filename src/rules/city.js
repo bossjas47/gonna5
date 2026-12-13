@@ -36,6 +36,11 @@ export const BUILDINGS = {
   farm: { name: 'ไร่', cost: { wood: 20 }, buildTime: 8, food: 24 },
   market: { name: 'ตลาด', cost: { wood: 30, stone: 20 }, buildTime: 15, gold: 20, minLevel: 1 },
   storehouse: { name: 'คลังสินค้า', cost: { wood: 40, stone: 10 }, buildTime: 14, storage: 100 },
+  church: { name: 'โบสถ์หิน', cost: { stone: 120, wood: 40, gold: 60 }, buildTime: 40, happy: 10, minLevel: 1 },
+  // the town wall: one piece per tile on the territory edge (see wallRing)
+  wall: { name: 'กำแพง', cost: { stone: 6 }, buildTime: 3, wall: true },
+  gate: { name: 'ประตูเมือง', cost: { stone: 20, wood: 10, gold: 10 }, buildTime: 10, wall: true },
+  tower: { name: 'หอคอย', cost: { stone: 30 }, buildTime: 12, wall: true },
 };
 
 export const JOBS = {
@@ -47,6 +52,9 @@ export const JOBS = {
 };
 
 export const MEALS = 2; // food each villager eats per day
+export const WALL_REFUND = 0.5; // share of a torn-down wall's stone that comes back
+/** Merchant caravans: one visit every few days once the city has a market; they buy what is above KEEP of the cap. */
+export const CARAVAN = { every: 3, hour: 8, trade: 10, speed: 1.6, keep: 0.5, max: 200, price: { wood: 1, stone: 2, food: 1 } };
 
 /** In-game clock: hour 0..24 (fractional) and the day number. */
 export function clock(world) {
@@ -89,6 +97,8 @@ export function createWorld({ seed = 1, w = 48, h = 48 } = {}) {
     day: 0,
     nextId: 1,
     occ: new Int32Array(w * h), // building id per tile, 0 = free
+    gates: new Set(), // tile indices of city gates: built, but walkable
+    caravans: [],
     reserved: new Map(), // tile index -> gatherers heading there
     cities: [],
     villagers: [],
@@ -104,7 +114,7 @@ export function isWalkable(world, x, y) {
   const m = world.map;
   if (!inBounds(m, x, y)) return false;
   const i = idx(m, x, y);
-  if (world.occ[i]) return false;
+  if (world.occ[i] && !world.gates.has(i)) return false; // buildings block; a city gate lets people through
   const t = m.tile[i];
   if (t === T.WATER) return false;
   if (t === T.STONE && m.amount[i] > 0) return false; // boulders block; people walk under the trees
@@ -115,6 +125,7 @@ function isBuildable(world, x, y) {
   const m = world.map;
   if (!isWalkable(world, x, y)) return false;
   const i = idx(m, x, y);
+  if (world.occ[i]) return false; // a gate is walkable but taken
   if (m.berries[i] > 0) return false;
   const t = m.tile[i];
   if (t !== T.GRASS && t !== T.SAND) return false;
@@ -192,12 +203,22 @@ function cityVillagers(world, city) {
   return world.villagers.filter((v) => v.cityId === city.id);
 }
 
-function placeBuilding(world, city, type, x, y, done = false) {
+function placeBuilding(world, city, type, x, y, done = false, dir) {
   const b = { id: world.nextId++, type, x, y, done, progress: 0 };
+  if (dir) b.dir = dir;
   city.buildings.push(b);
-  world.occ[idx(world.map, x, y)] = b.id;
-  blockTile(world, x, y);
+  const i = idx(world.map, x, y);
+  world.occ[i] = b.id;
+  if (type === 'gate') world.gates.add(i);
+  else blockTile(world, x, y);
   return b;
+}
+
+function removeBuilding(world, city, b) {
+  const i = idx(world.map, b.x, b.y);
+  world.occ[i] = 0;
+  world.gates.delete(i);
+  city.buildings.splice(city.buildings.indexOf(b), 1);
 }
 
 /** A building just went up on (x, y): nobody may stand in it or walk through it. */
@@ -357,6 +378,105 @@ function affordable(city, type) {
 /** Wood, stone or food is nearly at the cap. */
 const storeFull = (city) => ['wood', 'stone', 'food'].some((k) => city.res[k] >= storageCap(city) * STORE_FULL);
 
+// ---------------------------------------------------------------- town wall
+
+/**
+ * The wall ring at the territory edge (Chebyshev radius r from the hall): a tower on each corner, a gate in the
+ * middle of each side (moved along the side to the nearest open land if the middle is water or rock), wall
+ * pieces elsewhere. Water and boulders are left as they are: they already keep people out.
+ * dir 'x' = the piece runs along tile x (top and bottom sides), 'y' = along tile y.
+ */
+export function wallRing(world, city, r = LEVELS[city.level].radius) {
+  const m = world.map;
+  const { x: hx, y: hy } = city.hall;
+  const open = (x, y) => {
+    if (!inBounds(m, x, y)) return false;
+    const i = idx(m, x, y);
+    return m.tile[i] !== T.WATER && !(m.tile[i] === T.STONE && m.amount[i] > 0);
+  };
+  const gates = new Set();
+  for (const [sx, sy, ax, ay] of [[0, -r, 1, 0], [0, r, 1, 0], [-r, 0, 0, 1], [r, 0, 0, 1]]) {
+    for (const o of [0, 1, -1, 2, -2, 3, -3]) {
+      if (open(hx + sx + ax * o, hy + sy + ay * o)) {
+        gates.add(`${hx + sx + ax * o},${hy + sy + ay * o}`);
+        break;
+      }
+    }
+  }
+  const pieces = [];
+  // walk the ring in order so the wall grows around the city, not in random spots
+  const ring = [];
+  for (let d = -r; d < r; d++) ring.push([d, -r]);
+  for (let d = -r; d < r; d++) ring.push([r, d]);
+  for (let d = r; d > -r; d--) ring.push([d, r]);
+  for (let d = r; d > -r; d--) ring.push([-r, d]);
+  for (const [dx, dy] of ring) {
+    const x = hx + dx, y = hy + dy;
+    if (!open(x, y)) continue;
+    const corner = Math.abs(dx) === r && Math.abs(dy) === r;
+    const dir = Math.abs(dy) === r ? 'x' : 'y';
+    const type = corner ? 'tower' : gates.has(`${x},${y}`) ? 'gate' : 'wall';
+    pieces.push({ type, x, y, dir });
+  }
+  // gates first (there is always a way through), then the towers, then the wall
+  const order = { gate: 0, tower: 1, wall: 2 };
+  return pieces.sort((a, b) => order[a.type] - order[b.type]);
+}
+
+/** The next ring piece still to plan: its tile holds no building and nobody stands on it. */
+function nextWallPiece(world, city) {
+  const m = world.map;
+  for (const p of wallRing(world, city)) {
+    const i = idx(m, p.x, p.y);
+    if (world.occ[i]) continue;
+    if (world.villagers.some((v) => (Math.floor(v.x) === p.x && Math.floor(v.y) === p.y) || (v.path[0] && v.path[0][0] === p.x && v.path[0][1] === p.y))) continue;
+    return p;
+  }
+  return null;
+}
+
+function planWall(world, city) {
+  const p = nextWallPiece(world, city);
+  if (!p || !affordable(city, p.type)) return;
+  const m = world.map;
+  const i = idx(m, p.x, p.y);
+  if (m.tile[i] === T.FOREST || m.berries[i] > 0) {
+    // clear the trees and bushes under the wall
+    world.reserved.delete(i); // gatherers on their way find nothing and come back
+    m.tile[i] = T.GRASS;
+    m.amount[i] = 0;
+    m.berries[i] = 0;
+    world.tileChanges.push({ x: p.x, y: p.y });
+  }
+  for (const [k, n] of Object.entries(BUILDINGS[p.type].cost)) spend(city, k, n);
+  if (!city.buildings.some((b) => BUILDINGS[b.type].wall)) logEvent(world, city, 'plan', 'เริ่มสร้างกำแพงเมือง', p.x, p.y);
+  placeBuilding(world, city, p.type, p.x, p.y, false, p.dir);
+}
+
+/** Wall pieces done and planned on the current ring. */
+function wallProgress(world, city) {
+  const ring = wallRing(world, city);
+  const at = new Map(city.buildings.filter((b) => BUILDINGS[b.type].wall).map((b) => [`${b.x},${b.y}`, b]));
+  const done = ring.filter((p) => at.get(`${p.x},${p.y}`)?.done).length;
+  return { done, total: ring.length };
+}
+
+/** On growing past the old ring, tear it down (half its stone back) so the new wall can go up further out. */
+function tearDownWall(world, city, r) {
+  let back = 0;
+  for (const b of [...city.buildings]) {
+    if (!BUILDINGS[b.type].wall) continue;
+    if (Math.max(Math.abs(b.x - city.hall.x), Math.abs(b.y - city.hall.y)) !== r) continue;
+    const stone = BUILDINGS[b.type].cost.stone ?? 0;
+    back += b.done ? Math.floor(stone * WALL_REFUND) : stone;
+    removeBuilding(world, city, b);
+  }
+  if (back) {
+    gain(city, 'stone', back);
+    logEvent(world, city, 'wall', `รื้อกำแพงเก่าเพื่อขยายเมือง ได้หินคืน ${back}`, city.hall.x, city.hall.y);
+  }
+}
+
 function planConstruction(world, city) {
   if (site(city)) return;
   const pop = city.villagers().length;
@@ -367,10 +487,13 @@ function planConstruction(world, city) {
   else if (farms * BUILDINGS.farm.food < pop && city.res.food < pop * 6) want = 'farm';
   else if (storeFull(city) && city.buildings.filter((b) => b.type === 'storehouse').length < maxStorehouses(city)) want = 'storehouse';
   else if (city.level >= 1 && countDone(city, 'market') === 0) want = 'market';
+  else if (city.level >= 1 && !city.buildings.some((b) => b.type === 'church')) want = 'church';
+  else if (city.level >= 1 && nextWallPiece(world, city)) return planWall(world, city);
   else if (pop >= cap - 4) want = 'house';
   if (!want || !affordable(city, want)) return;
 
-  const radius = LEVELS[city.level].radius;
+  // the edge of the territory is kept free for the wall once the city has one
+  const radius = LEVELS[city.level].radius - (city.level >= 1 ? 1 : 0);
   const { x: hx, y: hy } = city.hall;
   for (let r = 2; r <= radius; r++) {
     for (let dy = -r; dy <= r; dy++) {
@@ -398,7 +521,7 @@ function jobScores(world, city) {
     build: s && builders < 3 ? 3 : 0,
     food: !room('food') ? 0 : city.res.food < pop * 4 ? 2.5 : 0.6,
     wood: !room('wood') ? 0 : city.res.wood < 40 ? 1.6 : 0.6,
-    stone: !room('stone') ? 0 : city.level >= 1 || city.res.stone < 20 ? 0.8 : 0.25,
+    stone: !room('stone') ? 0 : city.level >= 1 && city.res.stone < 60 ? 1.6 : city.level >= 1 || city.res.stone < 20 ? 0.8 : 0.25, // the wall eats stone
   };
 }
 
@@ -630,6 +753,11 @@ function finishBuilding(world, city, b) {
       v.xp += 2;
     }
   }
+  if (b.type === 'wall') {
+    const { done, total } = wallProgress(world, city);
+    if (done === total) logEvent(world, city, 'wall', `กำแพงเมือง${city.name}สร้างครบรอบแล้ว`, b.x, b.y);
+    return; // one toast per finished ring, not per piece
+  }
   logEvent(world, city, 'built', `สร้าง${BUILDINGS[b.type].name}เสร็จแล้ว`, b.x, b.y);
 }
 
@@ -662,7 +790,7 @@ function endOfDay(world, city) {
   const fed = city.res.food >= need;
   const markets = countDone(city, 'market');
   city.happiness = Math.round(
-    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 - city.taxRate * 100 + (housing(city) > pop ? 5 : -5))),
+    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5))),
   );
 
   for (const v of [...people]) {
@@ -707,6 +835,7 @@ function checkLevelUp(world, city) {
   const houses = countDone(city, 'house');
   if (houses >= next.houses && city.villagers().length >= next.pop) {
     city.level += 1;
+    if (city.level >= 2) tearDownWall(world, city, LEVELS[city.level - 1].radius);
     logEvent(world, city, 'levelup', `${city.name} เลื่อนขั้นเป็น${next.name}!`, city.hall.x, city.hall.y);
   }
 }
@@ -723,6 +852,135 @@ function stepBirths(world, city, dt) {
   logEvent(world, city, 'birth', `${v.name} เกิดใน ${city.name}`, city.hall.x, city.hall.y);
 }
 
+// ---------------------------------------------------------------- merchant caravans
+
+/**
+ * Walkable route from (sx, sy) out past the territory: BFS, then one of the tiles farthest from the hall
+ * (at least radius + 5 out) picked with the world RNG. Returns the path from (sx, sy) to it, or null.
+ */
+function caravanRoute(world, city, sx, sy) {
+  const m = world.map;
+  const prev = new Int32Array(m.w * m.h).fill(-2);
+  const start = idx(m, sx, sy);
+  prev[start] = -1;
+  const minR = LEVELS[city.level].radius + 5;
+  let frontier = [start];
+  let far = [];
+  let farD = minR;
+  for (let step = 0; step < 90 && frontier.length; step++) {
+    const next = [];
+    for (const i of frontier) {
+      const x = i % m.w, y = (i / m.w) | 0;
+      const d = Math.max(Math.abs(x - city.hall.x), Math.abs(y - city.hall.y));
+      if (d > farD) { far = [i]; farD = d; } else if (d === farD) far.push(i);
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (!isWalkable(world, nx, ny)) continue;
+        const ni = idx(m, nx, ny);
+        if (prev[ni] !== -2) continue;
+        prev[ni] = i;
+        next.push(ni);
+      }
+    }
+    frontier = next;
+  }
+  return far.length ? unwind(m, prev, world.rng.pick(far)) : null;
+}
+
+function spawnCaravan(world, city) {
+  city.nextCaravan = world.day + 1; // try again tomorrow if there is no way in
+  const market = city.buildings.find((b) => b.type === 'market' && b.done);
+  if (!market) return;
+  const stop = DIRS.map(([dx, dy]) => [market.x + dx, market.y + dy]).find(([x, y]) => isWalkable(world, x, y));
+  if (!stop) return;
+  const route = caravanRoute(world, city, stop[0], stop[1]);
+  if (!route || route.length < 4) return;
+  const [ex, ey] = route[route.length - 1];
+  world.caravans.push({
+    id: world.nextId++,
+    cityId: city.id,
+    x: ex + 0.5,
+    y: ey + 0.5,
+    path: route.slice(0, -1).reverse(), // in to the market
+    back: route.slice(1), // and out again
+    market: { x: market.x, y: market.y },
+    phase: 'arrive',
+    t: 0,
+    trail: [[ex + 0.5, ey + 0.5]],
+  });
+  city.nextCaravan = world.day + CARAVAN.every;
+  logEvent(world, city, 'caravan', 'กองคาราวานพ่อค้ากำลังเดินทางมาที่ตลาด', ex, ey);
+}
+
+/** The caravan buys what is above KEEP of the cap, up to MAX of each, for gold. */
+function trade(world, city, c) {
+  const cap = storageCap(city);
+  const sold = {};
+  let gold = 0;
+  for (const k of ['wood', 'stone', 'food']) {
+    const n = Math.max(0, Math.min(CARAVAN.max, Math.floor(city.res[k] - cap * CARAVAN.keep)));
+    if (!n) continue;
+    spend(city, k, n);
+    sold[k] = n;
+    gold += n * CARAVAN.price[k];
+  }
+  c.sold = sold;
+  c.gold = gold;
+  const { x, y } = c.market;
+  if (!gold) return logEvent(world, city, 'trade', 'กองคาราวานแวะมา แต่ไม่มีของเหลือขาย', x, y);
+  gain(city, 'gold', gold);
+  const names = { wood: 'ไม้', stone: 'หิน', food: 'อาหาร' };
+  const list = Object.entries(sold).map(([k, n]) => `${names[k]} ${n}`).join(' ');
+  logEvent(world, city, 'trade', `ขายให้กองคาราวาน ${list} ได้ทอง ${gold}`, x, y);
+}
+
+function stepCaravans(world, dt) {
+  for (const c of [...world.caravans]) {
+    const city = world.cities.find((ct) => ct.id === c.cityId);
+    if (c.phase === 'trade') {
+      c.t -= dt;
+      if (c.t <= 0) {
+        trade(world, city, c);
+        c.phase = 'leave';
+        c.path = c.back;
+      }
+      continue;
+    }
+    // a wall may have gone up across the road since: find a way round (through a gate)
+    if (c.path.length && !isWalkable(world, c.path[0][0], c.path[0][1])) {
+      const [dx, dy] = c.path[c.path.length - 1];
+      const found = bfs(world, Math.floor(c.x), Math.floor(c.y), (x, y) => x === dx && y === dy, 120);
+      if (found) c.path = [...found.path.slice(1), [dx, dy]];
+    }
+    let budget = CARAVAN.speed * dt;
+    while (budget > 0 && c.path.length) {
+      const [px, py] = c.path[0];
+      const tx = px + 0.5, ty = py + 0.5;
+      const d = Math.hypot(tx - c.x, ty - c.y);
+      if (d <= budget) {
+        c.x = tx;
+        c.y = ty;
+        budget -= d;
+        c.path.shift();
+      } else {
+        c.x += ((tx - c.x) / d) * budget;
+        c.y += ((ty - c.y) / d) * budget;
+        budget = 0;
+      }
+    }
+    const last = c.trail[c.trail.length - 1];
+    if (Math.hypot(c.x - last[0], c.y - last[1]) >= 0.1) {
+      c.trail.push([c.x, c.y]);
+      if (c.trail.length > 40) c.trail.shift();
+    }
+    if (c.path.length) continue;
+    if (c.phase === 'arrive') {
+      c.phase = 'trade';
+      c.t = CARAVAN.trade;
+    } else world.caravans.splice(world.caravans.indexOf(c), 1); // gone over the hills
+  }
+}
+
 // ---------------------------------------------------------------- step
 
 function tick(world) {
@@ -735,7 +993,13 @@ function tick(world) {
       planConstruction(world, city);
     }
     stepBirths(world, city, TICK);
+    const { hour } = clock(world);
+    if (
+      hour >= CARAVAN.hour && hour < 12 && world.day >= (city.nextCaravan ?? 0) &&
+      countDone(city, 'market') && !world.caravans.some((c) => c.cityId === city.id)
+    ) spawnCaravan(world, city);
   }
+  stepCaravans(world, TICK);
   for (const v of world.villagers) {
     const city = world.cities.find((c) => c.id === v.cityId);
     stepVillager(world, city, v, TICK);
@@ -803,6 +1067,10 @@ export function cityStats(world, city) {
     farms: countDone(city, 'farm'),
     markets: countDone(city, 'market'),
     storehouses: countDone(city, 'storehouse'),
+    church: countDone(city, 'church') > 0,
+    wall: city.level >= 1 ? wallProgress(world, city) : null,
+    caravan: world.caravans.find((c) => c.cityId === city.id)?.phase ?? null,
+    nextCaravan: countDone(city, 'market') ? Math.max(0, (city.nextCaravan ?? 0) - world.day) : null,
     maxStorehouses: maxStorehouses(city),
     buildings: city.buildings.filter((b) => b.done).length,
     site: s && { name: BUILDINGS[s.type].name, pct: Math.floor((s.progress / BUILDINGS[s.type].buildTime) * 100) },

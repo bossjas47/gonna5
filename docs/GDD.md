@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.11 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.12 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -40,10 +40,10 @@
 | World generation | designed | MVP | สุ่มโลกจาก seed ด้วย noise สองชั้น (ความสูง ความชื้น) ได้ biome และระดับความสูง 0–3 | [design](features/world-gen/design.md) |
 | Terrain art (pixelfx) | implemented | MVP | พื้นดินแบบ pixel shader ด้วย pixelfx โทนยุคกลางมืดหม่น · ต้นไม้ หิน และพุ่มไม้วาดด้วยโค้ด · bake เป็น chunk | [design](features/terrain-art/design.md) |
 | God powers | designed | MVP | พู่กันยก/ลด/ทาพื้น เรียกฝน ฟ้าผ่า ไฟ และวางชาวบ้าน | [design](features/god-powers/design.md) |
-| Building art (pixelfx) | implemented | MVP | อาคารยุคกลางวาดด้วย pixelfx: กระท่อมมุงจาก 3 แบบ ศาลากลางหินพร้อมหอระฆัง ตลาด ไร่ งานก่อสร้าง 3 ขั้น | [design](features/building-art/design.md) |
+| Building art (pixelfx) | implemented | MVP | อาคารยุคกลางวาดด้วย pixelfx: กระท่อมมุงจาก 3 แบบ ศาลากลางหินพร้อมหอระฆัง ตลาด ไร่ คลังสินค้า โบสถ์หิน กำแพง ประตู หอคอย งานก่อสร้าง 3 ขั้น | [design](features/building-art/design.md) |
 | Villager art (pixelfx) | implemented | MVP | ชาวบ้านวาดด้วย pixelfx: ชุดและเครื่องมือตามงาน ผู้นำผ้าคลุมแดง เดิน 4 เฟรม ทำงาน 2 เฟรม แบกของ | [design](features/villager-art/design.md) |
 | Day and night | implemented | MVP | รอบวัน 120 วิ: เช้าสว่าง เย็นอุ่น คืนมืดมีไฟหน้าต่างและคบเพลิง · ชาวบ้านทำงาน เดินเล่น นอน · ป่าเดินทะลุได้ ต้นไม้โปร่งให้มองทะลุ | [design](features/day-night/design.md) |
-| Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ และตลาด เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
+| Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ ตลาด โบสถ์ และกำแพงเมือง ค้าขายกับกองคาราวาน เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
 | City panel | implemented | MVP | แผงรายละเอียดเมือง 4 แท็บ (ภาพรวม ทรัพยากร ผู้นำ บันทึก) + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
 | Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–4x แบบพิกเซลคม มินิแมป | — |
 | Town management | idea | MVP | โซนก่อสร้าง ลำดับงาน คลัง ภาษี และความสุข | — |
@@ -88,6 +88,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.12 (2026-12-13):** กำแพงเมือง (หอคอยมุม ประตู 4 บาน เดินผ่านได้แค่ประตู สร้างวงใหม่เมื่อเป็นนคร) · โบสถ์หิน · กองคาราวานพ่อค้ามาซื้อวัสดุส่วนเกินแลกทอง ([village-sim](features/village-sim/design.md), [building-art](features/building-art/design.md), [villager-art](features/villager-art/design.md))
 **0.11 (2026-12-13):** คลังสินค้า: เมืองสร้างเองเมื่อคลังใกล้เต็ม ([village-sim](features/village-sim/design.md), [building-art](features/building-art/design.md))
 **0.10 (2026-12-13):** คนแก่ (อายุ 45 วันขึ้นไป) ผมหงอกและเดินช้าลง ×0.7 ([village-sim](features/village-sim/design.md), [villager-art](features/villager-art/design.md))
 **0.9 (2026-12-13):** [village-sim](features/village-sim/design.md): ชาวบ้านแก่ตายที่อายุ 55–75 วัน

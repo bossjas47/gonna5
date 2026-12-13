@@ -13,6 +13,7 @@ export const FOOT = [8, 18]; // feet inside a frame, the sprite origin
 export const COLS = { idle: 0, walk: 1, work: 5, carry: 7 };
 export const NCOLS = 11;
 export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'idle'];
+export const MERCHANT = 'merchant'; // caravan traders: a dark teal coat, a felt hat, a big pack; variants 0..2
 export const CHILD = 'child'; // a smaller body with a big head; sheets for variants 0..2 only
 export const VARIANTS = 3; // plus variant 3 = the leader
 export const LEADER = 3;
@@ -37,8 +38,12 @@ const P = {
     food: ramp(['#0f130b', '#2e371f', '#3d4729', '#4e5a33']),
     build: ramp(['#101216', '#2c3139', '#3b414b', '#4b525d']),
     idle: ramp(['#111418', '#343a45', '#434a56', '#545c69']),
+    merchant: ramp(['#0a1413', '#1d3533', '#284541', '#345753']),
     child: ramp(['#14100a', '#4a3c1c', '#615026', '#7b6732']),
   },
+  felt: ramp(['#0b0908', '#1c1612', '#2a211a', '#382c22']),
+  pack: ramp(['#18110a', '#463420', '#5c4529', '#755935']),
+  mule: ramp(['#100d0b', '#3a322c', '#4d433b', '#61564c']),
   apron: ramp(['#140d07', '#4a321c', '#5f4226', '#765433']),
   straw: ramp(['#1f190e', '#5e5030', '#776640', '#917d50']),
   cloak: ramp(['#170707', '#4a1a18', '#622420', '#7c302a']),
@@ -234,6 +239,21 @@ function figure(job, variant, view, col, elder = false) {
   }
 
   // --- front-to-back order
+  let packBehind = null;
+  if (job === MERCHANT) {
+    // a tall pack on the back with a bedroll on top
+    const packX = back ? [X(-2.2), X(2.4)] : [X(-4.2), X(-1.4)];
+    const top = Y(12) + up, bot = Y(5.2) + up;
+    const pack = custom(P.pack, (x, y) => {
+      if (x < packX[0] || x > packX[1] || y < top || y > bot) return null;
+      if (Math.abs(y - (top + bot) / 2) < 0.5) return 1; // strap
+      return x < (packX[0] + packX[1]) / 2 ? 3 : 2;
+    });
+    const roll = custom(P.straw, (x, y) => (x >= packX[0] - 0.5 && x <= packX[1] + 0.5 && y >= top - 1.6 && y < top ? (x < packX[0] + 1 ? 3 : 1) : null));
+    if (back) loadParts.push(roll, pack); // seen from behind: over everything
+    else parts.push(roll); // the roll peeks over the shoulder; the pack itself goes behind the body
+    if (!back) packBehind = pack;
+  }
   if (!back) parts.push(...toolParts, ...loadParts);
   // near arm (screen-right side in front view, the far side when walking away)
   const armR = child ? 0.75 : 0.85;
@@ -246,6 +266,15 @@ function figure(job, variant, view, col, elder = false) {
   // head: face toward the camera in front view; hair, hood or hat
   const hr = 2.3; // the same head on a child's small body reads as young
   const headgear = [];
+  if (job === MERCHANT) {
+    // a broad felt hat
+    headgear.push(custom(P.felt, (x, y) => {
+      const u = x - head[0], v = y - head[1];
+      if (v > -0.9 && v < 0.1 && Math.abs(u) < 3.6) return u < -1 ? 3 : 2; // brim
+      if (v <= -0.9 && v > -3 && Math.abs(u + 0.2) < 1.8) return u < 0 ? 3 : 1;
+      return null;
+    }));
+  }
   if (job === 'food' && !leader) {
     // a wide straw hat
     headgear.push(custom(P.straw, (x, y) => {
@@ -343,6 +372,7 @@ function figure(job, variant, view, col, elder = false) {
   if (!back) parts.push(...farArm.reverse());
   else parts.push(...nearArm.reverse());
   if (back) parts.push(...loadParts, ...toolParts);
+  if (packBehind) parts.push(packBehind); // behind the body in front view
   // the leader's cloak tail behind everything when seen from the front
   if (leader && !back) {
     parts.push(custom(P.cloak, (x, y) => {
@@ -408,6 +438,8 @@ export function makeVillagers() {
     }
   }
   for (let variant = 0; variant < VARIANTS; variant++) out[sheetKey(CHILD, variant)] = sheet(CHILD, variant);
+  for (let variant = 0; variant < VARIANTS; variant++) out[sheetKey(MERCHANT, variant)] = sheet(MERCHANT, variant);
+  out.mule = muleSheet();
   return out;
 }
 
@@ -432,4 +464,84 @@ export function frameBob(col) {
 /** One front-facing idle frame (FW x FH RGBA), e.g. for the leader's portrait in the UI. */
 export function portrait(job, variant, elder = false) {
   return paintFrame(JOB_KEYS.includes(job) ? job : 'idle', variant, 0, COLS.idle, elder);
+}
+
+// ---------------------------------------------------------------- pack mule
+
+export const MULE = { w: 22, h: 18, foot: [11, 16], cols: 5 }; // idle + walk x4, one profile row (flip for left)
+
+function muleFrame(col) {
+  const [fx0, fy] = MULE.foot;
+  const ph = col === 0 ? null : ((col - 1) / 4) * Math.PI * 2;
+  const bob = ph !== null && Math.abs(Math.cos(ph)) < 0.5 ? -1 : 0;
+  const body = { x: fx0 - 0.5, y: fy - 7 + bob };
+  const legs = [-3.6, -2.2, 2.4, 3.8].map((dx, i) => {
+    const sw = ph === null ? 0 : Math.sin(ph + (i % 2 ? Math.PI : 0) + (i < 2 ? 0 : Math.PI / 2)) * 1.3;
+    return { top: [body.x + dx, body.y + 1.5], foot: [body.x + dx + sw, fy], far: i % 2 === 0 };
+  });
+  const head = { x: body.x + 7.2, y: body.y - 3.2 };
+  const parts = [];
+  const C = P.mule;
+  // packs over the back: two sacks and a crossbar
+  parts.push(custom(P.pack, (x, y) => {
+    const u = (x - body.x) / 3.6, v = (y - (body.y - 3)) / 2.2;
+    if (u * u + v * v > 1) return null;
+    return Math.abs(y - (body.y - 3)) < 0.5 ? 1 : u < -0.2 ? 3 : 2;
+  }));
+  parts.push(custom(P.straw, (x, y) => (Math.abs(y - (body.y - 4.8)) < 0.7 && Math.abs(x - body.x) < 3 ? (x < body.x ? 3 : 1) : null)));
+  // head and neck, ears
+  parts.push(custom(C, (x, y) => {
+    const [d, , ny] = seg(x, y, body.x + 4, body.y - 0.5, head.x, head.y);
+    if (d <= 1.6) return ny < 0 ? 3 : 2;
+    const u = (x - (head.x + 1.2)) / 2.2, v = (y - (head.y + 0.6)) / 1.3;
+    if (u * u + v * v <= 1) return x > head.x + 2.6 ? 1 : v < 0 ? 3 : 2; // muzzle darker at the tip
+    if (Math.abs(x - (head.x - 0.4)) < 0.6 && y < head.y - 0.4 && y > head.y - 3.4) return 2; // ears
+    if (Math.abs(x - (head.x + 0.6)) < 0.5 && y < head.y - 0.4 && y > head.y - 3) return 3;
+    return null;
+  }));
+  // near legs, body, far legs, tail
+  const leg = (l) => custom(C, (x, y) => {
+    const [d] = seg(x, y, l.top[0], l.top[1], l.foot[0], l.foot[1]);
+    if (d > 0.7) return null;
+    return y > fy - 1.2 ? 0 : l.far ? 1 : 2;
+  });
+  parts.push(...legs.filter((l) => !l.far).map(leg));
+  parts.push(custom(C, (x, y) => {
+    const u = (x - body.x) / 5.6, v = (y - body.y) / 2.9;
+    if (u * u + v * v > 1) return null;
+    return v < -0.3 ? 3 : v > 0.5 ? 1 : 2;
+  }));
+  parts.push(...legs.filter((l) => l.far).map(leg));
+  parts.push(custom(C, (x, y) => {
+    const [d] = seg(x, y, body.x - 5.4, body.y - 1, body.x - 6.6, body.y + 3.5);
+    return d <= 0.55 ? 1 : null;
+  }));
+  return { parts, feetX: body.x };
+}
+
+function muleSheet() {
+  const { w: FWm, h: FHm, cols } = MULE;
+  const w = FWm * cols, h = FHm;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let col = 0; col < cols; col++) {
+    const { parts, feetX } = muleFrame(col);
+    const frame = createFrame(FWm, FHm);
+    const p = painterFor(frame);
+    p.place(0, 0);
+    p.shade(0, 0, FWm - 1e-6, FHm - 1e-6, (fx, fy) => {
+      const x = Math.floor(fx) + 0.5, y = Math.floor(fy) + 0.5;
+      for (const part of parts) {
+        const s = part.test(x, y);
+        if (s === null || s === false || s === undefined) continue;
+        if (typeof s === 'object') return s.pal[s.step];
+        return part.pal[s === true ? 2 : s];
+      }
+      const u = (x - feetX) / 7, v = (y - (MULE.foot[1] + 0.3)) / 1.5;
+      return u * u + v * v <= 1 ? SHADOW : 0;
+    });
+    const f = composite(frame, new Uint8ClampedArray(FWm * FHm * 4), null);
+    outline(f, FWm, FHm);
+    for (let y = 0; y < FHm; y++) rgba.set(f.subarray(y * FWm * 4, (y + 1) * FWm * 4), (y * w + col * FWm) * 4);
+  }
+  return { w, h, rgba };
 }

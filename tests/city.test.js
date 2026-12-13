@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK } from '../src/rules/city.js';
+import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK, wallRing, CARAVAN } from '../src/rules/city.js';
 import { T } from '../src/rules/mapgen.js';
 
 const run = (seed, minutes) => {
@@ -51,8 +51,9 @@ test('buildings are solid: no villager ever stands inside one (5 seeds x 10 min)
       stepWorld(w, 0.1);
       for (const v of w.villagers) {
         const i = Math.floor(v.y) * w.map.w + Math.floor(v.x);
-        assert.equal(w.occ[i], 0, `seed ${seed} t ${t}: ${v.name} (${v.phase}) inside building ${w.occ[i]}`);
-        for (const [px, py] of v.path) assert.equal(w.occ[py * w.map.w + px], 0, `seed ${seed}: path through a building`);
+        const free = (j) => w.occ[j] === 0 || w.gates.has(j); // a town gate is the one building you walk through
+        assert.ok(free(i), `seed ${seed} t ${t}: ${v.name} (${v.phase}) inside building ${w.occ[i]}`);
+        for (const [px, py] of v.path) assert.ok(free(py * w.map.w + px), `seed ${seed}: path through a building`);
       }
     }
   }
@@ -207,4 +208,70 @@ test('storehouses stop at the per-level limit', () => {
     assert.ok(c.buildings.filter((b) => b.type === 'storehouse').length <= maxStorehouses(c));
   }
   assert.ok(c.buildings.some((b) => b.type === 'storehouse'));
+});
+
+test('the town walls itself in: 4 gates you walk through, towers on the corners, a solid wall, then a wider ring for the city', () => {
+  const w = createWorld({ seed: 1 });
+  const c = w.cities[0];
+  const ring = (lvl) => c.buildings.filter((b) => BUILDINGS[b.type].wall && Math.max(Math.abs(b.x - c.hall.x), Math.abs(b.y - c.hall.y)) === LEVELS[lvl].radius);
+  let townRing = null;
+  for (let t = 0; t < DAY * 30 && c.level < 2; t += TICK) {
+    stepWorld(w, TICK);
+    for (const v of w.villagers) {
+      const i = Math.floor(v.y) * w.map.w + Math.floor(v.x);
+      assert.ok(!w.occ[i] || w.gates.has(i), `${v.name} stands in a wall`);
+    }
+    if (c.level === 1 && !townRing) {
+      const pieces = ring(1);
+      const plan = wallRing(w, c);
+      if (pieces.length && pieces.length === plan.length && pieces.every((b) => b.done)) townRing = { pieces, plan };
+    }
+  }
+  assert.ok(townRing, 'the town finished its wall ring');
+  const { pieces, plan } = townRing;
+  assert.equal(pieces.filter((b) => b.type === 'gate').length, 4, '4 gates');
+  // a corner on water or rock gets no tower
+  assert.equal(pieces.filter((b) => b.type === 'tower').length, plan.filter((p) => p.type === 'tower').length);
+  for (const b of pieces) assert.equal(b.type === 'tower', Math.abs(b.x - c.hall.x) === 7 && Math.abs(b.y - c.hall.y) === 7);
+  assert.equal(c.level, 2, 'and still became a city within 30 days');
+  assert.equal(ring(1).length, 0, 'the old ring came down');
+  for (let t = 0; t < DAY * 8; t += TICK) stepWorld(w, TICK);
+  const cityRing = ring(2);
+  assert.ok(cityRing.length > 0, 'a new ring at radius 10');
+  for (const b of cityRing.filter((b) => b.done)) {
+    assert.equal(isWalkable(w, b.x, b.y), b.type === 'gate', `${b.type} at ${b.x},${b.y}`);
+  }
+});
+
+test('a stone church goes up once the city is a town and makes people happier', () => {
+  const w = createWorld({ seed: 2 });
+  const c = w.cities[0];
+  for (let t = 0; t < DAY * 16 && !c.buildings.some((b) => b.type === 'church' && b.done); t += TICK) stepWorld(w, TICK);
+  assert.equal(c.buildings.filter((b) => b.type === 'church').length, 1);
+  assert.ok(cityStats(w, c).church, 'built within 16 days');
+});
+
+test('a merchant caravan walks in, buys the surplus for gold and leaves', () => {
+  const w = createWorld({ seed: 1 });
+  const c = w.cities[0];
+  for (let t = 0; t < DAY * 20 && !c.buildings.some((b) => b.type === 'market' && b.done); t += TICK) stepWorld(w, TICK);
+  assert.ok(c.buildings.some((b) => b.type === 'market' && b.done), 'a market by day 20');
+  c.nextCaravan = w.day; // due now
+  c.res.wood = storageCap(c); // a full store of wood to sell
+  let traded = null;
+  let seen = false;
+  for (let t = 0; t < DAY * 2; t += TICK) {
+    const gold = c.res.gold, wood = c.res.wood;
+    stepWorld(w, TICK);
+    seen ||= w.caravans.length > 0;
+    const e = drainEvents(w).find((e) => e.type === 'trade');
+    if (e) traded = { e, gold: c.res.gold - gold, wood: wood - c.res.wood };
+    if (traded && !w.caravans.length) break;
+  }
+  assert.ok(seen, 'a caravan came');
+  assert.ok(traded, 'it traded');
+  assert.ok(traded.wood > 0 && traded.wood <= CARAVAN.max, `sold ${traded.wood} wood`);
+  assert.ok(traded.gold >= traded.wood * CARAVAN.price.wood, `for ${traded.gold} gold`);
+  assert.ok(c.res.wood >= Math.floor(storageCap(c) * CARAVAN.keep) - 1 || traded.wood === CARAVAN.max, 'keeps half the store');
+  assert.equal(w.caravans.length, 0, 'and left');
 });

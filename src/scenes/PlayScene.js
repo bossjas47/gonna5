@@ -8,7 +8,7 @@ import DayNight from './DayNight.js';
 import { torchSpots } from '../art/torches.js';
 import { makeProps, VARIANTS } from '../terrain/props.js';
 import { makeBuildings, HOUSE_VARIANTS } from '../art/buildings.js';
-import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
+import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, MERCHANT, MULE, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
 import { PAL } from 'pixelfx';
@@ -16,6 +16,7 @@ import * as poof from 'pixelfx/fx/spawn/poof';
 import * as heal from 'pixelfx/fx/holy/heal';
 import * as sunburst from 'pixelfx/fx/holy/sunburst';
 import * as soulRise from 'pixelfx/fx/spawn/soul-rise';
+import * as coinDrop from 'pixelfx/fx/spawn/coin-drop';
 
 const GROUND_DEPTH = -1e6;
 const BANNER_COLORS = [0x3fa7d6, 0xe0564f, 0xe8c547, 0x7bc96f, 0xb57edc, 0xf08a3c];
@@ -25,6 +26,7 @@ const EVENT_FX = {
   birth: [heal, { light: 0.4 }],
   levelup: [sunburst, { light: 0.6 }],
   death: [soulRise, { light: 0.4 }],
+  trade: [coinDrop, { light: 0.4 }],
 };
 
 export default class PlayScene extends Phaser.Scene {
@@ -111,6 +113,11 @@ export default class PlayScene extends Phaser.Scene {
       if (this.textures.exists(key)) this.textures.remove(key);
       const tex = this.textures.createCanvas(key, sh.w, sh.h);
       tex.context.putImageData(new ImageData(sh.rgba, sh.w, sh.h), 0, 0);
+      if (key === 'mule') {
+        for (let col = 0; col < MULE.cols; col++) tex.add(`${col}`, 0, col * MULE.w, 0, MULE.w, MULE.h);
+        tex.refresh();
+        continue;
+      }
       for (let view = 0; view < 2; view++) {
         for (let col = 0; col < NCOLS; col++) tex.add(`${view}-${col}`, 0, col * FW, view * FH, FW, FH);
       }
@@ -120,6 +127,11 @@ export default class PlayScene extends Phaser.Scene {
 
   /** Texture key for a building: a house picks one of its variants, a site shows its build stage. */
   buildingKey(b) {
+    const def = BUILDINGS[b.type];
+    if (def.wall) {
+      if (!b.done) return `b-wallsite${b.dir ?? 'x'}`;
+      return b.type === 'tower' ? 'b-tower' : `b-${b.type}${b.dir ?? 'x'}`;
+    }
     if (!b.done) return `b-site${Math.min(2, Math.floor((b.progress / BUILDINGS[b.type].buildTime) * 3))}`;
     if (b.type === 'house') return `b-house${((b.x * 31 + b.y * 17) >>> 0) % HOUSE_VARIANTS}`;
     return `b-${b.type}`;
@@ -188,8 +200,10 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   syncBuildings() {
+    const alive = new Set();
     for (const city of this.world.cities) {
       for (const b of city.buildings) {
+        alive.add(b.id);
         const key = this.buildingKey(b);
         let s = this.buildingSprites.get(b.id);
         if (s && s.texture.key === key) continue;
@@ -205,6 +219,66 @@ export default class PlayScene extends Phaser.Scene {
         this.syncNight(b, key, p, ox, oy);
       }
     }
+    // pulled down (the old wall ring when the town becomes a city)
+    for (const [id, s] of this.buildingSprites) {
+      if (alive.has(id)) continue;
+      s.destroy();
+      this.buildingSprites.delete(id);
+      for (const o of this.nightBits.get(id) ?? []) o.destroy();
+      this.nightBits.delete(id);
+    }
+  }
+
+  /** Merchant caravans: a trader in front, a pack mule and a second trader behind, along the road walked. */
+  syncCaravans(dt) {
+    this.caravanSprites ??= new Map();
+    const seen = new Set();
+    for (const c of this.world.caravans) {
+      seen.add(c.id);
+      let s = this.caravanSprites.get(c.id);
+      if (!s) {
+        const person = () => this.add.image(0, 0, sheetKey(MERCHANT, 0), '0-0').setOrigin(FOOT[0] / FW, FOOT[1] / FH);
+        s = {
+          lead: person(),
+          mule: this.add.image(0, 0, 'mule', '0').setOrigin(MULE.foot[0] / MULE.w, MULE.foot[1] / MULE.h),
+          tail: person(),
+          dist: 0, t: 0, x: c.x, y: c.y,
+        };
+        this.caravanSprites.set(c.id, s);
+      }
+      const moved = Math.hypot(c.x - s.x, c.y - s.y);
+      s.dist += moved;
+      s.t += dt;
+      s.x = c.x;
+      s.y = c.y;
+      const walking = c.phase !== 'trade' && moved > 1e-4;
+      const at = (back) => trailPoint(c.trail, back);
+      const members = [
+        [s.lead, 0, (c.id) % PERSON_VARIANTS],
+        [s.mule, 0.8, -1],
+        [s.tail, 1.6, (c.id + 1) % PERSON_VARIANTS],
+      ];
+      for (const [img, back, variant] of members) {
+        const { x, y, dx, dy } = at(back);
+        const sx = dx - dy, sy = dx + dy;
+        const p = tileToWorld(x, y);
+        const step = walking ? Math.floor((s.dist + back) / 0.2) % 4 : -1;
+        img.setPosition(p.x, p.y).setDepth(isoDepth(x, y) + 1);
+        if (Math.abs(sx) > 1e-4) img.setFlipX(sx < 0);
+        if (variant < 0) img.setFrame(`${step < 0 ? 0 : 1 + step}`);
+        else {
+          if (Math.abs(sy) > 1e-4) img.view = sy > 0 ? 0 : 1;
+          img.setTexture(sheetKey(MERCHANT, variant), `${img.view ?? 0}-${step < 0 ? COLS.idle : COLS.walk + step}`);
+        }
+      }
+    }
+    for (const [id, s] of this.caravanSprites) {
+      if (seen.has(id)) continue;
+      s.lead.destroy();
+      s.mule.destroy();
+      s.tail.destroy();
+      this.caravanSprites.delete(id);
+    }
   }
 
   /** Lit windows, their halos and the torch posts of a building, rebuilt when its sprite changes. */
@@ -216,7 +290,7 @@ export default class PlayScene extends Phaser.Scene {
     if (lights.length) bits.push(this.dayNight.addEmit(`${key}-emit`, p.x, p.y, ox, oy, d));
     for (const l of lights) bits.push(this.dayNight.addHalo(p.x + l.x, p.y + l.y + 6, Math.min(0.22, 0.05 * l.n), 0.7, d + 0.5));
     if (b.done) {
-      for (const [tx, ty] of torchSpots(b.type, b.x, b.y)) {
+      for (const [tx, ty] of torchSpots(b.type, b.x, b.y, b.dir)) {
         const t = tileToWorld(tx, ty);
         bits.push(...this.dayNight.addTorch(t.x, t.y, isoDepth(tx, ty)));
       }
@@ -370,6 +444,7 @@ export default class PlayScene extends Phaser.Scene {
     if (city.level !== this.zoneLevel) this.drawZone(city);
     this.syncBuildings();
     this.syncPeople((delta / 1000) * this.speed);
+    this.syncCaravans((delta / 1000) * this.speed);
     this.seeThroughTrees(delta / 1000);
     this.dayNight.update(clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // buildings hide lights behind them
 
@@ -393,4 +468,27 @@ export default class PlayScene extends Phaser.Scene {
       if (this.selected) this.ui.updateCity(cityStats(this.world, this.selected));
     }
   }
+}
+
+/** The point `back` tiles behind the head of a trail, and the direction of travel there. */
+function trailPoint(trail, back) {
+  let i = trail.length - 1;
+  let [x, y] = trail[i];
+  let left = back;
+  while (i > 0) {
+    const [px, py] = trail[i - 1];
+    const d = Math.hypot(x - px, y - py);
+    if (d >= left) {
+      const k = left / d;
+      const nx = x + (px - x) * k, ny = y + (py - y) * k;
+      return { x: nx, y: ny, dx: x - px, dy: y - py };
+    }
+    left -= d;
+    x = px;
+    y = py;
+    i--;
+  }
+  const [hx, hy] = trail[trail.length - 1];
+  const [qx, qy] = trail[Math.max(0, trail.length - 2)];
+  return { x, y, dx: hx - qx, dy: hy - qy };
 }
