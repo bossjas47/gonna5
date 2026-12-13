@@ -1,0 +1,168 @@
+// Trees, rocks and bushes painted in code with pixelfx (frame + painter + composite), in the terrain's
+// dark palette. Each prop: { w, h, ox, oy, rgba } with (ox, oy) the base point that sits on the tile centre.
+import { createFrame, painterFor, composite, fbm, rand, ramp, clamp } from 'pixelfx';
+import { dq } from './shader.js';
+
+const C = {
+  pine: ramp(['#060907', '#0b120c', '#101a11', '#162317', '#1d2d1d', '#263826']),
+  oak: ramp(['#07080a', '#0d120c', '#131c10', '#1a2514', '#223019', '#2b3b1f']),
+  bark: ramp(['#0c0806', '#17100b', '#221810', '#2e2116']),
+  dead: ramp(['#100d0b', '#1c1814', '#29231d', '#363027']),
+  rock: ramp(['#0a0b0d', '#121417', '#1a1d20', '#23272a', '#2e3236', '#3a3e42', '#474b4e']),
+  moss: ramp(['#1d2416', '#27301c', '#323c22']),
+  bush: ramp(['#090c08', '#10160e', '#172014', '#1f2a19']),
+  berry: ramp(['#2a0c0e', '#4a1416', '#6a1e1c']),
+  shadow: ramp(['#000000']),
+};
+
+/** Run fn(x, y) -> { c, a } | color | 0 over a w x h canvas with pixelfx, return RGBA. */
+function paint(w, h, fn) {
+  const frame = createFrame(w, h);
+  const p = painterFor(frame);
+  p.place(0, 0);
+  p.shade(0, 0, w - 1e-6, h - 1e-6, (x, y, out) => fn(Math.floor(x), Math.floor(y), out));
+  return composite(frame, new Uint8ClampedArray(w * h * 4), null);
+}
+
+/** Inside test from a list of blobs; returns lighting 0..1 (lit from the upper left) or -1 outside. */
+function blobs(list, x, y) {
+  let best = -1;
+  for (const b of list) {
+    const dx = (x + 0.5 - b.x) / b.r;
+    const dy = (y + 0.5 - b.y) / (b.ry ?? b.r);
+    const d = dx * dx + dy * dy;
+    if (d > 1) continue;
+    const light = 0.55 - dx * 0.3 - dy * 0.35 + (1 - d) * 0.2;
+    best = Math.max(best, light);
+  }
+  return best;
+}
+
+function withOutline(w, h, inside, color) {
+  const isIn = (x, y) => x >= 0 && y >= 0 && x < w && y < h && inside(x, y) >= 0;
+  return (x, y, out) => {
+    if (isIn(x, y)) return color(x, y, inside(x, y));
+    if (isIn(x - 1, y) || isIn(x + 1, y) || isIn(x, y - 1) || isIn(x, y + 1)) return color.edge;
+    return 0;
+  };
+}
+
+const SHADOW = (110 << 24) >>> 0; // black at ~43% alpha, pixelfx ABGR
+
+function shadowAt(x, y, cx, cy, rx, ry, out) {
+  const dx = (x + 0.5 - cx) / rx;
+  const dy = (y + 0.5 - cy) / ry;
+  if (dx * dx + dy * dy > 1) return 0;
+  return SHADOW; // true translucency (alpha in the colour), not a dithered checkerboard
+}
+
+function pine(seed) {
+  const w = 20, h = 34;
+  const cx = 10 + (rand(seed, 1) - 0.5) * 2;
+  const tiers = [];
+  for (let i = 0; i < 4; i++) {
+    const y0 = 4 + i * 5.5;
+    tiers.push({ y0, y1: y0 + 9, half: 3 + i * 2 + rand(seed, i) * 1.5 });
+  }
+  const inside = (x, y) => {
+    let v = -1;
+    for (const t of tiers) {
+      if (y < t.y0 || y > t.y1) continue;
+      const half = ((y - t.y0) / (t.y1 - t.y0)) * t.half + 0.5;
+      const dx = x + 0.5 - cx;
+      // lit from the left, and each tier's lower rim falls into the shade of the next
+      if (Math.abs(dx) <= half) v = Math.max(v, 0.6 - (dx / half) * 0.35 - ((y - t.y0) / 9) * 0.55);
+    }
+    return v;
+  };
+  const tree = withOutline(w, h, inside, (x, y, l) => dq(C.pine, l + fbm(x / 2, y / 2, seed, 2) * 0.25, x, y));
+  tree.edge = C.pine[0];
+  const img = paint(w, h, (x, y, out) => {
+    const t = tree(x, y, out);
+    if (t) return t;
+    if (y >= 27 && y <= 30 && Math.abs(x + 0.5 - cx) < 1.2) return C.bark[1];
+    return shadowAt(x, y, cx + 2, 31, 8, 2.6, out);
+  });
+  return { w, h, ox: Math.round(cx), oy: 31, rgba: img };
+}
+
+function oak(seed) {
+  const w = 24, h = 30;
+  const list = [];
+  for (let i = 0; i < 6; i++) list.push({ x: 7 + rand(seed, i, 1) * 10, y: 6 + rand(seed, i, 2) * 9, r: 4 + rand(seed, i, 3) * 3 });
+  const inside = (x, y) => (y < 21 ? blobs(list, x, y) : -1);
+  const canopy = withOutline(w, h, inside, (x, y, l) => dq(C.oak, l + fbm(x / 2.5, y / 2.5, seed, 2) * 0.3, x, y));
+  canopy.edge = C.oak[0];
+  const img = paint(w, h, (x, y, out) => {
+    const c = canopy(x, y, out);
+    if (c) return c;
+    if (y >= 16 && y <= 26 && x >= 11 && x <= 12) return x === 11 ? C.bark[2] : C.bark[0];
+    return shadowAt(x, y, 14, 26, 9, 3, out);
+  });
+  return { w, h, ox: 12, oy: 26, rgba: img };
+}
+
+function deadTree(seed) {
+  const w = 18, h = 26;
+  const limbs = [
+    [9, 22, 9, 6],
+    [9, 14, 4, 8],
+    [9, 11, 14, 5],
+    [9, 17, 13, 13],
+    [5, 10, 3, 6],
+  ].map(([x0, y0, x1, y1], i) => [x0, y0, x1 + (rand(seed, i) - 0.5) * 2, y1]);
+  const onLimb = (x, y) =>
+    limbs.some(([x0, y0, x1, y1], i) => {
+      const t = clamp(((x + 0.5 - x0) * (x1 - x0) + (y + 0.5 - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2));
+      const px = x0 + (x1 - x0) * t;
+      const py = y0 + (y1 - y0) * t;
+      const thick = i === 0 ? 1.1 : 0.6;
+      return Math.hypot(x + 0.5 - px, y + 0.5 - py) < thick;
+    });
+  const img = paint(w, h, (x, y, out) => {
+    if (onLimb(x, y)) return onLimb(x - 1, y) ? C.dead[1] : C.dead[3];
+    return shadowAt(x, y, 10, 22, 6, 2, out);
+  });
+  return { w, h, ox: 9, oy: 22, rgba: img };
+}
+
+function rock(seed) {
+  const w = 22, h = 17;
+  const list = [
+    { x: 9, y: 8, r: 6, ry: 6 },
+    { x: 14 + rand(seed, 1) * 2, y: 10, r: 4.5, ry: 4.5 },
+    { x: 6, y: 11, r: 3.5, ry: 3 },
+  ];
+  const inside = (x, y) => blobs(list, x, y);
+  const body = withOutline(w, h, inside, (x, y, l) => {
+    if (l > 0.62 && fbm(x / 3, y / 3, seed + 5, 2) > 0.05) return dq(C.moss, l, x, y);
+    if (Math.abs(fbm(x / 2, y / 2, seed + 9, 2)) < 0.03) return C.rock[1]; // crack
+    return dq(C.rock, l + fbm(x / 2, y / 2, seed, 2) * 0.25, x, y);
+  });
+  body.edge = C.rock[0];
+  const img = paint(w, h, (x, y, out) => body(x, y, out) || shadowAt(x, y, 12, 14, 9, 2.5, out));
+  return { w, h, ox: 11, oy: 14, rgba: img };
+}
+
+function bush(seed) {
+  const w = 14, h = 11;
+  const list = [{ x: 5, y: 6, r: 3.5 }, { x: 9, y: 5.5, r: 3.5 }, { x: 7, y: 4, r: 3 }];
+  const inside = (x, y) => blobs(list, x, y);
+  const body = withOutline(w, h, inside, (x, y, l) =>
+    rand(x, y, seed) < 0.12 ? dq(C.berry, l, x, y) : dq(C.bush, l + fbm(x / 2, y / 2, seed, 2) * 0.3, x, y),
+  );
+  body.edge = C.bush[0];
+  const img = paint(w, h, (x, y, out) => body(x, y, out) || shadowAt(x, y, 8, 9, 6, 1.6, out));
+  return { w, h, ox: 7, oy: 9, rgba: img };
+}
+
+/** All prop textures by key. Variants of the same kind share a prefix: tree0..tree5, rock0..1, bush0. */
+export function makeProps() {
+  return {
+    tree0: pine(11), tree1: pine(23), tree2: pine(37), tree3: oak(5), tree4: oak(19), tree5: deadTree(3),
+    rock0: rock(7), rock1: rock(29),
+    bush0: bush(13),
+  };
+}
+
+export const VARIANTS = { tree: 6, rock: 2, bush: 1 };

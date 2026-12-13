@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.2 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.3 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -38,7 +38,7 @@
 | Feature | Status | Scope | Summary | Docs |
 |---|---|---|---|---|
 | World generation | designed | MVP | สุ่มโลกจาก seed ด้วย noise สองชั้น (ความสูง ความชื้น) ได้ biome และระดับความสูง 0–3 | [design](features/world-gen/design.md) |
-| Terrain art (pixelfx) | designed | MVP | วาดไทล์ iso ของทุก biome ด้วย pixelfx core แล้ว bake ลง chunk texture · น้ำเคลื่อนไหว | [design](features/terrain-art/design.md) |
+| Terrain art (pixelfx) | implemented | MVP | พื้นดินแบบ pixel shader ด้วย pixelfx โทนยุคกลางมืดหม่น · ต้นไม้ หิน และพุ่มไม้วาดด้วยโค้ด · bake เป็น chunk | [design](features/terrain-art/design.md) |
 | God powers | designed | MVP | พู่กันยก/ลด/ทาพื้น เรียกฝน ฟ้าผ่า ไฟ และวางชาวบ้าน | [design](features/god-powers/design.md) |
 | Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ และตลาด เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
 | City panel | implemented | MVP | แผงรายละเอียดเมือง 4 แท็บ (ภาพรวม ทรัพยากร ผู้นำ บันทึก) + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
@@ -59,7 +59,7 @@
 5. **M5, โลกเต็มรูปแบบ:** rival kingdoms, seasons, save/load
 
 ## Direction
-- **Art:** pixel art 1x ที่ความละเอียด 480×270 ขยายแบบ nearest · ไทล์ 32×16 · หนึ่งชั้นความสูง = 8px (เปลี่ยนจาก 16px ในโปรเจกต์ตั้งต้น เพราะโลกใหญ่ต้องเตี้ยลง) · แสงจากซ้ายบน · ใช้ ramp สีของ pixelfx (`leaf`, `earth`, `stone`, `water`, `ice`) เป็นพาเลตหลัก
+- **Art:** ยุคกลางที่สมจริงและมืดหม่น ฟ้าครึ้ม สีอิ่มตัวต่ำ เงาโทนเย็น (ดู [terrain-art](features/terrain-art/design.md)) · pixel art ซูมเป็นจำนวนเต็มแบบ nearest · ไทล์ 32×16 · หนึ่งชั้นความสูง = 8px (เปลี่ยนจาก 16px ในโปรเจกต์ตั้งต้น เพราะโลกใหญ่ต้องเตี้ยลง) · แสงจากซ้ายบน · พาเลตหลักอยู่ใน `src/terrain/palette.js`
 - **Game feel:** พลังเทพทุกอย่างมีเอฟเฟกต์ pixelfx + สั่นกล้องเบา ๆ · ชาวบ้านมีเลขเด้งหรือไอคอนเล็ก ๆ บอกว่ากำลังทำอะไร
 - **Readability:** ซูมไกลสุดยังต้องแยกออกว่าไทล์ไหนเป็นน้ำ ป่า หรือเมือง (สีต่างกันชัด ไม่ใช่แค่ลาย)
 
@@ -73,6 +73,7 @@
 | D-004 | 2026-12-13 | sim อยู่ใน `src/rules/` แบบ tick คงที่ 10 Hz ไม่มี import ของ Phaser | ใส่ตรรกะใน scene | เทสต์ด้วย node ได้ · ย้ายไป Web Worker ภายหลังได้ | village-sim, god-powers |
 | D-005 | 2026-12-13 | ทำระบบพัฒนาเมืองเป็นอย่างแรก (M1) ใช้แผนที่ 48×48 กับภาพชั่วคราวไปก่อน | เริ่มจาก world-gen/terrain | ผู้ใช้ขอโฟกัสระบบเมือง · ตัว sim คือความเสี่ยงหลักด้านความสนุก | milestones, village-sim |
 | D-006 | 2026-12-13 | UI (แผงเมือง แถบบน ข้อความเหตุการณ์) เป็น HTML ซ้อนบน canvas | ข้อความใน Phaser | ตัวอักษรไทยคมทุกขนาด และจัดเลย์เอาต์ตามจอมือถือได้ | city-panel |
+| D-007 | 2026-12-13 | พื้นดินเป็น pixel shader ต่อพิกเซลด้วย pixelfx core ไม่ใช่ไทล์วาดทีละใบ · ใช้โทนยุคกลางมืดหม่น | painter ต่อ biome ต่อไทล์ (แผนเดิม) | ไม่มีตะเข็บ ขอบ biome กับชายฝั่งเป็นธรรมชาติ แก้ทีละพิกเซลได้ · ผู้ใช้ขอความสมจริงและมืดหม่น | terrain-art |
 
 ## Open questions
 - **Assumptions to confirm:** แนวทางหลัก (เทพ + เมืองเดียว + ฮีโร่ autonomous) · ผู้เล่นทั่วไปถึงกลาง · ทำคนเดียว · ส่ง demo ที่ M4 · ความสูงชั้นละ 8px · ขนาดโลก 128×128
@@ -83,4 +84,5 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.3 (2026-12-13):** [terrain-art](features/terrain-art/design.md) implemented in a dark medieval style (D-007).
 **0.2 (2026-12-13):** refocused on city development (D-005, D-006); village-sim in progress, [city-panel](features/city-panel/design.md) implemented.

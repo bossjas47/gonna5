@@ -10,7 +10,9 @@
     "test": "node --test",
     "smoke": "node tools/smoke.mjs",
     "fx:list": "node node_modules/pixelfx/tools/list.mjs",
-    "fx:render": "node node_modules/pixelfx/tools/render.mjs"
+    "fx:render": "node node_modules/pixelfx/tools/render.mjs",
+    "terrain:render": "node tools/terrain-render.mjs",
+    "props:render": "node tools/props-render.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0",

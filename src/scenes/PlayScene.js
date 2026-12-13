@@ -1,9 +1,13 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
-import { T, idx, TILE_NAMES } from '../rules/mapgen.js';
+import { T, idx } from '../rules/mapgen.js';
 import { createWorld, stepWorld, drainEvents, territory, cityStats } from '../rules/city.js';
 import FxLayer from '../fx/FxLayer.js';
+import TerrainLayer from './TerrainLayer.js';
+import { makeProps, VARIANTS } from '../terrain/props.js';
+import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
+import { PAL } from 'pixelfx';
 import * as poof from 'pixelfx/fx/spawn/poof';
 import * as heal from 'pixelfx/fx/holy/heal';
 import * as sunburst from 'pixelfx/fx/holy/sunburst';
@@ -12,7 +16,13 @@ import * as soulRise from 'pixelfx/fx/spawn/soul-rise';
 const GROUND_DEPTH = -1e6;
 const BANNER_COLORS = [0x3fa7d6, 0xe0564f, 0xe8c547, 0x7bc96f, 0xb57edc, 0xf08a3c];
 const JOB_COLORS = { wood: 0x8b5a2b, stone: 0xa0a0a0, food: 0xd23b4a, build: 0xe8c547, idle: 0x6a5acd };
-const EVENT_FX = { built: poof, birth: heal, levelup: sunburst, death: soulRise };
+// effects toned for the dark scene: smoke-grey dust instead of white puffs, dimmer glows
+const EVENT_FX = {
+  built: [poof, { palette: PAL.smoke, light: 0.2 }],
+  birth: [heal, { light: 0.4 }],
+  levelup: [sunburst, { light: 0.6 }],
+  death: [soulRise, { light: 0.4 }],
+};
 
 export default class PlayScene extends Phaser.Scene {
   constructor() {
@@ -29,10 +39,12 @@ export default class PlayScene extends Phaser.Scene {
 
   create() {
     const { map } = this.world;
-    this.ground = new Array(map.w * map.h);
-    this.props = new Map(); // tile index -> tree / rock / bush sprite
+    this.cameras.main.setBackgroundColor(BG);
+    this.terrain = new TerrainLayer(this, map, GROUND_DEPTH);
+    this.makePropTextures();
+    this.props = new Map(); // tile index -> [tree / rock / bush sprites]
     for (let y = 0; y < map.h; y++) {
-      for (let x = 0; x < map.w; x++) this.drawTile(x, y);
+      for (let x = 0; x < map.w; x++) this.drawProps(x, y);
     }
 
     this.zone = this.add.graphics().setDepth(GROUND_DEPTH + 1e5);
@@ -56,27 +68,46 @@ export default class PlayScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- map drawing
 
-  drawTile(x, y) {
+  makePropTextures() {
+    for (const [key, p] of Object.entries(makeProps())) {
+      const k = `p-${key}`;
+      if (this.textures.exists(k)) this.textures.remove(k);
+      this.textures.createCanvas(k, p.w, p.h).context.putImageData(new ImageData(p.rgba, p.w, p.h), 0, 0);
+      this.textures.get(k).refresh();
+      this.propOrigin ??= {};
+      this.propOrigin[k] = [p.ox / p.w, p.oy / p.h];
+    }
+  }
+
+  /** Trees, rocks and berry bushes standing on tile (x, y). Forest tiles get one or two trees. */
+  drawProps(x, y) {
     const { map } = this.world;
     const i = idx(map, x, y);
-    const t = map.tile[i];
-    const p = tileToWorld(x, y);
-    const key = `t-${TILE_NAMES[t]}`;
-    if (this.ground[i]) this.ground[i].setTexture(key);
-    else this.ground[i] = this.add.image(p.x, p.y, key).setOrigin(0.5, 0).setDepth(GROUND_DEPTH + isoDepth(x, y));
-
-    const old = this.props.get(i);
-    if (old) old.destroy();
+    for (const s of this.props.get(i) ?? []) s.destroy();
     this.props.delete(i);
+    const t = map.tile[i];
+    const h = (n) => ((x * 73856093) ^ (y * 19349663) ^ (n * 83492791)) >>> 0;
+    const spots = [];
+    if (t === T.FOREST && map.amount[i] > 0) {
+      spots.push(['tree', -4, 1, 0]);
+      if (h(9) % 3) spots.push(['tree', 5, -2, 1]);
+    } else if (t === T.STONE && map.amount[i] > 0) spots.push(['rock', 0, 0, 0]);
+    else if (map.berries[i] > 0) spots.push(['bush', 0, 0, 0]);
+    if (!spots.length) return;
     const c = tileToWorld(x + 0.5, y + 0.5);
-    let prop = null;
-    if (t === T.FOREST && map.amount[i] > 0) prop = 'tree';
-    else if (t === T.STONE && map.amount[i] > 0) prop = 'rock';
-    else if (map.berries[i] > 0) prop = 'bush';
-    if (prop) {
-      const s = this.add.image(c.x, c.y + 3, prop).setOrigin(0.5, 1).setDepth(isoDepth(x + 0.5, y + 0.5));
-      this.props.set(i, s);
-    }
+    const list = spots.map(([kind, dx, dy, n]) => {
+      const key = `p-${kind}${h(n) % VARIANTS[kind]}`;
+      const [ox, oy] = this.propOrigin[key];
+      // jitter and mirror each prop so fields of trees and boulders don't read as a grid
+      const jx = (h(n + 3) % 7) - 3;
+      const jy = (h(n + 5) % 3) - 1;
+      return this.add
+        .image(c.x + dx + jx, c.y + dy + jy + 2, key)
+        .setOrigin(ox, oy)
+        .setFlipX(h(n + 7) % 2 === 0)
+        .setDepth(isoDepth(x + 0.5, y + 0.5) + (dy + jy) * 0.1);
+    });
+    this.props.set(i, list);
   }
 
   drawZone(city) {
@@ -86,8 +117,8 @@ export default class PlayScene extends Phaser.Scene {
     const hw = TILE_W / 2;
     const hh = TILE_H / 2;
     this.zone.clear();
-    this.zone.fillStyle(color, 0.22);
-    this.zone.lineStyle(1, color, 0.9);
+    this.zone.fillStyle(color, 0.1);
+    this.zone.lineStyle(1, color, 0.5);
     for (const { x, y } of tiles) {
       const p = tileToWorld(x, y);
       const top = { x: p.x, y: p.y };
@@ -198,7 +229,10 @@ export default class PlayScene extends Phaser.Scene {
   update(_time, delta) {
     stepWorld(this.world, (delta / 1000) * this.speed);
 
-    for (const { x, y } of this.world.tileChanges.splice(0)) this.drawTile(x, y);
+    for (const { x, y } of this.world.tileChanges.splice(0)) {
+      this.terrain.updateTile(x, y);
+      this.drawProps(x, y);
+    }
     const city = this.world.cities[0];
     if (city.level !== this.zoneLevel) this.drawZone(city);
     this.syncBuildings();
@@ -206,10 +240,10 @@ export default class PlayScene extends Phaser.Scene {
 
     for (const e of drainEvents(this.world)) {
       this.ui.toast(e);
-      const mod = EVENT_FX[e.type];
-      if (mod) {
+      const fx = EVENT_FX[e.type];
+      if (fx) {
         const p = tileToWorld(e.x + 0.5, e.y + 0.5);
-        this.fx.spawn(mod, { x: p.x, y: p.y });
+        this.fx.spawn(fx[0], { x: p.x, y: p.y, ...fx[1] });
       }
       if (e.type === 'levelup') this.cameras.main.shake(200, 0.004);
     }

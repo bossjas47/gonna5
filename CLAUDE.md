@@ -35,7 +35,10 @@ Phaser 4.3 changelog before relying on it.
   - `mapgen.js`: seeded map (pixelfx `fbm`), tiles water/sand/grass/forest/stone, trees, rocks, berry bushes.
   - `city.js`: the city-development sim (villagers, jobs, construction, daily economy, levels) and `cityStats()` for UI.
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
-- `src/scenes/` — `BootScene` (placeholder textures), `PlayScene` (map, buildings, villagers, territory, camera
+- `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`) and props
+  (`props.js`: trees, rocks, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
+  (PNGs in `records/terrain/`), then look and refine before touching the game.
+- `src/scenes/` — `TerrainLayer` (chunk textures, partial re-bake on tile change), `BootScene` (placeholder buildings/people), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
 - `src/ui/` — HTML overlay: top bar (day, speed), event toasts, city panel (tabs: overview, resources, leader, log).
 - `src/fx/FxLayer.js` — runs pixelfx effects in world space (pans/zooms with the camera).
