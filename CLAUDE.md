@@ -3,6 +3,8 @@
 Phaser 4 (`phaser@^4.3`) + Vite, pixel art 480x270 scaled with `pixelArt: true`.
 Effects come from pixelfx (`pixelfx` dependency, installed from github:patch-gg/pixelfx).
 
+Design: [docs/GDD.md](docs/GDD.md) (RPG + medieval town-management god-sim). Feature notes in `docs/features/<slug>/design.md` own the numbers; keep them in sync after code changes (`gamedev:game-docs` skill).
+
 ## Skills (plugins in `.claude/settings.json`)
 
 Start any game task with the `gamedev:router` skill, then load only what the task needs. The usual set here:
