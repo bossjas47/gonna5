@@ -423,7 +423,7 @@ function diplo(s) {
 
 const RENDER = { overview, resources, animals, army, navy, diplo, leader, log };
 
-export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo, onBuild, onKing }) {
+export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo, onBuild, onKing, onSound, soundOn = true }) {
   installIcons();
   const root = document.createElement('div');
   root.className = 'ui';
@@ -440,6 +440,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       <button class="build-btn" data-tip="สร้างอาคารเอง (B)">${ico('build')}</button>
       <button class="open-city" data-tip="ดูเมือง">${ico('castle')}</button>
       <button class="king-btn" data-tip="โหมดผู้เล่น: บังคับราชาของเมือง (K)">${ico('crown')}</button>
+      <button class="sound-btn" data-tip="เสียง: เปิด/ปิด">${ico('sound')}</button>
       <button class="map-toggle on" data-tip="แผนที่ย่อ (M): แตะหรือลากบนแผนที่เพื่อย้ายกล้อง">${ico('map')}</button>
     </div>
     <div class="minimap"><canvas></canvas><div class="mm-zoom"><button data-mz="1" data-tip="ซูมเข้า">+</button><button data-mz="-1" data-tip="ซูมออก (ทั้งโลก)">−</button></div></div>
@@ -591,6 +592,13 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
     onBuild('close');
   });
   $('.king-btn').addEventListener('click', () => onKing?.());
+  { // sound on/off: the speaker shows the state
+    const btn = $('.sound-btn');
+    let on = soundOn;
+    const show = () => { btn.innerHTML = ico(on ? 'sound' : 'mute'); btn.classList.toggle('on', on); };
+    show();
+    btn.addEventListener('click', () => { on = !on; show(); onSound?.(on); });
+  }
   $('.build-btn').addEventListener('click', () => onBuild(build ? 'close' : 'open'));
   $('.sel-mode').addEventListener('click', (e) => {
     const on = !e.currentTarget.classList.contains('on');

@@ -4,14 +4,18 @@
 // translucent shadow. Every job has its own outfit and tool, and a leader wears a red cloak and a gold circlet.
 //
 // One sheet per (job, variant): 2 rows (view: 0 front = walking down-screen, 1 back = walking up-screen)
-// x COLS columns (idle, walk 0-3, work 0-1, carry-walk 0-3). Frames face screen-right; flip for screen-left.
+// x COLS columns (idle, walk 0-3, work 0-1, carry-walk 0-3, swim 0-3). Frames face screen-right; flip for screen-left.
+// Swim frames sink the figure to the shoulders, cut it at the waterline and ring it with a pulsing foam ripple.
 import { createFrame, painterFor, composite, ramp, rand } from 'pixelfx';
 
 export const FW = 16;
 export const FH = 20;
 export const FOOT = [8, 18]; // feet inside a frame, the sprite origin
-export const COLS = { idle: 0, walk: 1, work: 5, carry: 7 };
-export const NCOLS = 11;
+export const COLS = { idle: 0, walk: 1, work: 5, carry: 7, swim: 11 };
+export const NCOLS = 15;
+const SWIM_SINK = 5.5; // px the body sinks in the swim frames
+const WATERLINE = FOOT[1] - 1.5; // frame row of the water's surface in the swim frames
+const FOAM = [0x5a7f8c, 0x86aab3, 0xb8d2d6].map((c) => (0xff << 24 | (c & 0xff) << 16 | (c & 0xff00) | (c >> 16)) >>> 0);
 export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'plant', 'herd', 'hunt', 'smelt', 'smith', 'soldier', 'recruit', 'idle'];
 /** Soldiers: 'soldier' is armed (spear, shield, helmet); 'recruit' still waits for arms from the smithy. */
 export const SOLDIER = 'soldier', RECRUIT = 'recruit';
@@ -223,7 +227,19 @@ function walkPose(i, carry) {
   };
 }
 
+/** Breaststroke, facing right: reach forward, sweep wide, pull back (head up for a breath), hands in under the chin. */
+function swimPose(f) {
+  const hands = [
+    [[3.6, 9.4], [4.8, 9.8]],
+    [[-0.6, 11.2], [5.4, 11]],
+    [[-2.4, 8.4], [3, 8.2]],
+    [[1.2, 10.2], [2.6, 10.6]],
+  ][f];
+  return { bob: f === 2 ? 1 : 0, bend: 1, sink: SWIM_SINK, swim: true, feet: [[-1.8, 0.4], [1.2, 0]], hands };
+}
+
 function pose(job, col) {
+  if (col >= COLS.swim) return swimPose(col - COLS.swim);
   const p = basePose(job, col);
   // a soldier's spear stands upright in the near hand when not fighting
   if (job === 'soldier' && !p.tool && !p.carry) p.tool = { grip: p.hands[1], dir: [0.06, 1], held: true };
@@ -290,7 +306,8 @@ function figure(job, variant, view, col, elder = false, race = null) {
   // a child is about 2/3 as tall with narrower shoulders; the head shrinks less
   const kx = child ? 0.85 : 1, ky = child ? 0.62 : 1;
   const X = (x) => FOOT[0] + x * kx;
-  const Y = (h) => FOOT[1] - h * ky;
+  const pz0 = col >= COLS.swim ? swimPose(col - COLS.swim) : null;
+  const Y = (h) => FOOT[1] + (pz0?.sink ?? 0) - h * ky;
   const r = rand(job.length * 97 + variant * 13 + 5);
   const leader = variant === LEADER || !!R;
   const look = variant % 3;
@@ -659,16 +676,28 @@ function figure(job, variant, view, col, elder = false, race = null) {
 
 function paintFrame(job, variant, view, col, elder = false, race = null) {
   const { parts, feet } = figure(job, variant, view, col, elder, race);
+  const swim = col >= COLS.swim;
   const frame = createFrame(FW, FH);
   const p = painterFor(frame);
   p.place(0, 0);
   p.shade(0, 0, FW - 1e-6, FH - 1e-6, (fx, fy) => {
     const x = Math.floor(fx) + 0.5, y = Math.floor(fy) + 0.5;
-    for (const part of parts) {
-      const s = part.test(x, y);
-      if (s === null || s === false || s === undefined) continue;
-      if (typeof s === 'object') return s.pal[s.step];
-      return part.pal[s === true ? 2 : s];
+    if (!swim || y < WATERLINE) {
+      for (const part of parts) {
+        const s = part.test(x, y);
+        if (s === null || s === false || s === undefined) continue;
+        if (typeof s === 'object') return s.pal[s.step];
+        return part.pal[s === true ? 2 : s];
+      }
+    }
+    if (swim) { // a foam ring at the waterline, swelling with each stroke; the near half brighter
+      const f = col - COLS.swim;
+      const rx = 4.6 + f * 0.55, ry = 1.5 + f * 0.15;
+      const u = (x - 8.5) / rx, v = (y - WATERLINE) / ry;
+      const d = Math.sqrt(u * u + v * v);
+      if (Math.abs(d - 1) < 0.22 && (rand(Math.floor(x * 3), f, 7) > 0.25 || v > 0)) return FOAM[v > 0 ? (f === 0 ? 2 : 1) : 0];
+      if (f === 0 && y > WATERLINE - 3 && y < WATERLINE && Math.abs(x - 13) < 0.6) return FOAM[2]; // a splash off the reaching hands
+      return 0;
     }
     // shadow under the feet
     const mx = (feet[0][0] + feet[1][0]) / 2;
@@ -729,6 +758,7 @@ function sheet(job, variant, elder = false, race = null) {
 
 /** Upper-body bob of a frame, in px (walk passing frames rise by one). */
 export function frameBob(col) {
+  if (col >= COLS.swim) return col === COLS.swim + 2 ? 1 : 0;
   const i = col >= COLS.carry ? col - COLS.carry : col >= COLS.walk && col < COLS.work ? col - COLS.walk : -1;
   return i < 0 ? 0 : Math.abs(Math.cos((i / 4) * Math.PI * 2)) > 0.5 ? 0 : 1;
 }

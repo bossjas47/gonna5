@@ -36,6 +36,9 @@ import * as muzzle from 'pixelfx/fx/projectiles/muzzle-pistol';
 import { makeShips, shipKey, SHIP_COLS } from '../art/ships.js';
 import * as swordSlash from 'pixelfx/fx/melee/sword-slash';
 import * as houseFire from '../fx/house-fire.js';
+import * as swimStroke from '../fx/swim-stroke.js';
+import { Sfx } from '../audio/sfx.js';
+import SoundScape from './SoundScape.js';
 import { FLAME_FRAMES } from '../art/lights.js';
 
 /** Camera zoom steps (wheel, and pinch snaps to the nearest on release); 0.5 shows a wide area. */
@@ -135,7 +138,15 @@ export default class PlayScene extends Phaser.Scene {
 
     this.marks = this.add.graphics().setDepth(GROUND_DEPTH + 3e5); // selection rings and patrol points, on the ground
     this.box = this.add.graphics().setDepth(1e7); // the drag box, over everything
+    this.sfx = new Sfx(); // synthesized sounds: the browser lets them start on the first tap or key
+    this.audio = new SoundScape(this, this.sfx);
+    const unlock = () => this.sfx.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    this.events.once('shutdown', () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); });
     this.ui = createUi({
+      soundOn: this.sfx.on,
+      onSound: (on) => this.sfx.setOn(on),
       onSpeed: (s) => { if (!this.net) this.speed = s; }, // offline only: online time is fixed at 1x
       onClose: () => (this.selected = null),
       onOpenCity: () => this.selectCity(this.me),
@@ -840,6 +851,8 @@ export default class PlayScene extends Phaser.Scene {
         col = (carry ? COLS.carry : COLS.walk) + step;
       }
       if (v.horse) col = COLS.idle; // seated
+      const wet = !v.horse && !v.aboard && this.inWater(v.x, v.y);
+      if (wet) col = COLS.swim + (moved > 1e-4 || v.path.length ? Math.floor(s.dist / 0.11) % 4 : Math.floor(s.t / 0.45) % 4); // crossing a ford: breaststroke
       const p = tileToWorld(v.x, v.y);
       if (v.horse) p.y -= 5; // up in the saddle
       if (v.onWall) p.y -= this.wallTop(v); // up on the wall walk
@@ -849,6 +862,11 @@ export default class PlayScene extends Phaser.Scene {
         .setPosition(p.x, p.y)
         .setDepth(isoDepth(v.x, v.y) + 1)
         .setVisible(v.phase !== 'sleep' && !v.aboard && (v.cityId === this.me.id || this.sees(v.x, v.y))); // asleep indoors, at sea, or in the fog
+      if (col !== s.col) { // sounds and splashes on the frame that makes them
+        if (s.body.visible && col === COLS.swim) this.stroke(p.x, p.y, s.flip);
+        else if (s.body.visible && col === COLS.work + 1 && v.job === 'build' && v.phase === 'working') this.audio.work(p.x, p.y);
+        s.col = col;
+      }
       if (!!v.sick !== !!s.sick) { // plague: a sickly green
         s.sick = !!v.sick;
         if (s.sick) s.body.setTint(SICK_TINT);
@@ -860,6 +878,19 @@ export default class PlayScene extends Phaser.Scene {
       s.body.destroy();
       this.people.delete(id);
     }
+  }
+
+  /** On a water tile (a river ford): people there swim. */
+  inWater(x, y) {
+    const m = this.world.map;
+    const tx = Math.floor(x), ty = Math.floor(y);
+    return tx >= 0 && ty >= 0 && tx < m.w && ty < m.h && m.tile[idx(m, tx, ty)] === T.WATER;
+  }
+
+  /** A swimming stroke: rings and beads on the water (pixelfx) and a splash. */
+  stroke(x, y, flip) {
+    this.fx.spawn(swimStroke, { x: x + (flip ? -2 : 2), y: y - 1.5, flip, seed: Math.floor(Math.random() * 97) });
+    this.audio.splash(x, y);
   }
 
   /** Height of the wall piece a guard stands on. */
@@ -1539,6 +1570,11 @@ export default class PlayScene extends Phaser.Scene {
       const p = tileToWorld(s.x, s.y);
       const mine = k.player === this.myP;
       const vis = !k.dead && (mine || this.sees(k.x, k.y));
+      if (k.swingT <= 0 && this.inWater(s.x, s.y)) { // a king swims a ford too
+        col = COLS.swim + (k.moving ? Math.floor(s.dist / 0.11) % 4 : Math.floor(this.time.now / 450) % 4);
+        if (vis && col === COLS.swim && s.col !== col) this.stroke(p.x, p.y, s.flip);
+      }
+      s.col = col;
       if (vis && k.swingT > s.swing + 0.05) { // a new swing: a slash in front of him
         const ang = Math.atan2((k.fx + k.fy) * 8, (k.fx - k.fy) * 16);
         this.fx.spawn(swordSlash, { x: p.x + Math.cos(ang) * 6, y: p.y - 7 + Math.sin(ang) * 4, angle: ang, radius: 12, palette: PAL.metal, light: 0.2, seed: k.id + Math.floor(this.world.time * 10) });
@@ -1658,6 +1694,7 @@ export default class PlayScene extends Phaser.Scene {
         this.fx.spawn(fx[0], { x: p.x, y: p.y, ...fx[1] });
       }
       if (e.type === 'levelup') this.cameras.main.shake(200, 0.004);
+      if (e.type === 'built' || e.type === 'cannon') this.audio.event(e, ...Object.values(tileToWorld(e.x + 0.5, e.y + 0.5)));
       if (e.type === 'cannon') { // a broadside: smoke at the gun, a splash by the target
         const p = tileToWorld(e.x + 0.5, e.y + 0.5), t = tileToWorld(e.tx, e.ty);
         this.fx.spawn(muzzle, { x: p.x, y: p.y + 2, height: 5, flip: t.x < p.x, seed: (e.x * 7 + e.y) % 97, light: 0.4 });
@@ -1665,6 +1702,7 @@ export default class PlayScene extends Phaser.Scene {
       }
     }
     this.fx.update(delta);
+    this.audio.update(delta / 1000);
 
     // the sim changes every tick (jobs, carried loads), so the panel refreshes at a fixed 4 Hz
     this.uiTimer -= delta;

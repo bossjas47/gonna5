@@ -67,7 +67,7 @@ Phaser 4.3 changelog before relying on it.
 - `src/art/buildings.js` — buildings painted with pixelfx as iso pixel shaders (faces mapped back to u/v/z,
   per-face textures); the town hall per town level (5 tiers, each taller) is `src/art/castle.js`. Preview on terrain: `npm run buildings:render` (`HALLS=1` for the hall tiers; `ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
 - `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
-  Sheets of 2 views x 11 frames (idle, walk x4, work x2, carry x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
+  Sheets of 2 views x 15 frames (idle, walk x4, work x2, carry x4, swim x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
   (`VARIANTS='0,3' ZOOM=8`; `KINGS=1` for the 7 race kings: `makeKings`, `kingPortrait`).
 - `src/art/animals.js` — cow, horse, sheep, goat, pig, bear painted as one parametric quadruped, 26x22, feet at (13, 20),
   columns idle, walk x4, graze, rear; young at 0.65. Pens are `makePens()` in buildings.js. Preview: `npm run animals:render`.
@@ -81,13 +81,15 @@ Phaser 4.3 changelog before relying on it.
   drag/zoom, pixelfx effects on sim events).
 - `src/art/icons.js` — UI icons: 10x10 pixel maps painted with pixelfx into 12x12 icons with an outline, shown at 2x
   as CSS classes `.i-<name>`. No emoji in the UI. Preview: `npm run icons:render`.
+- `src/audio/sfx.js` — every sound synthesized with WebAudio (no sound files): buses, hammer, saw, chatter babble, water lapping, creak, bell, cannon,
+  splash. `src/scenes/SoundScape.js` picks sounds from what is on screen (level and pan from the camera); sounds fire on animation frames.
 - `src/net/session.js` — the online room on the client: WebSocket, replay of the room log, live turns, hashes.
 - `server/` — the room server: `room-core.js` (turns, players, log; no Cloudflare), `worker.js` (Cloudflare Worker + Room and Accounts Durable Objects).
 - `src/ui/` — login and room screen (`login.js`), king HUD (`kinghud.js`), and the HTML overlay: top bar (day, clock, speed), event toasts, city panel docked at the bottom (icon tabs:
   overview, resources, leader, log; cells are icon + number, names in tap/hover tooltips).
 - `src/fx/FxLayer.js` — runs pixelfx effects in world space (pans/zooms with the camera).
   `this.fx.spawn(mod, { x, y, ...options })` with `import * as mod from 'pixelfx/fx/<category>/<name>'`.
-  Game-made effects in the same format sit beside it (`src/fx/house-fire.js`, a burning roof on pixelfx's fire recipe).
+  Game-made effects in the same format sit beside it (`src/fx/house-fire.js`, a burning roof on pixelfx's fire recipe; `src/fx/swim-stroke.js`, rings and beads of a swimmer's stroke).
 
 ## Rules of thumb
 
