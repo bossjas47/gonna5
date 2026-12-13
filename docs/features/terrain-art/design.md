@@ -49,6 +49,7 @@
 - [ASSUMPTION] ไม่มีไฟส่องสว่างกลางคืนใน MVP · คบเพลิงจาก pixelfx `fire/torch` น่าจะทำให้เมืองดูอบอุ่นท่ามกลางความมืด
 
 ## History
+- 2026-12-13: desert with wind dunes, cactus (two arm shapes, 2 look rounds: arms merged into the trunk until spaced out) and dry scrub; big maps bake chunks as the camera reaches explored land (strips within 6 ms a frame, at most 110 chunks kept); noise copied into `src/terrain/fastnoise.js` (same values, 2× faster); one chunk went from 309 to ~95 ms.
 - 2026-12-13: ore vein boulders (iron, silver, gold; 3 look rounds: the silver glints first read as snow, veins were too speckled until the noise was stretched along a slant).
 - 2026-12-13: saplings (two growth stages).
 - 2026-12-13: designed.

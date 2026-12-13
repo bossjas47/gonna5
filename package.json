@@ -14,6 +14,7 @@
     "terrain:render": "node tools/terrain-render.mjs",
     "props:render": "node tools/props-render.mjs",
     "buildings:render": "node tools/buildings-render.mjs",
+    "world:render": "node tools/world-render.mjs",
     "villagers:render": "node tools/villagers-render.mjs",
     "animals:render": "node tools/animals-render.mjs",
     "daynight:render": "node tools/daynight-render.mjs",

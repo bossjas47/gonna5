@@ -32,8 +32,12 @@ Phaser 4.3 changelog before relying on it.
 
 - `src/rules/` — game state and rules, **no Phaser import** (tested with `node --test`).
   - `iso.js`: `tileToWorld`, `worldToTile`, `isoDepth`. Tiles are 32x16, one z level = 8px.
-  - `mapgen.js`: seeded map (pixelfx `fbm`), tiles water/sand/grass/forest/stone, trees, rocks, berry bushes, ore veins
-    (`map.ore`: iron, silver, gold in stone tiles; `ORE_KINDS` is the table to extend).
+  - `mapgen.js`: seeded map, tiles water/sand/grass/forest/stone/desert, trees, rocks, berry bushes, ore veins
+    (`map.ore`: iron, silver, gold in stone tiles; `ORE_KINDS` is the table to extend). Maps of 256+ tiles are a continent
+    (`generateWorld`, numbers in `WORLD`): ridge belts, 10% desert with oases, rivers in `map.river` (water, navigable).
+    Smaller maps keep the old island (pixelfx `fbm`).
+  - `path.js`: `astar()` on typed arrays with stamped `scratch(n)` buffers; never allocate map-sized arrays per search.
+  - `fog.js`: per-town fog (`city.fog`, unseen/explored/visible), sight radii in `FOG`, remembered buildings (`knownBuildings`).
   - `city.js`: the city-development sim (villagers, jobs, construction, daily economy, levels) and `cityStats()` for UI.
   - `animals.js`: wild herds, pens (multi-tile buildings `w`/`h`), herding, hunting, riding, bears; bound to city.js via `bindAnimals()`.
   - `military.js`: smelter/smithy (ore → iron → tools or arms), daily gold upkeep, barracks that grow, draft/volunteers,
@@ -42,7 +46,7 @@ Phaser 4.3 changelog before relying on it.
     villager crews, supplies, fishing, sea trade with other players' towns, troop landings, fleets and orders, cannons
     (only between players in `world.wars`); bound via `bindNaval()`. `createWorld({ cities })` founds several player towns.
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
-- `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`) and props
+- `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`, `fastnoise.js` = bit-identical faster copies of the pixelfx noise) and props
   (`props.js`: trees, rocks, ore-vein boulders, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
   (PNGs in `records/terrain/`), then look and refine before touching the game.
 - `src/art/buildings.js` — buildings painted with pixelfx as iso pixel shaders (faces mapped back to u/v/z,
@@ -54,11 +58,11 @@ Phaser 4.3 changelog before relying on it.
   columns idle, walk x4, graze, rear; young at 0.65. Pens are `makePens()` in buildings.js. Preview: `npm run animals:render`.
 - `src/art/ships.js` — boat, fishing boat, merchant ship and warship painted as one parametric hull with masts and sails,
   2 columns (flag and sails stir), facing right (flip for left), origin at the waterline. Preview: `npm run ships:render`.
-  Harbor, shipyard and the pier on their dock tile are in buildings.js (`NAVY=1 npm run buildings:render`).
+  Harbor, shipyard and the pier on their dock tile are in buildings.js (`NAVY=1 npm run buildings:render`); the rice paddy on a river: `RIVER=1`.
 - `src/art/lights.js`, `src/art/torches.js` — night lights (torch post, flame, halo) and the sky grade by hour; preview
   `npm run daynight:render` (`HOURS='6,9,13,18.5,21,0'`).
 - `src/scenes/` — `DayNight` (graded main camera + unfiltered light camera; create it first, pass lights to
-  `dayNight.light(go)`), `TerrainLayer` (chunk textures, partial re-bake on tile change), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
+  `dayNight.light(go)`), `TerrainLayer` (streams chunks of explored land around the camera within a frame budget, partial re-bake on tile change), `FogLayer` (low-res fog canvas over the view), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
 - `src/art/icons.js` — UI icons: 10x10 pixel maps painted with pixelfx into 12x12 icons with an outline, shown at 2x
   as CSS classes `.i-<name>`. No emoji in the UI. Preview: `npm run icons:render`.
@@ -81,7 +85,9 @@ Phaser 4.3 changelog before relying on it.
 - `npm test` — rules tests
 - `npm run build` — production build to `dist/`
 - `npm run smoke -- <url>` — headless Playwright check of a running server; writes `smoke.png`
-  (`SMOKE_SIZE=390x844` for a phone, `SMOKE_WAIT=ms`, `SMOKE_OUT=path`). `?seed=N` in the URL fixes the map; `?cities=N` sets the player towns (default 2).
+  (`SMOKE_SIZE=390x844` for a phone, `SMOKE_WAIT=ms`, `SMOKE_OUT=path`). `?seed=N` in the URL fixes the map; `?size=N` the map size (default 2000; under 256 the old island);
+  `?cities=N` the player towns (default 7 on big maps, else 2); `?fog=0` turns fog off.
+- `npm run world:render -- <seed> [size] [towns]` — top-down PNG of a whole world in `records/terrain/world-<seed>.png`
 - `npm run fx:list -- <words>` — search pixelfx effects
 - `npm run fx:render -- <category/name> [--opts '{...}']` — render a contact sheet to
   `node_modules/pixelfx/records/<category>/<name>/contact.png` (open the PNG to look at it).

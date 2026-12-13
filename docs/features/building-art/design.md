@@ -45,6 +45,7 @@
 - ธงศาลากลางยังไม่เปลี่ยนตามสีประจำเมือง
 
 ## History
+- 2026-12-13: rice paddy (flooded basins, bunds, rice rows), drawn flat like a farm; preview on a river with `RIVER=1 npm run buildings:render`.
 - 2026-12-13: harbor (boathouse), shipyard (crane, slipway, hull frame) and a pier on the dock tile; ships are in `src/art/ships.js` ([navy](../navy/design.md)).
 - 2026-12-13: smelter, smithy, two striped barracks tents and a barracks yard (one sprite per barracks tile; the front corner is the yard).
 - 2026-12-13: animal pens in every size from 2×2 to 4×4, with the near fence split per edge tile for depth.

@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.18 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.19 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -37,7 +37,8 @@
 
 | Feature | Status | Scope | Summary | Docs |
 |---|---|---|---|---|
-| World generation | designed | MVP | สุ่มโลกจาก seed ด้วย noise สองชั้น (ความสูง ความชื้น) ได้ biome และระดับความสูง 0–3 | [design](features/world-gen/design.md) |
+| World generation | implemented | MVP | โลกทวีป 2000×2000 ไทล์ (ปรับได้ด้วย `?size`): ทะเลรอบทวีป ภูเขาเป็นแนว ทะเลทราย 10% แม่น้ำหลายสายไหลลงทะเล (เรือแล่นได้) · แผนที่เล็กกว่า 256 ยังเป็นเกาะแบบเดิม | [design](features/world-gen/design.md) |
+| Fog of war | implemented | MVP | หมอก 3 ระดับต่อเมือง: ยังไม่สำรวจดำ · เคยสำรวจมืดและจำอาคาร · มองเห็นจากเมือง ทหาร เรือ และชาวบ้าน | [design](features/fog-of-war/design.md) |
 | Terrain art (pixelfx) | implemented | MVP | พื้นดินแบบ pixel shader ด้วย pixelfx โทนยุคกลางมืดหม่น · ต้นไม้ หิน และพุ่มไม้วาดด้วยโค้ด · bake เป็น chunk | [design](features/terrain-art/design.md) |
 | God powers | designed | MVP | พู่กันยก/ลด/ทาพื้น เรียกฝน ฟ้าผ่า ไฟ และวางชาวบ้าน | [design](features/god-powers/design.md) |
 | Building art (pixelfx) | implemented | MVP | อาคารยุคกลางวาดด้วย pixelfx: กระท่อมมุงจาก 3 แบบ ศาลากลางหินพร้อมหอระฆัง ตลาด ไร่ คลังสินค้า โบสถ์หิน กำแพง ประตู หอคอย งานก่อสร้าง 3 ขั้น | [design](features/building-art/design.md) |
@@ -81,10 +82,11 @@
 | D-006 | 2026-12-13 | UI (แผงเมือง แถบบน ข้อความเหตุการณ์) เป็น HTML ซ้อนบน canvas | ข้อความใน Phaser | ตัวอักษรไทยคมทุกขนาด และจัดเลย์เอาต์ตามจอมือถือได้ | city-panel |
 | D-007 | 2026-12-13 | พื้นดินเป็น pixel shader ต่อพิกเซลด้วย pixelfx core ไม่ใช่ไทล์วาดทีละใบ · ใช้โทนยุคกลางมืดหม่น | painter ต่อ biome ต่อไทล์ (แผนเดิม) | ไม่มีตะเข็บ ขอบ biome กับชายฝั่งเป็นธรรมชาติ แก้ทีละพิกเซลได้ · ผู้ใช้ขอความสมจริงและมืดหม่น | terrain-art |
 | D-009 | 2026-12-13 | เมืองของผู้เล่นคนอื่นเป็นเมืองที่ sim เล่นเองในโลกเดียวกัน (`createWorld({ cities })`, `city.player`) จนกว่าจะมี multiplayer · ทะเลนอกขอบแผนที่กว้าง 2 ไทล์ให้เรือแล่นอ้อมเกาะได้ | รอ multiplayer ก่อนทำการค้าทางทะเล · ให้เรือแล่นแค่ในผืนน้ำที่ต่อกันบนแผนที่ | ทดสอบการค้าและการยกพลได้ตั้งแต่ตอนนี้ · แผนที่ seed เดียวมีทะเลหลายผืนที่ขาดกันเพราะแผ่นดินแตะขอบ | navy, village-sim |
+| D-010 | 2026-12-13 | โลก 2000×2000 ไทล์เป็นค่าเริ่มต้น: พื้นดิน bake เป็น chunk ตามกล้องเฉพาะที่สำรวจแล้ว (เก็บไม่เกิน 110 chunk) · หมอกแยกต่อเมือง · 7 เมือง เมืองอื่น sim เล่นเอง · ค้นทางด้วย A* บน typed array | แผนที่ 128×128 ตามแผนเดิม · bake ทั้งแผนที่ตอนเริ่ม | ผู้ใช้ขอแผนที่ 2000×2000 พร้อมหมอก · bake ทั้งแผนที่ใช้เวลาหลายนาทีและหน่วยความจำหลาย GB | world-gen, fog-of-war, terrain-art |
 | D-008 | 2026-12-13 | กลางวันกลางคืนใช้ ColorMatrix filter บนกล้องหลัก + กล้องแสงอีกตัวที่วาดเฉพาะแสง | วาดภาพมืดซ้อนแบบ multiply · lighting ของ Phaser (normal map) | filter ทำให้เช้าสว่างกว่าภาพเดิมได้ (multiply ทำได้แค่มืดลง) · แสงไม่ถูกทำให้มืดตาม · ไม่ต้องมี normal map | day-night |
 
 ## Open questions
-- **Assumptions to confirm:** แนวทางหลัก (เทพ + เมืองเดียว + ฮีโร่ autonomous) · ผู้เล่นทั่วไปถึงกลาง · ทำคนเดียว · ส่ง demo ที่ M4 · ความสูงชั้นละ 8px · ขนาดโลก 128×128
+- **Assumptions to confirm:** แนวทางหลัก (เทพ + เมืองเดียว + ฮีโร่ autonomous) · ผู้เล่นทั่วไปถึงกลาง · ทำคนเดียว · ส่ง demo ที่ M4 · ความสูงชั้นละ 8px · ขนาดโลก 2000×2000 (D-010) โหลด ~5 วินาที
 - **Risks:**
   - *Tech:* ชาวบ้าน 300–500 ตัวพร้อม pathfinding บนเว็บ → ทำ benchmark ใน M3 (เป้า: 500 agents ที่ 60 fps) · ใช้ flow field หรือ cache path
   - *Art:* ไทล์ที่สร้างด้วยโค้ดอาจดูเป็น noise → ใช้ลูปของ pixelfx (render → ดู → แก้) อย่างน้อย 3 รอบต่อ biome
@@ -92,6 +94,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.19 (2026-12-13):** [world-gen](features/world-gen/design.md): โลกทวีป 2000×2000 แม่น้ำ ทะเลทราย 10% โอเอซิส 7 เมือง (D-010) · [fog-of-war](features/fog-of-war/design.md): หมอก 3 ระดับ · [village-sim](features/village-sim/design.md): นาข้าวริมแม่น้ำ ([navy](features/navy/design.md), [terrain-art](features/terrain-art/design.md), [building-art](features/building-art/design.md))
 **0.18 (2026-12-13):** [navy](features/navy/design.md): ท่าเรือ อู่ต่อเรือ เรือ 4 แบบ ลูกเรือจากชาวบ้าน หาปลา ค้าขายทางทะเลกับเมืองผู้เล่นอื่น ยกพลขึ้นบก เสบียง กองเรือ ปืนใหญ่ · โลกมีหลายเมืองได้ (D-009) ([military](features/military/design.md), [village-sim](features/village-sim/design.md), [city-panel](features/city-panel/design.md), [building-art](features/building-art/design.md))
 **0.17 (2026-12-13):** [military](features/military/design.md): สายแร่เหล็ก เงิน ทอง บนภูเขา งานขุดแร่ หลอมทองและเงิน เงินใช้ขาย ทำพิธี และชุบหอก · [village-sim](features/village-sim/design.md): ลดรายได้คาราวาน ([world-gen](features/world-gen/design.md), [terrain-art](features/terrain-art/design.md), [city-panel](features/city-panel/design.md))
 **0.16 (2026-12-13):** [military](features/military/design.md): โรงหลอมแร่ โรงตีเหล็ก เครื่องมือและอาวุธ (แร่มากับหินชั่วคราว) · ค่าบำรุงทองรายวัน · ค่ายทหาร กองทัพ และคำสั่งหน่วย ([village-sim](features/village-sim/design.md), [city-panel](features/city-panel/design.md), [villager-art](features/villager-art/design.md), [building-art](features/building-art/design.md))

@@ -56,6 +56,7 @@
 
 16. อุตสาหกรรม ค่าบำรุงรายวัน และกองทัพ: ดู [military](../military/design.md) · เมืองที่ขาดทุน (จ่ายค่าบำรุงไม่ครบ) ไม่วางอาคารใหม่ · ทหารกินอาหาร 3 ต่อวัน และนับเตียงในค่ายเป็นที่อยู่อาศัย
 17. ท่าเรือ อู่ต่อเรือ เรือ และงานต่อเรือหรือลูกเรือ: ดู [navy](../navy/design.md) · คนบนเรือที่อยู่นอกท่ากินจากเสบียงของเรือแทนคลังของเมือง · โลกหนึ่งมีเมืองของผู้เล่นได้หลายเมือง (`createWorld({ cities })`) ห่างกันอย่างน้อย 22 ไทล์
+18. นาข้าว: วางได้เฉพาะไทล์ที่ห่างแม่น้ำไม่เกิน `WORLD.paddyReach` (3) ไทล์ · ชาวนาเก็บเกี่ยวเร็วขึ้น ×`PADDY.speed` (1.5) · ผลผลิตต่อวันมากกว่าไร่ · ไร่ธรรมดาปลูกบนทะเลทรายไม่ได้ (นอกโอเอซิส) · planner เลือกนาข้าวก่อนถ้ามีที่ ([world-gen](../world-gen/design.md))
 
 ## Numbers
 | Name | Value | Unit | What to watch in playtests |
@@ -67,6 +68,7 @@
 | carry | 5 | units | — |
 | house | ไม้ 30 · 12 s · อยู่ได้ 4 คน | — | — |
 | farm | ไม้ 20 · 8 s · +24 อาหาร/วัน | — | — |
+| paddy | ไม้ 25 · 10 s · +36 อาหาร/วัน · ค่าบำรุง 1 · งานเร็ว ×1.5 | — | นาข้าวแย่งที่ริมน้ำกับท่าเรือไหม |
 | market | ไม้ 30 หิน 20 · 15 s · +20 ทอง/วัน | — | — |
 | sapling growth | 4 | วัน | — |
 | forest spread | 3% ต่อต้นไม้ต่อวัน | — | — |
@@ -109,6 +111,7 @@
 - นิสัยตอนนี้ตั้งแต่เกิดและไม่เปลี่ยน · ความต้องการด่วน (อาหารขาด สร้างอาคาร) ยังชนะงานที่ชอบเกือบทุกครั้ง แต่ตอนเมืองสบาย คนส่วนใหญ่ทำแต่งานที่ชอบ
 
 ## History
+- 2026-12-13: rice paddy near rivers (rule 18); farms not on desert.
 - 2026-12-13: caravans every 4 days, buy at most 60 of a good at half the old prices (wood 0.5, stone 1, food 0.5) plus silver bars; quarrymen leave ore veins to the miners.
 - 2026-12-13: every building has a daily gold upkeep; smelter, smithy and barracks; smelt, smith and soldier jobs; ore, iron, tools and arms in store (numbers in [military](../military/design.md)).
 - 2026-12-13: forests regrow (saplings, 4 days; 3% spread a tree a day outside towns) and foresters plant outside the wall; a long walk out is dropped at bedtime; a gate already built keeps its side (no second gate when a rock is mined out).
