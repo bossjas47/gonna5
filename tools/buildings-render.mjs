@@ -1,5 +1,6 @@
 // Buildings preview on real terrain: node tools/buildings-render.mjs [seed] -> records/terrain/buildings.png (3x)
-// WALL=1 shows a walled yard (wall, gates, towers, wall sites, church) instead of the town.
+// WALL=1 shows a walled yard (wall, gates, towers, wall sites, church) instead of the town;
+// ARMY=1 shows the smelter, the smithy and a 3x2 barracks (tents and a yard).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodePNG } from '../node_modules/pixelfx/tools/lib/png.mjs';
 import { generateMap, T, idx } from '../src/rules/mapgen.js';
@@ -27,6 +28,16 @@ if (process.env.WALL) {
     layout.push([corner ? 'tower' : site ? `wallsite${dir}` : gate ? `gate${dir}` : `wall${dir}`, x0 + dx, y0 + dy]);
   }
   layout.push(['church', x0, y0], ['house0', x0 - 1, y0 + 2]);
+}
+if (process.env.ARMY) {
+  layout.length = 0;
+  layout.push(['smelter', 8, 11], ['smithy', 11, 8], ['house0', 13, 13]);
+  // a barracks: the front tile is the yard, the rest tents (as the game lays them out)
+  const [bx, by, bw, bh] = [9, 13, 3, 2];
+  for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+    const x = bx + i, y = by + j;
+    layout.push([i === bw - 1 && j === bh - 1 ? 'yard' : `tent${(x + y) % 2}`, x, y]);
+  }
 }
 const rect = process.env.CROP ? JSON.parse(process.env.CROP) : { x: -150, y: 110, w: 300, h: 190 };
 const rgba = bakeRect(ctx, rect);

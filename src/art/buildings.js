@@ -690,6 +690,154 @@ function site(stage, seed) {
   });
 }
 
+
+// ---------------------------------------------------------------- industry and the army
+
+/** Smelter: a squat stone furnace house with a slate roof, a tall square stack, a glowing furnace mouth and an ore heap. */
+function smelter(seed) {
+  const w = 48, h = 64, cx = 24, cy = 46;
+  const k = 7.5, H = 8, R = 6;
+  const g = Geo(cx, cy, k);
+  const heap = [cx + (-0.35 - 1.55) * k, cy + ((-0.35 + 1.55) * k) / 2]; // screen centre of the ore heap
+  const roofZ = (v) => H + R * (1 - Math.abs(v) / 1.2);
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // the ore heap by the furnace door: rusty lumps
+    const hu = (px - heap[0]) / 7, hv = (py - heap[1]) / 4.2;
+    if (hv < 0.35 && hu * hu + hv * hv <= 1) {
+      const lump = noise2(Math.floor(px / 2), Math.floor(py / 2), seed + 4);
+      return dq(lump > 0.1 ? C.cloth : C.stone, 0.35 + (-hv) * 0.4 + lump * 0.3 - hu * 0.15, x, y);
+    }
+    const f = g.roofFront(px, py, H, R, 0, 1.2);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -1.15 && f.u <= 1.15) return slate(x, y, f.u, f.s, k, seed);
+    const r = g.onU(px, py, 1);
+    if (r.v >= -1 && r.v <= 1 && r.z >= 0 && r.z <= H + R * (1 - Math.abs(r.v)) * 0.8) return ashlar(x, y, -r.v, r.z, k, seed, -0.35);
+    const l = g.onV(px, py, 1);
+    if (l.u >= -1 && l.u <= 1 && l.z >= 0 && l.z <= H) {
+      // the furnace mouth: a round-topped opening full of fire
+      const du = (l.u + 0.35) * k;
+      if (Math.abs(du) < 2.6 && l.z < 4 + Math.sqrt(Math.max(0, 6.8 - du * du)) * 0.6) {
+        if (Math.abs(du) > 2 || l.z > 4.9) return C.stone[0];
+        return dq(C.glow, 0.95 - l.z * 0.12, x, y);
+      }
+      return ashlar(x, y, l.u, l.z, k, seed, 0.2);
+    }
+    // the stack: square, rising through the back of the roof, blackened at the top
+    const sl = g.onV(px, py, -0.15);
+    if (sl.u > 0.25 && sl.u < 0.8 && sl.z > roofZ(-0.15) - 1 && sl.z < 30) return sl.z > 27 ? C.stone[0] : ashlar(x, y, sl.u, sl.z, k, seed + 2, 0.15 - (sl.z > 24 ? 0.4 : 0));
+    const sr = g.onU(px, py, 0.8);
+    if (sr.v > -0.7 && sr.v < -0.15 && sr.z > roofZ(sr.v) - 1 && sr.z < 30) return sr.z > 27 ? C.stone[0] : ashlar(x, y, sr.v, sr.z, k, seed + 3, -0.35 - (sr.z > 24 ? 0.3 : 0));
+    const top = g.ground(px, py, 30);
+    if (top.u > 0.25 && top.u < 0.8 && top.v > -0.7 && top.v < -0.15) return dq(C.glow, 0.35, x, y); // embers deep in the flue
+    const b = g.roofBack(px, py, H, R, 0, -1.2);
+    if (b.s >= 0 && b.s <= 1 && b.u >= -1.15 && b.u <= 1.15) return slate(x, y, b.u, b.s, k, seed, -0.25);
+    const gr = g.ground(px, py);
+    if (gr.v > -1.1 && gr.v < 1.2 && gr.u > -1.1 && gr.u < 1.9) return SHADOW;
+    return 0;
+  });
+}
+
+/** Smithy: an open shed with a shingle roof on posts, a stone forge glowing at the back and an anvil out front. */
+function smithy(seed) {
+  const w = 48, h = 48, cx = 24, cy = 34;
+  const k = 7.5, H = 9, R = 6;
+  const g = Geo(cx, cy, k);
+  const posts = [[-1, 1], [1, 1], [1, -1]];
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    const f = g.roofFront(px, py, H, R, 0, 1.2);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -1.15 && f.u <= 1.15) return shingles(x, y, f.u, f.s, k, seed);
+    const rg = g.onU(px, py, 1.1);
+    if (rg.v >= -1.2 && rg.v <= 1.2 && rg.z > H - 0.4 && rg.z <= H + R * (1 - Math.abs(rg.v) / 1.2)) return planks(x, y, rg.v * 2, rg.z, seed, -0.35);
+    for (const [pu, pv] of posts) {
+      const p = g.onV(px, py, pv);
+      if (Math.abs(p.u - pu) < 0.1 && p.z >= 0 && p.z <= H) return C.timber[pu > 0 && pv < 0 ? 1 : 3];
+    }
+    // the anvil on a stump
+    const ax = cx + (0.45 - 0.55) * k, ay = cy + ((0.45 + 0.55) * k) / 2;
+    if (Math.abs(px - ax) < 3.2 && py > ay - 6 && py <= ay - 4) return dq(C.iron, py < ay - 5 ? 0.9 : 0.5, x, y);
+    if (Math.abs(px - ax) < 1.6 && py > ay - 4 && py <= ay) return dq(C.timber, 0.6 - (px - ax) * 0.1, x, y);
+    // the forge: a stone hearth with coals on top and a hood
+    const fl = g.onV(px, py, -0.15);
+    if (fl.u > -0.9 && fl.u < -0.15 && fl.z >= 0 && fl.z <= 4) return ashlar(x, y, fl.u, fl.z, k, seed + 1, 0.15);
+    const fr = g.onU(px, py, -0.15);
+    if (fr.v > -0.9 && fr.v < -0.15 && fr.z >= 0 && fr.z <= 4) return ashlar(x, y, fr.v, fr.z, k, seed + 2, -0.35);
+    const ft = g.ground(px, py, 4);
+    if (ft.u > -0.9 && ft.u < -0.15 && ft.v > -0.9 && ft.v < -0.15) return dq(C.glow, 0.5 + rand(x, y, seed) * 0.5, x, y);
+    const hood = g.onV(px, py, -0.2);
+    if (hood.u > -0.95 && hood.u < -0.1 && hood.z > 6 && hood.z < H + R) return ashlar(x, y, hood.u, hood.z, k, seed + 5, 0);
+    // back wall and the far side: boards, tools hanging on them
+    const bw = g.onV(px, py, -1);
+    if (bw.u >= -1 && bw.u <= 1 && bw.z >= 0 && bw.z <= H) {
+      if (bw.u > 0.3 && bw.u < 0.8 && bw.z > 4 && bw.z < 7 && Math.floor(bw.u * k * 1.3) % 2 === 0) return C.iron[2];
+      return planks(x, y, bw.u * 2, bw.z, seed, -0.2);
+    }
+    const sw = g.onU(px, py, -1);
+    if (sw.v >= -1 && sw.v <= 1 && sw.z >= 0 && sw.z <= H) return planks(x, y, sw.v * 2, sw.z, seed + 3, 0.05);
+    const b = g.roofBack(px, py, H, R, 0, -1.2);
+    if (b.s >= 0 && b.s <= 1 && b.u >= -1.15 && b.u <= 1.15) return shingles(x, y, b.u, b.s, k, seed, -0.25);
+    const gr = g.ground(px, py);
+    if (Math.abs(gr.u) <= 1 && Math.abs(gr.v) <= 1) return dq(C.soil, 0.25 + fbm(gr.u * 5, gr.v * 5, seed, 2) * 0.3, x, y);
+    if (gr.v > -1.1 && gr.v < 1.2 && gr.u > -1.1 && gr.u < 1.9) return SHADOW;
+    return 0;
+  });
+}
+
+/** A barracks tent (one tile of a barracks): a ridged canvas tent with its flap tied back, a pennant on the pole. */
+function tent(seed, striped) {
+  const w = 36, h = 38, cx = 18, cy = 26;
+  const k = 7, R = 12;
+  const g = Geo(cx, cy, k);
+  const canvas = (x, y, u, s2, shade) => {
+    const band = striped && Math.floor((u + 2) * 2.5) % 2 === 0;
+    const v = 0.48 - s2 * 0.3 + shade + noise2(u * 6, s2 * 3, seed) * 0.12 - (s2 > 0.9 ? 0.2 : 0);
+    return dq(band ? C.cloth : C.ochre, v, x, y);
+  };
+  const pole = [cx + (0.95 - 0) * k, cy + ((0.95 + 0) * k) / 2];
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // the front pole with a pennant
+    if (Math.abs(px - pole[0]) < 0.6 && py < pole[1] && py > pole[1] - R - 6) return C.timber[2];
+    if (px > pole[0] && px < pole[0] + 6 - (pole[1] - R - 5 - py) * 0 && py > pole[1] - R - 6 && py < pole[1] - R - 3 && px - pole[0] < 6 - Math.abs(py - (pole[1] - R - 4.5)) * 2) return dq(C.cloth, 0.8, x, y);
+    const f = g.roofFront(px, py, 0, R, 0, 1);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -0.95 && f.u <= 0.95) return canvas(x, y, f.u, f.s, 0.1);
+    const r = g.onU(px, py, 0.95);
+    if (r.v >= -1 && r.v <= 1 && r.z >= 0 && r.z <= R * (1 - Math.abs(r.v))) {
+      if (Math.abs(r.v + 0.05) < 0.3 - r.z * 0.02 && r.z < 7) return C.timber[0]; // the open flap
+      return canvas(x, y, -r.v, 1 - r.z / R, -0.35);
+    }
+    const b = g.roofBack(px, py, 0, R, 0, -1);
+    if (b.s >= 0 && b.s <= 1 && b.u >= -0.95 && b.u <= 0.95) return canvas(x, y, b.u, b.s, -0.25);
+    const gr = g.ground(px, py);
+    if (gr.v > -1.05 && gr.v < 1.1 && gr.u > -1.05 && gr.u < 1.6) return SHADOW;
+    return 0;
+  });
+}
+
+/** The barracks yard (its front tile): trodden ground, a tall flag and a rack of spears and shields. */
+function barracksYard(seed) {
+  const w = 36, h = 48, cx = 18, cy = 36;
+  const k = 7;
+  const g = Geo(cx, cy, k);
+  const fp = [cx + (-0.4 - -0.4) * k, cy + ((-0.4 + -0.4) * k) / 2]; // the flagpole foot
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    if (Math.abs(px - fp[0]) < 0.7 && py < fp[1] && py > fp[1] - 30) return C.timber[py < fp[1] - 29 ? 3 : 2];
+    const fx = px - fp[0], fy = py - (fp[1] - 29);
+    const wave = Math.sin(fx * 0.5 + seed) * 0.8;
+    if (fx > 0.7 && fx < 11 && fy > wave && fy < 6 + wave) return dq(C.cloth, 0.75 - fx * 0.02 + (fy - wave < 1 ? 0.15 : 0), x, y);
+    // the rack: two posts and a bar, spears leaning on it, shields hung below
+    const rl = g.onV(px, py, 0.55);
+    if (rl.u > -0.2 && rl.u < 0.9 && rl.z >= 0 && rl.z <= 7) {
+      const pu = rl.u * k;
+      if (Math.abs(rl.u + 0.1) < 0.08 || Math.abs(rl.u - 0.8) < 0.08 || Math.abs(rl.z - 5) < 0.5) return C.timber[3];
+      if (Math.abs((pu + rl.z * 0.25) % 2.2) < 0.55 && rl.z > 1) return dq(C.daub, 0.85, x, y); // spear shafts
+      if (rl.z > 7 - 1.2 && Math.abs((pu + 7 * 0.25) % 2.2) < 0.8) return C.iron[2];
+      const sc = Math.abs(rl.u - 0.35) * k;
+      if (Math.hypot(sc, rl.z - 2.4) < 2.1) return Math.hypot(sc, rl.z - 2.4) > 1.6 ? C.iron[1] : dq(C.cloth, 0.6, x, y);
+    }
+    const gr = g.ground(px, py);
+    if (Math.abs(gr.u) <= 1 && Math.abs(gr.v) <= 1) return dq(C.soil, 0.4 + fbm(gr.u * 4, gr.v * 4, seed, 2) * 0.35, x, y);
+    return 0;
+  });
+}
+
 /**
  * Night glow of a painted building: { emit, lights }. emit is an RGBA layer holding only the lit window and
  * torch pixels (brightened), drawn unshaded at night; lights are the glowing clusters' centres relative to
@@ -752,6 +900,11 @@ export function makeBuildings() {
     site0: site(0, 21),
     site1: site(1, 21),
     site2: site(2, 21),
+    smelter: smelter(67),
+    smithy: smithy(71),
+    tent0: tent(73, false),
+    tent1: tent(79, true),
+    yard: barracksYard(83),
   };
   for (const art of Object.values(all)) Object.assign(art, glowOf(art));
   return all;

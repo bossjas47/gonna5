@@ -12,7 +12,9 @@ export const FH = 20;
 export const FOOT = [8, 18]; // feet inside a frame, the sprite origin
 export const COLS = { idle: 0, walk: 1, work: 5, carry: 7 };
 export const NCOLS = 11;
-export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'plant', 'herd', 'hunt', 'idle'];
+export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'plant', 'herd', 'hunt', 'smelt', 'smith', 'soldier', 'recruit', 'idle'];
+/** Soldiers: 'soldier' is armed (spear, shield, helmet); 'recruit' still waits for arms from the smithy. */
+export const SOLDIER = 'soldier', RECRUIT = 'recruit';
 export const MERCHANT = 'merchant'; // caravan traders: a dark teal coat, a felt hat, a big pack; variants 0..2
 export const CHILD = 'child'; // a smaller body with a big head; sheets for variants 0..2 only
 export const VARIANTS = 3; // plus variant 3 = the leader
@@ -39,6 +41,10 @@ const P = {
     plant: ramp(['#08110d', '#183224', '#21432f', '#2c573c']), // a forester: deep pine green
     herd: ramp(['#160f07', '#4a3418', '#5f4520', '#76572a']), // a herder: a rust smock
     hunt: ramp(['#0d0f09', '#2a2a17', '#38371f', '#474528']), // a hunter: drab leather, hooded
+    smelt: ramp(['#0c0a09', '#2b2522', '#38302b', '#463c35']), // a smelter: sooty smock
+    smith: ramp(['#120c08', '#3a2618', '#4c3220', '#5e3f29']), // a smith: brown leather
+    soldier: ramp(['#0b0e14', '#26324a', '#30405e', '#3d5174']), // a padded steel-blue gambeson
+    recruit: ramp(['#0b0e14', '#26324a', '#30405e', '#3d5174']),
     build: ramp(['#101216', '#2c3139', '#3b414b', '#4b525d']),
     idle: ramp(['#111418', '#343a45', '#434a56', '#545c69']),
     merchant: ramp(['#0a1413', '#1d3533', '#284541', '#345753']),
@@ -116,6 +122,13 @@ function walkPose(i, carry) {
 }
 
 function pose(job, col) {
+  const p = basePose(job, col);
+  // a soldier's spear stands upright in the near hand when not fighting
+  if (job === 'soldier' && !p.tool && !p.carry) p.tool = { grip: p.hands[1], dir: [0.06, 1], held: true };
+  return p;
+}
+
+function basePose(job, col) {
   if (col === COLS.idle) return { bob: 0, feet: [[-1, 0], [1.1, 0]], hands: [[-2.5, 5.4], [2.6, 5.4]] };
   if (col >= COLS.carry) return { ...walkPose(col - COLS.carry, true), carry: true };
   if (col >= COLS.walk && col < COLS.work) return walkPose(col - COLS.walk, false);
@@ -142,6 +155,16 @@ function pose(job, col) {
       return f === 0
         ? { ...base, hands: [[-2.2, 5.6], [3, 7.8]], tool: { grip: [3, 7.8], dir: [0.12, 1] } }
         : { ...base, hands: [[-2.2, 5.6], [3.6, 6.6]], tool: { grip: [3.6, 6.6], dir: [0.75, 0.66] } };
+    case 'smelt': // long tongs: lifting a crucible out of the furnace, then tipping it
+      return f === 0
+        ? { ...base, bend: 1, hands: [[1.2, 5], [3, 4.4]], tool: { grip: [2.2, 4.7], dir: [0.9, -0.42] } }
+        : { ...base, hands: [[1, 8], [2.8, 7.4]], tool: { grip: [2, 7.6], dir: [0.95, 0.2] } };
+    case 'smith': // a heavy hammer: raised high, then down onto the anvil
+      return f === 0
+        ? { ...base, hands: [[-2.2, 5.4], [1.2, 12.4]], tool: { grip: [1.2, 12.4], dir: [-0.3, 0.95] } }
+        : { ...base, bend: 1, hands: [[-2.2, 5.4], [4, 5.2]], tool: { grip: [4, 5.2], dir: [0.98, 0.15] } };
+    case 'recruit': // no arms yet: a cudgel
+    case 'soldier':
     case 'hunt': // a spear: drawn back at the shoulder, then thrust forward
       return f === 0
         ? { ...base, feet: [[-2, 0], [1.4, 0]], hands: [[-1.6, 9.6], [0.4, 9]], tool: { grip: [-0.6, 9.3], dir: [0.97, 0.12] } }
@@ -230,7 +253,18 @@ function figure(job, variant, view, col, elder = false) {
         const up = (x - hc[0]) * d[0] + (y - hc[1]) * d[1];
         return r > 0.5 && r < 1.6 && up > -0.3 ? 2 : null;
       }));
-    } else if (job === 'hunt') {
+    } else if (job === 'smelt') {
+      // iron tongs and a glowing crucible in their jaws
+      toolParts.push(cap(at(-0.5), at(5.5), 0.45, P.iron, 0.2));
+      const c = at(6.4);
+      toolParts.push(custom(P.gold, (x, y) => (Math.hypot(x - c[0], y - c[1]) <= 1.25 ? (y < c[1] ? 3 : 2) : null)));
+    } else if (job === 'smith') {
+      toolParts.push(cap(at(-0.6), at(3.8), 0.5, P.wood));
+      const hd = at(4);
+      toolParts.push(cap([hd[0] - nrm[0] * 1.6, hd[1] - nrm[1] * 1.6], [hd[0] + nrm[0] * 1.6, hd[1] + nrm[1] * 1.6], 1.1, P.iron, 0.2));
+    } else if (job === 'recruit') {
+      toolParts.push(cap(at(-0.5), at(4.5), 0.7, P.wood, 0.3)); // a plain cudgel
+    } else if (job === 'hunt' || job === 'soldier') {
       toolParts.push(cap(at(-4), at(6), 0.5, P.ash, 0.3));
       toolParts.push(custom(P.iron, (x, y) => { // a leaf-shaped head
         const u = (x - g[0]) * d[0] + (y - g[1]) * d[1];
@@ -284,6 +318,9 @@ function figure(job, variant, view, col, elder = false) {
         if (Math.abs(u) > half) return null;
         return u < -0.3 ? 3 : u > 0.6 ? 1 : 2;
       }));
+    } else if (job === 'smelt' || job === 'smith') {
+      // an iron bar (or a bundle of finished pieces) on the shoulder
+      loadParts.push(cap([c[0] - 3.2, c[1] + 0.6], [c[0] + 3, c[1] - 0.8], job === 'smith' ? 1.2 : 0.9, P.iron, 0.4));
     } else if (job === 'hunt') {
       // a haunch of meat over the shoulder, the bone end toward us
       loadParts.push(custom(P.meat, (x, y) => {
@@ -327,6 +364,18 @@ function figure(job, variant, view, col, elder = false) {
   const sleeve = leader ? P.cloak : tunic;
   const nearArm = [cap(shoulders[1], hands[1], armR, sleeve), disc(hands[1], 0.85, 0.85, skin, 0.3)];
   const farArm = [cap(shoulders[0], hands[0], armR, sleeve, -0.4), disc(hands[0], 0.8, 0.8, skin, -0.2)];
+  if (job === 'soldier' && !leader && !pz.carry) {
+    // a round shield on the far arm: red-painted boards, an iron rim and boss
+    const sc = [hands[0][0] - (back ? -0.4 : 0.6), hands[0][1] - 1.2];
+    farArm.push(custom(P.cloak, (x, y) => {
+      const u = (x - sc[0]) / 2.3, v = (y - sc[1]) / 2.9;
+      const r = u * u + v * v;
+      if (r > 1) return null;
+      if (r > 0.7) return { pal: P.iron, step: lit(u, v) };
+      if (Math.abs(u) < 0.22 && Math.abs(v) < 0.22) return { pal: P.iron, step: 3 };
+      return lit(u, v, -0.2);
+    }));
+  }
   if (!back) parts.push(...nearArm.reverse());
   else parts.push(...farArm.reverse());
 
@@ -361,6 +410,23 @@ function figure(job, variant, view, col, elder = false) {
       return null;
     }));
   }
+  if ((job === 'soldier' || job === 'recruit') && !leader) {
+    // an iron kettle helmet: a round crown and a brim
+    headgear.push(custom(P.iron, (x, y) => {
+      const u = x - head[0], v = y - head[1];
+      if (v > -0.7 && v < 0.1 && Math.abs(u) < 3.1) return u < -1 ? 3 : 2; // brim
+      const w2 = u / 2.3, h2 = (v + 0.6) / 2.3;
+      if (v <= -0.7 && w2 * w2 + h2 * h2 <= 1) return u < -0.5 ? 3 : u > 0.8 ? 1 : 2;
+      return null;
+    }));
+  }
+  if (job === 'smith' && !leader) {
+    // a leather headband
+    headgear.push(custom(P.felt, (x, y) => {
+      const u = x - head[0], v = y - head[1];
+      return Math.abs(u) <= hr && v > -1.3 && v <= -0.6 ? (u < 0 ? 3 : 2) : null;
+    }));
+  }
   if (job === 'food' && !leader) {
     // a wide straw hat
     headgear.push(custom(P.straw, (x, y) => {
@@ -378,7 +444,7 @@ function figure(job, variant, view, col, elder = false) {
       return null;
     }));
   }
-  const hooded = (job === 'stone' || job === 'hunt') && !leader && !elder; // an elder miner's hood is down so the grey shows
+  const hooded = (job === 'stone' || job === 'hunt' || job === 'smelt') && !leader && !elder; // an elder miner's hood is down so the grey shows
   const headPart = custom(skin, (x, y) => {
     const u = (x - head[0]) / hr, v = (y - head[1]) / hr;
     if (u * u + v * v > 1) return null;
@@ -421,7 +487,7 @@ function figure(job, variant, view, col, elder = false) {
     if (t > 0.42 && t < 0.5) return 1; // belt
     return lit(u, (t - 0.4) * 0.6);
   });
-  if (job === 'build' && !leader) {
+  if ((job === 'build' || job === 'smith') && !leader) {
     parts.push(custom(P.apron, (x, y) => {
       if (back) return null;
       const t = (y - top) / (bottom - top);
