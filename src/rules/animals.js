@@ -72,7 +72,7 @@ function farFromTowns(world, species, x, y) {
   return world.cities.every((c) => ringDist(c.hall, x, y) >= away + K.radius(c));
 }
 
-function newAnimal(world, species, x, y, ageDays) {
+export function newAnimal(world, species, x, y, ageDays) {
   const a = {
     id: world.nextId++,
     species,
@@ -306,7 +306,7 @@ function bearStep(world, a, dt) {
   a.senseT = 0.5;
   let best = null, bd = B.sense;
   for (const v of world.villagers) {
-    if (v.phase === 'sleep') continue;
+    if (v.phase === 'sleep' || v.phase === 'onWall') continue; // indoors, or up out of reach
     const d = Math.hypot(v.x - a.x, v.y - a.y);
     if (d < bd) { best = v; bd = d; }
   }
@@ -317,7 +317,9 @@ function bearStep(world, a, dt) {
   }
 }
 
-/** A bear close to a town: the nearest adults (up to POSSE) take up spears and go after it. */
+const rank = (v) => (v.soldier ? (v.arms ? 2 : 1) : 0);
+
+/** A bear close to a town: soldiers first, then the nearest adults (up to POSSE) take up spears and go after it. */
 function rallyPosse(world) {
   const B = ANIMAL.bear;
   for (const a of world.animals) {
@@ -332,8 +334,9 @@ function rallyPosse(world) {
       const on = world.villagers.filter((v) => v.cityId === city.id && v.job === 'hunt' && v.animal === a.id).length;
       if (on >= B.posse) continue;
       const free = city.villagers()
-        .filter((v) => !K.isChild(v) && !v.posse && v.hp > ANIMAL.bear.retreat && !['sleep', 'toBed', 'toPen'].includes(v.phase))
-        .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))
+        .filter((v) => !K.isChild(v) && !v.posse && v.hp > ANIMAL.bear.retreat && !['sleep', 'toBed', 'toPen', 'onWall', 'toPost'].includes(v.phase))
+        // soldiers answer first (armed ones before the rest), then the nearest townsfolk
+        .sort((p, q) => rank(q) - rank(p) || Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))
         .slice(0, B.posse - on);
       for (const v of free) K.sendHunter(world, city, v, a);
       if (!a.alerted && free.length) {

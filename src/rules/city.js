@@ -7,6 +7,11 @@ import {
   bindAnimals, spawnWildlife, stepAnimals, animalsEndOfDay, animalScores, findAnimalWork, arriveAtAnimal, workOnAnimal,
   penAnimal, dropAnimal, maybeRide, dismount, huntBear, wantPen, findPenSpot, growPens, animalStats, ANIMAL, SPECIES, penName,
 } from './animals.js';
+import {
+  bindMilitary, ARMY, INDUSTRY, isSoldier, soldiersOf, armyBeds, payUpkeep, armyMood, armyEndOfDay, oreWithStone, industryScores,
+  wantIndustry, craft, takeTool, toolLoad, toolSpeed, hitPower, wantBarracks, planBarracks, barracksFor, stepArmy, soldierThink,
+  stepSoldier, leaveArmy, armyStats,
+} from './military.js';
 
 export const TICK = 0.1; // seconds per sim step (10 Hz)
 export const DAY = 120; // seconds per in-game day (a day starts at 06:00)
@@ -34,18 +39,22 @@ export const LEVELS = [
   { key: 'city', name: 'นคร', radius: 10, houses: 15, pop: 40 },
 ];
 
+// upkeep: gold paid every day for each finished building (wall pieces add up, then the bill is rounded)
 export const BUILDINGS = {
-  hall: { name: 'ศาลากลาง', cost: {}, buildTime: 0, housing: 4 },
-  house: { name: 'บ้าน', cost: { wood: 30 }, buildTime: 12, housing: 4 },
-  farm: { name: 'ไร่', cost: { wood: 20 }, buildTime: 8, food: 24 },
-  market: { name: 'ตลาด', cost: { wood: 30, stone: 20 }, buildTime: 15, gold: 20, minLevel: 1 },
-  storehouse: { name: 'คลังสินค้า', cost: { wood: 40, stone: 10 }, buildTime: 14, storage: 100 },
-  church: { name: 'โบสถ์หิน', cost: { stone: 120, wood: 40, gold: 60 }, buildTime: 40, happy: 10, minLevel: 1 },
-  pen: { name: 'คอกสัตว์', cost: ANIMAL.pen.cost, buildTime: ANIMAL.pen.buildTime }, // size and kind per pen (animals.js)
+  hall: { name: 'ศาลากลาง', cost: {}, buildTime: 0, housing: 4, upkeep: 0 },
+  house: { name: 'บ้าน', cost: { wood: 30 }, buildTime: 12, housing: 4, upkeep: 1 },
+  farm: { name: 'ไร่', cost: { wood: 20 }, buildTime: 8, food: 24, upkeep: 1 },
+  market: { name: 'ตลาด', cost: { wood: 30, stone: 20 }, buildTime: 15, gold: 20, minLevel: 1, upkeep: 2 },
+  storehouse: { name: 'คลังสินค้า', cost: { wood: 40, stone: 10 }, buildTime: 14, storage: 100, upkeep: 1 },
+  church: { name: 'โบสถ์หิน', cost: { stone: 120, wood: 40, gold: 60 }, buildTime: 40, happy: 10, minLevel: 1, upkeep: 4 },
+  pen: { name: 'คอกสัตว์', cost: ANIMAL.pen.cost, buildTime: ANIMAL.pen.buildTime, upkeep: 1 }, // size and kind per pen (animals.js)
+  smelter: { name: 'โรงหลอมแร่', cost: { wood: 40, stone: 30 }, buildTime: 16, minLevel: 1, upkeep: 3 },
+  smithy: { name: 'โรงตีเหล็ก', cost: { wood: 40, stone: 20 }, buildTime: 16, minLevel: 1, upkeep: 3 },
+  barracks: { name: 'ค่ายทหาร', cost: ARMY.barracks.cost, buildTime: ARMY.barracks.buildTime, upkeep: 4 }, // grows with the army (military.js)
   // the town wall: one piece per tile on the territory edge (see wallRing)
-  wall: { name: 'กำแพง', cost: { stone: 6 }, buildTime: 3, wall: true },
-  gate: { name: 'ประตูเมือง', cost: { stone: 20, wood: 10, gold: 10 }, buildTime: 10, wall: true },
-  tower: { name: 'หอคอย', cost: { stone: 30 }, buildTime: 12, wall: true },
+  wall: { name: 'กำแพง', cost: { stone: 6 }, buildTime: 3, wall: true, upkeep: 0.1 },
+  gate: { name: 'ประตูเมือง', cost: { stone: 20, wood: 10, gold: 10 }, buildTime: 10, wall: true, upkeep: 1 },
+  tower: { name: 'หอคอย', cost: { stone: 30 }, buildTime: 12, wall: true, upkeep: 1 },
 };
 
 export const JOBS = {
@@ -55,6 +64,9 @@ export const JOBS = {
   plant: { name: 'ปลูกป่า', time: 3 },
   herd: { name: 'ต้อนสัตว์', time: 2 },
   hunt: { name: 'ล่าสัตว์', time: 1 },
+  smelt: { name: 'หลอมแร่', time: 4 },
+  smith: { name: 'ตีเหล็ก', time: 5 },
+  soldier: { name: 'ทหาร', time: 0 },
   build: { name: 'ก่อสร้าง', time: 0 },
   idle: { name: 'ว่าง', time: 0 },
 };
@@ -191,7 +203,7 @@ function foundCity(world, x, y, settlers) {
     banner: rng.int(0, 5),
     hall: { x, y },
     level: 0,
-    res: { food: 30, wood: 20, stone: 0, gold: 0 },
+    res: { food: 30, wood: 20, stone: 0, gold: 0, ore: 0, iron: 0, tools: 0, arms: 0 },
     buildings: [],
     foundedDay: world.day,
     born: 0,
@@ -395,7 +407,7 @@ function unwind(m, prev, i) {
 export function housing(city) {
   let cap = 0;
   for (const b of city.buildings) if (b.done) cap += BUILDINGS[b.type].housing ?? 0;
-  return cap;
+  return cap + Math.min(armyBeds(city), city.army ? city.villagers().filter(isSoldier).length : 0); // barracks beds in use
 }
 
 const countDone = (city, type) => city.buildings.filter((b) => b.done && b.type === type).length;
@@ -557,15 +569,19 @@ function tearDownWall(world, city, r) {
 }
 
 function planConstruction(world, city) {
-  if (site(city)) return;
+  if (site(city) || city.broke) return; // short of gold for the upkeep: nothing new goes up
   const pop = city.villagers().length;
   const cap = housing(city);
   const farms = countDone(city, 'farm');
+  const mouths = pop + soldiersOf(world, city).length * (ARMY.meals - MEALS) / MEALS;
+  const industry = wantIndustry(world, city);
   let want = null;
   if (pop >= cap - 1) want = 'house';
-  else if (farms * BUILDINGS.farm.food < pop && city.res.food < pop * 6) want = 'farm';
+  else if (farms * BUILDINGS.farm.food < mouths && city.res.food < mouths * 6) want = 'farm';
+  else if (wantBarracks(world, city)) return affordable(city, 'barracks') && planBarracks(world, city);
   else if (storeFull(city) && city.buildings.filter((b) => b.type === 'storehouse').length < maxStorehouses(city)) want = 'storehouse';
   else if (city.level >= 1 && countDone(city, 'market') === 0) want = 'market';
+  else if (industry) want = industry;
   else if (city.level >= 1 && !city.buildings.some((b) => b.type === 'church')) want = 'church';
   else if (wantPen(world, city) && affordable(city, 'pen')) return planPen(world, city, wantPen(world, city));
   else if (city.level >= 1 && nextWallPiece(world, city)) return planWall(world, city);
@@ -616,6 +632,7 @@ function jobScores(world, city) {
     stone: !room('stone') ? 0 : city.level >= 1 && city.res.stone < 60 ? 1.6 : city.level >= 1 || city.res.stone < 20 ? 0.8 : 0.25, // the wall eats stone
     plant: (city.forest ?? 0) < FOREST.target && planters(world, city) < 1 + Math.floor(pop / FOREST.perPlanters) ? 1.2 : 0,
     ...animalScores(world, city, pop, city.res.food < pop * 4, room('food')),
+    ...industryScores(world, city),
   };
 }
 
@@ -658,6 +675,10 @@ function findWork(world, city, v, job) {
     return bfs(world, sx, sy, (x, y) => covers(s, x, y), 40);
   }
   if (job === 'herd' || job === 'hunt') return findAnimalWork(world, city, v, job, SEARCH_RADIUS + 10);
+  if (job === 'smelt' || job === 'smith') {
+    const b = city.buildings.find((o) => o.done && o.type === (job === 'smelt' ? 'smelter' : 'smithy'));
+    return b ? bfs(world, sx, sy, (x, y) => covers(b, x, y), 60) : null;
+  }
   const isTarget = (x, y) => {
     const i = idx(m, x, y);
     if ((world.reserved.get(i) ?? 0) >= RESERVE_LIMIT[job]) return false;
@@ -674,6 +695,7 @@ const isFarmOf = (city, id) => city.buildings.some((b) => b.id === id && b.type 
 function chooseJob(world, city, v) {
   if (v.carry?.kind === 'plant') v.carry = null; // an unplanted sapling goes back to the nursery
   dismount(world, v); // a borrowed horse goes back to its pen
+  if (v.soldier) return soldierThink(world, city, v);
   const { hour } = clock(world);
   if (isBedTime(hour)) return goToBed(world, city, v);
   if (!isWorkTime(hour) || isChild(v)) return stroll(world, city, v); // children play by the hall all day
@@ -691,8 +713,9 @@ function chooseJob(world, city, v) {
     v.path = found.path.slice(1);
     v.target = { x: found.tx, y: found.ty };
     const ti = idx(world.map, found.tx, found.ty);
-    if (!['build', 'herd', 'hunt'].includes(job)) world.reserved.set(ti, (world.reserved.get(ti) ?? 0) + 1);
+    if (!NO_RESERVE.has(job)) world.reserved.set(ti, (world.reserved.get(ti) ?? 0) + 1);
     if (job === 'plant') v.carry = { kind: 'plant', n: 1 }; // a sapling from the hall's nursery
+    takeTool(world, city, v);
     maybeRide(world, city, v);
     return;
   }
@@ -701,9 +724,11 @@ function chooseJob(world, city, v) {
   v.waitT = 1 + world.rng.next() * 2;
 }
 
+const NO_RESERVE = new Set(['build', 'herd', 'hunt', 'smelt', 'smith', 'soldier']); // jobs that hold no tile
+
 function release(world, v) {
   dropAnimal(world, v);
-  if (!v.target || ['build', 'herd', 'hunt'].includes(v.job)) return;
+  if (!v.target || NO_RESERVE.has(v.job)) return;
   const ti = idx(world.map, v.target.x, v.target.y);
   const n = (world.reserved.get(ti) ?? 1) - 1;
   if (n > 0) world.reserved.set(ti, n);
@@ -741,7 +766,12 @@ function harvest(world, city, v) {
   const i = idx(m, x, y);
   let kind = v.job;
   let got = 0;
-  const load = CARRY + (traitOf(v).carry ?? 0);
+  if (v.job === 'smelt' || v.job === 'smith') {
+    release(world, v);
+    v.carry = craft(world, city, v);
+    return;
+  }
+  const load = CARRY + (traitOf(v).carry ?? 0) + (v.job === 'plant' ? 0 : toolLoad(v));
   if (v.job === 'plant') {
     if (plantable(world, city, x, y)) {
       world.saplings.set(i, FOREST.saplingDays);
@@ -788,7 +818,8 @@ function stroll(world, city, v) {
 
 /** The building a villager sleeps in: houses first (4 beds each), then the hall for everyone else. */
 function homeOf(world, city, v) {
-  const people = city.villagers();
+  if (v.soldier) return barracksFor(world, city, v) ?? city.buildings.find((b) => b.type === 'hall');
+  const people = city.villagers().filter((o) => !o.soldier);
   const n = people.indexOf(v);
   let beds = 0;
   for (const b of city.buildings) {
@@ -816,9 +847,11 @@ function goHome(world, city, v) {
 }
 
 function stepVillager(world, city, v, dt) {
+  if (v.soldier && stepSoldier(world, city, v, dt)) return;
   switch (v.phase) {
     case 'idle':
       v.waitT -= dt;
+      if (v.soldier && v.order?.kind === 'wall') { if (v.waitT <= 0) chooseJob(world, city, v); break; } // the watch keeps no hours
       if (v.waitT <= 0 || isBedTime(clock(world).hour)) chooseJob(world, city, v); // bedtime does not wait
       break;
     case 'toWork':
@@ -838,7 +871,7 @@ function stepVillager(world, city, v, dt) {
         }
         dismount(world, v); // off the horse at the work site: it walks itself home
         v.phase = 'working';
-        v.workT = JOBS[v.job].time / (traitOf(v).speed ?? 1);
+        v.workT = (JOBS[v.job].time / (traitOf(v).speed ?? 1)) * toolSpeed(v);
       }
       break;
     case 'toPen':
@@ -856,7 +889,7 @@ function stepVillager(world, city, v, dt) {
           chooseJob(world, city, v);
           break;
         }
-        const r = workOnAnimal(world, city, v, dt, traitOf(v).speed ?? 1);
+        const r = workOnAnimal(world, city, v, dt, (traitOf(v).speed ?? 1) * hitPower(v));
         if (r === 'pen') v.phase = 'toPen';
         else if (r === 'home') goHome(world, city, v);
         else if (r === 'chase') v.phase = 'toWork'; // walk() finishes at once, then arriveAtAnimal re-paths
@@ -910,6 +943,7 @@ function stepVillager(world, city, v, dt) {
       if (walk(world, v, dt)) {
         if (v.carry && v.carry.kind !== 'plant') {
           gain(city, v.carry.kind, v.carry.n);
+          if (v.carry.kind === 'stone') oreWithStone(world, city);
           v.xp += 1;
         }
         v.carry = null;
@@ -953,7 +987,8 @@ function endOfDay(world, city) {
   const tax = Math.floor(pop * city.taxRate * 20);
   if (tax) gain(city, 'gold', tax);
 
-  const need = pop * MEALS;
+  const soldiers = people.filter(isSoldier).length;
+  const need = (pop - soldiers) * MEALS + soldiers * ARMY.meals;
   const eat = Math.min(need, city.res.food);
   spend(city, 'food', eat);
   if (eat < need) {
@@ -965,10 +1000,12 @@ function endOfDay(world, city) {
     } else logEvent(world, city, 'hunger', 'อาหารไม่พอ ชาวเมืองหิวโหย', city.hall.x, city.hall.y);
   } else city.starveDays = 0;
 
+  payUpkeep(world, city);
+  armyEndOfDay(world, city);
   const fed = city.res.food >= need;
   const markets = countDone(city, 'market');
   city.happiness = Math.round(
-    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5))),
+    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city))),
   );
 
   for (const v of [...people]) {
@@ -990,6 +1027,7 @@ function endOfDay(world, city) {
 }
 
 function removeVillager(world, city, v) {
+  leaveArmy(world, city, v);
   release(world, v);
   dismount(world, v);
   world.villagers.splice(world.villagers.indexOf(v), 1);
@@ -1031,6 +1069,29 @@ bindAnimals({
     if (v.carry?.kind === 'plant') v.carry = null;
     if (!huntBear(world, city, v, bear)) stopJob(world, v);
   },
+});
+
+bindMilitary({
+  BUILDINGS,
+  DAY,
+  isWalkable: (...a) => isWalkable(...a),
+  bfs: (...a) => bfs(...a),
+  walk: (...a) => walk(...a),
+  logEvent: (...a) => logEvent(...a),
+  gain: (...a) => gain(...a),
+  spend: (...a) => spend(...a),
+  occupy: (...a) => occupy(...a),
+  placeBuilding: (...a) => placeBuilding(...a),
+  isChild: (v) => isChild(v),
+  isElder: (v) => isElder(v),
+  radius: (city) => LEVELS[city.level].radius,
+  clock: (w) => clock(w),
+  isBedTime: (h) => isBedTime(h),
+  goToBed: (...a) => goToBed(...a),
+  stopJob: (...a) => stopJob(...a),
+  release: (...a) => release(...a),
+  nearestWalkable: (...a) => nearestWalkable(...a),
+  wallRing: (...a) => wallRing(...a),
 });
 
 function electLeader(world, city) {
@@ -1206,7 +1267,8 @@ function tick(world) {
     if (city.planTimer <= 0) {
       city.planTimer = 2;
       city.forest = forestNear(world, city);
-      growPens(world, city);
+      if (!city.broke) growPens(world, city);
+      stepArmy(world, city, 2);
       planConstruction(world, city);
     }
     stepBirths(world, city, TICK);
@@ -1294,10 +1356,11 @@ export function leaderLevel(xp) {
 
 export function cityStats(world, city) {
   const people = city.villagers();
-  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, herd: 0, hunt: 0, idle: 0 };
+  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, herd: 0, hunt: 0, smelt: 0, smith: 0, soldier: 0, idle: 0 };
   let children = 0;
   for (const v of people) {
     if (isChild(v)) children += 1;
+    else if (v.soldier) jobs.soldier += 1;
     else jobs[v.job] += 1;
   }
   const s = site(city);
@@ -1336,7 +1399,11 @@ export function cityStats(world, city) {
     forestTarget: FOREST.target,
     saplings: world.saplings.size,
     animals: animalStats(world, city),
-    sleeping: people.filter((v) => v.phase === 'sleep' && !isChild(v)).length,
+    army: armyStats(world, city),
+    smelter: countDone(city, 'smelter') > 0,
+    smithy: countDone(city, 'smithy') > 0,
+    tools: world.villagers.filter((v) => v.cityId === city.id && v.tool).length,
+    sleeping: people.filter((v) => v.phase === 'sleep' && !isChild(v) && !v.soldier).length,
     children,
     leader: leader && {
       name: leader.name,

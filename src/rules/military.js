@@ -1,0 +1,734 @@
+// Industry and the army. A smelter turns ore into iron, a smithy turns iron into tools (faster, bigger loads for
+// gatherers) or arms (for soldiers). Every building costs gold each day. A barracks houses soldiers and grows with
+// them; the player drafts or calls for volunteers, and orders soldiers (picked by squad, company or a drag box) to
+// hold the barracks, patrol a fixed route, scatter over an area, hunt, or stand watch on the town wall.
+// No Phaser here; city.js binds the helpers it shares (see bindMilitary).
+import { T, idx, inBounds } from './mapgen.js';
+import { Rng } from './rng.js';
+import { findAnimalWork, huntBear, dismount } from './animals.js';
+
+export const INDUSTRY = {
+  // TEMPORARY: ore comes up with quarried stone until ore deposits are designed on the map
+  ore: { chance: 0.3, n: 2 },
+  smelt: { ore: 2, wood: 2, workers: 2 }, // -> 1 iron
+  smith: { iron: 1, workers: 2 }, // -> 1 tool or 1 arms
+  smelterOre: 8, // ore in stock before a town builds its smelter
+  smithyIron: 3, // iron in stock (or a smelter) before it builds a smithy
+  tool: { uses: 30, carry: 2, speed: 0.75, hit: 1.5, share: 0.5 }, // a tool lasts USES loads; SHARE of workers want one
+  arms: { hit: 2.5, hp: 4 }, // an armed soldier strikes harder and has more hit points
+};
+
+export const ARMY = {
+  squad: 10, // หมู่
+  company: 50, // กองร้อย = 5 squads
+  battalion: 200, // กองพัน = 4 companies
+  wage: 2, // gold per soldier per day
+  meals: 3, // food per soldier per day (civilians eat 2)
+  maxShare: 0.5, // at most this share of the adults may serve
+  volunteer: [0.05, 0.15], // a day's chance an adult volunteers: base + happiness share
+  unrest: 3, // happiness lost per conscript, halving every day
+  broke: 15, // happiness lost on a day the upkeep could not be paid in full
+  desertAfter: 2, // unpaid days before soldiers start to desert (one a day)
+  barracks: { size: 2, max: 4, perTile: 3, cost: { wood: 40, stone: 20, gold: 20 }, buildTime: 18, growCost: { wood: 8, stone: 4 }, perLevel: [1, 2, 4], ring: [12, 16] },
+  guardSpread: 2, // soldiers holding the barracks stand within this many tiles of it
+  scatter: [3, 5, 8], // radius choices for a scattered patrol (tiles)
+  wait: [2, 5], // seconds a soldier holds a spot before the next
+  march: 200, // BFS steps for a march order
+  hunt: 40, // BFS steps a soldier looks for game
+  sight: 9, // tiles a wall guard sees
+  sally: 4, // soldiers holding the barracks sent after a bear a guard spots
+};
+
+export const ORDERS = {
+  guard: 'ประจำค่าย',
+  patrol: 'ลาดตระเวนตามเส้นทาง',
+  scatter: 'กระจายกำลัง',
+  hunt: 'ล่าสัตว์',
+  wall: 'เฝ้ากำแพง',
+};
+
+let K = null; // helpers from city.js
+export function bindMilitary(api) {
+  K = api;
+}
+
+const ringDist = (p, x, y) => Math.max(Math.abs(x - p.x), Math.abs(y - p.y));
+const byId = (list, id) => list.find((o) => o.id === id);
+export const isSoldier = (v) => !!v.soldier;
+const rngOf = (world) => (world.armyRng ??= new Rng(world.seed * 4801 + 29));
+
+export function armyOf(city) {
+  return (city.army ??= { target: 0, mode: 'volunteer', squads: [], unrest: 0, brokeDays: 0 });
+}
+export const soldiersOf = (world, city) => world.villagers.filter((v) => v.cityId === city.id && v.soldier);
+const barracksOf = (city) => city.buildings.filter((b) => b.type === 'barracks');
+export const barracksCap = (b) => b.w * b.h * ARMY.barracks.perTile;
+/** Beds in finished barracks. */
+export const armyBeds = (city) => barracksOf(city).filter((b) => b.done).reduce((n, b) => n + barracksCap(b), 0);
+const maxBarracks = (city) => ARMY.barracks.perLevel[city.level] ?? 1;
+const adultsOf = (world, city) => world.villagers.filter((v) => v.cityId === city.id && !K.isChild(v));
+/** Most soldiers the city may keep: the adult share, and beds in its barracks. */
+export const draftLimit = (world, city) => Math.min(Math.floor(adultsOf(world, city).length * ARMY.maxShare), armyBeds(city));
+
+// ---------------------------------------------------------------- upkeep
+
+/** Today's bill: each finished building's upkeep plus soldiers' wages, in gold. */
+export function upkeepOf(world, city) {
+  let buildings = 0;
+  for (const b of city.buildings) if (b.done) buildings += K.BUILDINGS[b.type].upkeep ?? 0;
+  buildings = Math.round(buildings);
+  const wages = soldiersOf(world, city).length * ARMY.wage;
+  return { buildings, wages, total: buildings + wages };
+}
+
+/** Pay the day's upkeep. Short of gold: pay what there is, the city is broke (no new building, unhappy). */
+export function payUpkeep(world, city) {
+  const A = armyOf(city);
+  const bill = upkeepOf(world, city);
+  const paid = Math.min(bill.total, Math.max(0, city.res.gold));
+  if (paid) K.spend(city, 'gold', paid);
+  city.broke = paid < bill.total;
+  if (!city.broke) {
+    A.brokeDays = 0;
+    return;
+  }
+  A.brokeDays += 1;
+  K.logEvent(world, city, 'broke', `ทองไม่พอจ่ายค่าบำรุง (ขาด ${bill.total - paid}) หยุดสร้างอาคารใหม่`, city.hall.x, city.hall.y);
+  if (A.brokeDays >= ARMY.desertAfter) {
+    const s = soldiersOf(world, city);
+    const v = s[s.length - 1];
+    if (v) {
+      discharge(world, city, v);
+      A.target = Math.min(A.target, soldiersOf(world, city).length);
+      K.logEvent(world, city, 'army', `${v.name} หนีทัพเพราะไม่ได้ค่าจ้าง`, Math.floor(v.x), Math.floor(v.y));
+    }
+  }
+}
+
+/** Happiness lost to the draft and an unpaid bill. */
+export function armyMood(city) {
+  const A = armyOf(city);
+  return Math.round(A.unrest) + (city.broke ? ARMY.broke : 0);
+}
+
+export function armyEndOfDay(world, city) {
+  const A = armyOf(city);
+  A.unrest *= 0.5;
+  if (A.unrest < 0.5) A.unrest = 0;
+  for (const b of barracksOf(city)) b.full = false; // look again tomorrow (someone may have stood in the way)
+}
+
+// ---------------------------------------------------------------- industry
+
+/** Quarried stone sometimes brings ore with it (a stand-in until ore deposits exist on the map). */
+export function oreWithStone(world, city) {
+  if (rngOf(world).next() < INDUSTRY.ore.chance) K.gain(city, 'ore', INDUSTRY.ore.n);
+}
+
+const workers = (world, city, job) => world.villagers.filter((v) => v.cityId === city.id && v.job === job).length;
+const civilians = (world, city) => adultsOf(world, city).filter((v) => !v.soldier);
+
+/** Arms still wanted: unarmed soldiers and recruits to come, less arms in store. */
+function armsNeed(world, city) {
+  const s = soldiersOf(world, city);
+  const unarmed = s.filter((v) => !v.arms).length + Math.max(0, armyOf(city).target - s.length);
+  return unarmed - city.res.arms;
+}
+function toolsNeed(world, city) {
+  const civ = civilians(world, city);
+  return Math.ceil(civ.length * INDUSTRY.tool.share) - civ.filter((v) => v.tool).length - city.res.tools;
+}
+
+export function industryScores(world, city) {
+  const done = (type) => city.buildings.some((b) => b.type === type && b.done);
+  const S = INDUSTRY.smelt;
+  const smelt = done('smelter') && city.res.ore >= S.ore && city.res.wood >= S.wood && workers(world, city, 'smelt') < S.workers;
+  const smith = done('smithy') && city.res.iron >= INDUSTRY.smith.iron && workers(world, city, 'smith') < INDUSTRY.smith.workers &&
+    (armsNeed(world, city) > 0 || toolsNeed(world, city) > 0);
+  return { smelt: smelt ? 1.5 : 0, smith: smith ? 1.5 : 0 };
+}
+
+/** The town wants a smelter or a smithy next (planner), or null. */
+export function wantIndustry(world, city) {
+  if (city.level < 1) return null;
+  const has = (type) => city.buildings.some((b) => b.type === type);
+  if (!has('smelter') && city.res.ore >= INDUSTRY.smelterOre) return 'smelter';
+  if (!has('smithy') && (city.res.iron >= INDUSTRY.smithyIron || city.buildings.some((b) => b.type === 'smelter' && b.done))) return 'smithy';
+  return null;
+}
+
+/** A smelter or smith finished a piece: take the inputs from the store, return what they carry home (or null). */
+export function craft(world, city, v) {
+  if (v.job === 'smelt') {
+    const S = INDUSTRY.smelt;
+    if (city.res.ore < S.ore || city.res.wood < S.wood) return null;
+    K.spend(city, 'ore', S.ore);
+    K.spend(city, 'wood', S.wood);
+    v.xp += 1;
+    return { kind: 'iron', n: 1 };
+  }
+  if (city.res.iron < INDUSTRY.smith.iron) return null;
+  const kind = armsNeed(world, city) > 0 ? 'arms' : toolsNeed(world, city) > 0 ? 'tools' : null;
+  if (!kind) return null;
+  K.spend(city, 'iron', INDUSTRY.smith.iron);
+  v.xp += 1;
+  return { kind, n: 1 };
+}
+
+const TOOL_JOBS = new Set(['wood', 'stone', 'food', 'plant', 'herd', 'hunt']);
+/** A gatherer setting out takes a tool from the store if they have none. */
+export function takeTool(world, city, v) {
+  if (v.tool || v.soldier || !TOOL_JOBS.has(v.job) || city.res.tools < 1) return;
+  K.spend(city, 'tools', 1);
+  v.tool = INDUSTRY.tool.uses;
+}
+/** Extra load for this trip (and the tool wears). */
+export function toolLoad(v) {
+  if (!v.tool) return 0;
+  v.tool -= 1;
+  return INDUSTRY.tool.carry;
+}
+export const toolSpeed = (v) => (v.tool ? INDUSTRY.tool.speed : 1);
+/** How hard this villager strikes game or a bear. */
+export const hitPower = (v) => (v.arms ? INDUSTRY.arms.hit : v.tool ? INDUSTRY.tool.hit : 1);
+
+// ---------------------------------------------------------------- barracks
+
+/** Tile can be part of barracks `b` (null for a new one): free land, inside the town clear of the wall, or out past the widest ring. */
+function barracksTileOk(world, city, x, y, b) {
+  const m = world.map;
+  if (!inBounds(m, x, y)) return false;
+  const i = idx(m, x, y);
+  if (world.occ[i] || m.berries[i] || world.saplings.has(i)) return false;
+  if (m.tile[i] !== T.GRASS && m.tile[i] !== T.SAND) return false;
+  const d = ringDist(city.hall, x, y);
+  const r = K.radius(city);
+  const [R0, R1] = ARMY.barracks.ring;
+  if (!((d >= 2 && d <= r - 2) || (d >= R0 && d <= R1))) return false;
+  if (world.cities.some((c) => c !== city && ringDist(c.hall, x, y) <= K.radius(c) + 2)) return false;
+  for (const v of world.villagers) {
+    if (Math.floor(v.x) === x && Math.floor(v.y) === y) return false;
+    if (v.path.length && v.path[0][0] === x && v.path[0][1] === y) return false;
+  }
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!inBounds(m, x + dx, y + dy)) continue;
+    const o = world.occ[idx(m, x + dx, y + dy)];
+    if (o && (!b || o !== b.id)) return false;
+  }
+  return true;
+}
+
+function findBarracksSpot(world, city) {
+  const n = ARMY.barracks.size;
+  const { x: hx, y: hy } = city.hall;
+  for (let r = 2; r <= ARMY.barracks.ring[1]; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        let ok = true;
+        for (let j = 0; j < n && ok; j++) for (let i = 0; i < n && ok; i++) ok = barracksTileOk(world, city, hx + dx + i, hy + dy + j, null);
+        if (ok) return { x: hx + dx, y: hy + dy };
+      }
+    }
+  }
+  return null;
+}
+
+/** Beds the city will have once every barracks (built or going up) is done. */
+const plannedBeds = (city) => barracksOf(city).reduce((n, b) => n + barracksCap(b), 0);
+const canGrow = (b) => b.done && !b.full && (b.w < ARMY.barracks.max || b.h < ARMY.barracks.max);
+
+/** The army wants more beds than there will be, and no barracks can grow: plan a new one. */
+export function wantBarracks(world, city) {
+  const A = armyOf(city);
+  if (A.target <= plannedBeds(city)) return false;
+  const all = barracksOf(city);
+  if (all.some((b) => !b.done || canGrow(b))) return false;
+  return all.length < maxBarracks(city);
+}
+
+export function planBarracks(world, city) {
+  const spot = findBarracksSpot(world, city);
+  if (!spot) return false;
+  for (const [k, n] of Object.entries(ARMY.barracks.cost)) K.spend(city, k, n);
+  const n = ARMY.barracks.size;
+  K.placeBuilding(world, city, 'barracks', spot.x, spot.y, false, undefined, { w: n, h: n });
+  K.logEvent(world, city, 'plan', 'เริ่มสร้างค่ายทหาร', spot.x, spot.y);
+  return true;
+}
+
+/** Barracks grow a row or a column (paid per tile) while the army wants more beds than there are. */
+export function growBarracks(world, city) {
+  const A = armyOf(city);
+  if (A.target <= plannedBeds(city)) return;
+  const G = ARMY.barracks.growCost;
+  for (const b of barracksOf(city)) {
+    if (!canGrow(b)) continue;
+    const options = [];
+    if (b.w < ARMY.barracks.max) {
+      options.push({ x: b.x, w: b.w + 1, tiles: Array.from({ length: b.h }, (_, j) => [b.x + b.w, b.y + j]) });
+      options.push({ x: b.x - 1, w: b.w + 1, tiles: Array.from({ length: b.h }, (_, j) => [b.x - 1, b.y + j]) });
+    }
+    if (b.h < ARMY.barracks.max) {
+      options.push({ y: b.y, h: b.h + 1, tiles: Array.from({ length: b.w }, (_, i) => [b.x + i, b.y + b.h]) });
+      options.push({ y: b.y - 1, h: b.h + 1, tiles: Array.from({ length: b.w }, (_, i) => [b.x + i, b.y - 1]) });
+    }
+    options.sort((p, q) => p.tiles.length - q.tiles.length);
+    const fits = options.filter((o) => o.tiles.every(([x, y]) => barracksTileOk(world, city, x, y, b)));
+    if (!fits.length) {
+      b.full = true; // boxed in: the next beds come from a new barracks
+      continue;
+    }
+    for (const o of fits) {
+      const n = o.tiles.length;
+      if (Object.entries(G).some(([k, c]) => city.res[k] < c * n)) return;
+      for (const [k, c] of Object.entries(G)) K.spend(city, k, c * n);
+      if (o.x !== undefined) { b.x = o.x; b.w = o.w; }
+      if (o.y !== undefined) { b.y = o.y; b.h = o.h; }
+      for (const [x, y] of o.tiles) K.occupy(world, b, x, y);
+      b.grown = (b.grown ?? 0) + 1;
+      K.logEvent(world, city, 'army', `ขยายค่ายทหารเป็น ${b.w}×${b.h} (${barracksCap(b)} เตียง)`, b.x, b.y);
+      return;
+    }
+  }
+}
+
+/** The barracks a soldier sleeps in (filled in enlistment order), or null. */
+export function barracksFor(world, city, v) {
+  const n = soldiersOf(world, city).indexOf(v);
+  let beds = 0;
+  for (const b of barracksOf(city)) {
+    if (!b.done) continue;
+    beds += barracksCap(b);
+    if (n < beds) return b;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- recruiting
+
+/** Player: how many soldiers the city keeps, and how it gets them ('draft' at once, or 'volunteer' over time). */
+export function setDraft(world, city, { target, mode }) {
+  const A = armyOf(city);
+  if (target !== undefined) A.target = Math.max(0, Math.min(ARMY.battalion * 4, Math.floor(target)));
+  if (mode === 'draft' || mode === 'volunteer') A.mode = mode;
+}
+
+function squadOrder(city, squad) {
+  return squad.order ?? { kind: 'guard' };
+}
+
+function enlist(world, city, v) {
+  const A = armyOf(city);
+  K.stopJob(world, v);
+  dismount(world, v);
+  if (v.carry && v.carry.kind !== 'plant') K.gain(city, v.carry.kind, v.carry.n); // drop the load at the store
+  v.carry = null;
+  if (v.tool) { K.gain(city, 'tools', 1); v.tool = 0; }
+  let squad = A.squads.find((s) => s.ids.length < ARMY.squad);
+  if (!squad) {
+    squad = { ids: [], order: null };
+    A.squads.push(squad);
+  }
+  squad.ids.push(v.id);
+  v.soldier = { since: world.day };
+  v.order = copyOrder(squadOrder(city, squad), v);
+  v.job = 'soldier';
+  v.waitT = 0.3;
+}
+
+/** Back to civilian life: off the wall, arms back in the store. */
+export function discharge(world, city, v) {
+  const A = armyOf(city);
+  climbDown(world, v);
+  K.stopJob(world, v);
+  for (const s of A.squads) s.ids = s.ids.filter((id) => id !== v.id);
+  A.squads = A.squads.filter((s) => s.ids.length);
+  if (v.arms) {
+    K.gain(city, 'arms', 1);
+    v.arms = false;
+    v.maxHp -= INDUSTRY.arms.hp;
+    v.hp = Math.min(v.hp, v.maxHp);
+  }
+  v.soldier = null;
+  v.order = null;
+  v.job = 'idle';
+}
+
+/** A soldier died or left the city: off the roll. */
+export function leaveArmy(world, city, v) {
+  if (!v.soldier) return;
+  const A = armyOf(city);
+  for (const s of A.squads) s.ids = s.ids.filter((id) => id !== v.id);
+  A.squads = A.squads.filter((s) => s.ids.length);
+}
+
+/** Who may be called up: grown, not old, not the leader, not hurt, not already serving. */
+function eligible(world, city) {
+  return adultsOf(world, city)
+    .filter((v) => !v.soldier && !K.isElder(v) && v.id !== city.leaderId && v.hp >= v.maxHp * 0.6 && !v.posse)
+    .sort((p, q) => (p.job === 'idle' ? 0 : 1) - (q.job === 'idle' ? 0 : 1) || p.ageDays - q.ageDays || p.id - q.id);
+}
+
+/** Every plan tick: grow the barracks, call up or send home soldiers toward the target. */
+export function stepArmy(world, city, dt) {
+  const A = armyOf(city);
+  if (!city.broke) growBarracks(world, city);
+  let s = soldiersOf(world, city);
+  while (s.length > A.target) {
+    const v = s[s.length - 1];
+    discharge(world, city, v);
+    s = soldiersOf(world, city);
+  }
+  const room = Math.min(A.target, draftLimit(world, city)) - s.length;
+  if (room <= 0) return;
+  const pool = eligible(world, city);
+  if (A.mode === 'draft') {
+    const take = pool.slice(0, room);
+    for (const v of take) enlist(world, city, v);
+    if (take.length) {
+      A.unrest += take.length * ARMY.unrest;
+      K.logEvent(world, city, 'army', `เกณฑ์ทหาร ${take.length} คน ชาวเมืองไม่ค่อยพอใจ`, city.hall.x, city.hall.y);
+    }
+    return;
+  }
+  const rng = rngOf(world);
+  const p = (ARMY.volunteer[0] + (ARMY.volunteer[1] * city.happiness) / 100) * (dt / K.DAY);
+  let n = 0;
+  for (const v of pool) {
+    if (n >= room) break;
+    if (rng.next() >= p) continue;
+    enlist(world, city, v);
+    n++;
+    K.logEvent(world, city, 'army', `${v.name} อาสาเป็นทหาร`, Math.floor(v.x), Math.floor(v.y));
+  }
+}
+
+// ---------------------------------------------------------------- orders
+
+function copyOrder(o, v) {
+  const c = { ...o };
+  if (o.kind === 'patrol') {
+    // start at the nearest point of the route
+    let best = 0, bd = Infinity;
+    o.route.forEach(([x, y], i) => {
+      const d = Math.hypot(x + 0.5 - v.x, y + 0.5 - v.y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    c.route = o.route.map((p) => [...p]);
+    c.i = best;
+  }
+  return c;
+}
+
+/** Validate an order from the player; returns a clean copy or null. */
+function cleanOrder(world, order) {
+  const m = world.map;
+  const ok = (x, y) => Number.isInteger(x) && Number.isInteger(y) && inBounds(m, x, y);
+  switch (order?.kind) {
+    case 'guard':
+    case 'hunt':
+    case 'wall':
+      return { kind: order.kind };
+    case 'patrol': {
+      const route = (order.route ?? []).filter(([x, y]) => ok(x, y)).slice(0, 8);
+      return route.length >= 2 ? { kind: 'patrol', route, i: 0 } : null;
+    }
+    case 'scatter':
+      if (!ok(order.x, order.y)) return null;
+      return { kind: 'scatter', x: order.x, y: order.y, r: Math.max(1, Math.min(12, Math.floor(order.r ?? ARMY.scatter[1]))) };
+    default:
+      return null;
+  }
+}
+
+/** Player: give soldiers (by villager id) an order. Whole squads keep it for their next recruits. Returns how many took it. */
+export function orderSoldiers(world, city, ids, order) {
+  const o = cleanOrder(world, order);
+  if (!o) return 0;
+  const A = armyOf(city);
+  const want = new Set(ids);
+  let n = 0;
+  for (const v of soldiersOf(world, city)) {
+    if (!want.has(v.id)) continue;
+    climbDown(world, v);
+    K.stopJob(world, v);
+    v.job = 'soldier';
+    v.order = copyOrder(o, v);
+    v.post = null;
+    v.waitT = 0;
+    n++;
+  }
+  for (const s of A.squads) if (s.ids.every((id) => want.has(id))) s.order = o;
+  return n;
+}
+
+/** Soldier ids in a squad, company or battalion (level 'squad' | 'company' | 'battalion', index from 0). */
+export function unitMembers(city, level, i) {
+  const A = armyOf(city);
+  const per = level === 'battalion' ? ARMY.battalion / ARMY.squad : level === 'company' ? ARMY.company / ARMY.squad : 1;
+  return A.squads.slice(i * per, (i + 1) * per).flatMap((s) => s.ids);
+}
+
+function march(world, v, gx, gy, wait) {
+  const sx = Math.floor(v.x), sy = Math.floor(v.y);
+  v.marchWait = wait;
+  if (sx === gx && sy === gy) {
+    v.phase = 'idle';
+    v.waitT = wait;
+    return true;
+  }
+  const found = K.bfs(world, sx, sy, (x, y) => x === gx && y === gy, ARMY.march);
+  if (!found) return false;
+  v.path = found.path.slice(1);
+  if (K.isWalkable(world, gx, gy)) v.path.push([gx, gy]);
+  v.phase = 'march';
+  return true;
+}
+
+/** A random walkable tile within r of (cx, cy). */
+function spotNear(world, cx, cy, r) {
+  const rng = rngOf(world);
+  for (let t = 0; t < 12; t++) {
+    const x = cx + rng.int(-r, r), y = cy + rng.int(-r, r);
+    if (K.isWalkable(world, x, y)) return [x, y];
+  }
+  return null;
+}
+
+const waitTime = (world) => ARMY.wait[0] + rngOf(world).next() * (ARMY.wait[1] - ARMY.wait[0]);
+
+function holdNear(world, city, v, b) {
+  const c = b ? [b.x + Math.floor(b.w / 2), b.y + b.h] : [city.hall.x, city.hall.y + 1];
+  const p = spotNear(world, c[0], c[1], ARMY.guardSpread + (b ? Math.max(b.w, b.h) : 0));
+  if (!p || !march(world, v, p[0], p[1], waitTime(world))) {
+    v.phase = 'idle';
+    v.waitT = 2;
+  }
+}
+
+/** An idle soldier picks up its order again. */
+export function soldierThink(world, city, v) {
+  v.job = 'soldier';
+  v.path = [];
+  const o = v.order ?? (v.order = { kind: 'guard' });
+  if (o.kind === 'wall') return goToPost(world, city, v); // the watch stands day and night
+  if (K.isBedTime(K.clock(world).hour)) return K.goToBed(world, city, v);
+  if (!v.arms && city.res.arms >= 1) {
+    K.spend(city, 'arms', 1);
+    v.arms = true;
+    v.maxHp += INDUSTRY.arms.hp;
+    v.hp += INDUSTRY.arms.hp;
+  }
+  if (o.kind === 'guard') return holdNear(world, city, v, barracksFor(world, city, v));
+  if (o.kind === 'patrol') {
+    const [x, y] = o.route[o.i % o.route.length];
+    o.i = (o.i + 1) % o.route.length;
+    if (!march(world, v, x, y, 0.5)) { v.phase = 'idle'; v.waitT = 1; }
+    return;
+  }
+  if (o.kind === 'scatter') {
+    const p = spotNear(world, o.x, o.y, o.r);
+    if (!p || !march(world, v, p[0], p[1], waitTime(world))) { v.phase = 'idle'; v.waitT = 1.5; }
+    return;
+  }
+  if (o.kind === 'hunt') {
+    const found = findAnimalWork(world, city, v, 'hunt', ARMY.hunt);
+    if (!found) return holdNear(world, city, v, null); // nothing in reach: wait by the hall
+    v.job = 'hunt';
+    v.phase = 'toWork';
+    v.path = found.path.slice(1);
+    v.target = { x: found.tx, y: found.ty };
+  }
+}
+
+// ---------------------------------------------------------------- wall watch
+
+/** Places to stand watch: finished towers, gates and wall pieces of the ring (spread out), else spots inside the edge. */
+function posts(world, city) {
+  const ring = K.wallRing(world, city);
+  const at = new Map(city.buildings.filter((b) => b.done && K.BUILDINGS[b.type].wall).map((b) => [`${b.x},${b.y}`, b]));
+  const built = ring.filter((p) => at.has(`${p.x},${p.y}`));
+  if (built.length) {
+    const rank = { tower: 0, gate: 1, wall: 2 };
+    return built
+      .map((p, i) => ({ x: p.x, y: p.y, high: p.type !== 'gate', type: p.type, i }))
+      .sort((a, b) => rank[a.type] - rank[b.type] || (a.i % 4) - (b.i % 4) || a.i - b.i);
+  }
+  const r = K.radius(city) - 1;
+  const out = [];
+  const { x: hx, y: hy } = city.hall;
+  for (const [dx, dy] of [[-r, -r], [r, -r], [r, r], [-r, r], [0, -r], [r, 0], [0, r], [-r, 0]]) {
+    if (K.isWalkable(world, hx + dx, hy + dy)) out.push({ x: hx + dx, y: hy + dy, high: false });
+  }
+  return out;
+}
+
+function goToPost(world, city, v) {
+  const taken = new Set(soldiersOf(world, city).filter((o) => o !== v && o.post).map((o) => `${o.post.x},${o.post.y}`));
+  const p = posts(world, city).find((q) => !taken.has(`${q.x},${q.y}`));
+  if (!p) return holdNear(world, city, v, barracksFor(world, city, v)); // every post is manned
+  v.post = { x: p.x, y: p.y, high: p.high };
+  if (Math.floor(v.x) === p.x && Math.floor(v.y) === p.y) return arriveAtPost(world, city, v);
+  const found = K.bfs(world, Math.floor(v.x), Math.floor(v.y), (x, y) => x === p.x && y === p.y, ARMY.march);
+  if (!found) {
+    v.post = null;
+    v.phase = 'idle';
+    v.waitT = 2;
+    return;
+  }
+  v.path = found.path.slice(1);
+  if (!p.high) v.path.push([p.x, p.y]);
+  v.phase = 'toPost';
+}
+
+function postStands(world, city, post) {
+  if (!post.high) return true;
+  const b = byId(city.buildings, world.occ[idx(world.map, post.x, post.y)]);
+  return !!b && b.done && K.BUILDINGS[b.type].wall;
+}
+
+function arriveAtPost(world, city, v) {
+  if (!v.post || !postStands(world, city, v.post)) {
+    v.post = null;
+    v.phase = 'idle';
+    v.waitT = 0.5;
+    return;
+  }
+  v.x = v.post.x + 0.5;
+  v.y = v.post.y + 0.5;
+  v.onWall = v.post.high;
+  v.phase = 'onWall';
+  v.watchT = 0;
+}
+
+/** Off the wall to the nearest open ground. */
+export function climbDown(world, v) {
+  if (v.onWall) {
+    const s = K.nearestWalkable(world, Math.floor(v.x), Math.floor(v.y));
+    v.x = s.x + 0.5;
+    v.y = s.y + 0.5;
+  }
+  v.onWall = false;
+  v.post = null;
+  if (v.phase === 'onWall') v.phase = 'idle';
+}
+
+/** A guard looks out: a bear near the town is called out (soldiers at the barracks go after it); so is a caravan. */
+function watch(world, city, v) {
+  const S = ARMY.sight;
+  for (const a of world.animals) {
+    if (a.species !== 'bear' || a.state !== 'wild') continue;
+    if (Math.hypot(a.x - v.x, a.y - v.y) > S) continue;
+    a.spotted ??= {};
+    if (a.spotted[city.id] && world.time - a.spotted[city.id] < 30) continue;
+    a.spotted[city.id] = world.time;
+    const sent = soldiersOf(world, city)
+      .filter((o) => o.order?.kind === 'guard' && !o.posse && !['sleep', 'toBed'].includes(o.phase))
+      .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))
+      .slice(0, ARMY.sally);
+    let n = 0;
+    for (const o of sent) {
+      K.release(world, o);
+      if (huntBear(world, city, o, a)) n++;
+    }
+    K.logEvent(world, city, 'alert', `${v.name} บนกำแพงเห็นหมีใกล้เมือง${n ? ` ทหาร ${n} นายออกไปจัดการ` : ''}`, Math.floor(a.x), Math.floor(a.y));
+  }
+  for (const c of world.caravans) {
+    if (c.cityId !== city.id || c.spotted || Math.hypot(c.x - v.x, c.y - v.y) > S) continue;
+    c.spotted = true;
+    K.logEvent(world, city, 'watch', `${v.name} เห็นกองคาราวานกำลังเข้ามา`, Math.floor(c.x), Math.floor(c.y));
+  }
+}
+
+/** Phases only soldiers use. Returns true when it handled the villager this tick. */
+export function stepSoldier(world, city, v, dt) {
+  switch (v.phase) {
+    case 'march':
+      if (v.order?.kind !== 'wall' && K.isBedTime(K.clock(world).hour)) {
+        soldierThink(world, city, v);
+        return true;
+      }
+      if (v.path.length && !K.isWalkable(world, ...v.path[0])) { // something was built in the way
+        v.phase = 'idle';
+        v.waitT = 0.2;
+        return true;
+      }
+      if (K.walk(world, v, dt)) {
+        v.phase = 'idle';
+        v.waitT = v.marchWait ?? 1;
+      }
+      return true;
+    case 'toPost':
+      if (v.path.length && !K.isWalkable(world, ...v.path[0])) {
+        v.phase = 'idle';
+        v.waitT = 0.2;
+        return true;
+      }
+      if (K.walk(world, v, dt)) arriveAtPost(world, city, v);
+      return true;
+    case 'onWall':
+      if (!v.post || !postStands(world, city, v.post)) { // pulled down (the town grew past this ring)
+        climbDown(world, v);
+        v.waitT = 0.2;
+        return true;
+      }
+      v.watchT -= dt;
+      if (v.watchT <= 0) {
+        v.watchT = 1;
+        watch(world, city, v);
+      }
+      return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- stats for the UI
+
+export function armyStats(world, city) {
+  const A = armyOf(city);
+  const all = soldiersOf(world, city);
+  const by = new Map(all.map((v) => [v.id, v]));
+  const orderOf = (ids) => {
+    const kinds = new Set(ids.map((id) => by.get(id)?.order?.kind ?? 'guard'));
+    return kinds.size === 1 ? [...kinds][0] : 'mixed';
+  };
+  const squads = A.squads.map((s, i) => ({
+    n: i + 1,
+    ids: [...s.ids],
+    size: s.ids.length,
+    armed: s.ids.filter((id) => by.get(id)?.arms).length,
+    order: orderOf(s.ids),
+  }));
+  const group = (per) => {
+    const out = [];
+    for (let i = 0; i * per < squads.length; i++) {
+      const part = squads.slice(i * per, (i + 1) * per);
+      const ids = part.flatMap((s) => s.ids);
+      out.push({ n: i + 1, squads: part.map((s) => s.n), size: ids.length, ids, order: orderOf(ids) });
+    }
+    return out;
+  };
+  const bill = upkeepOf(world, city);
+  return {
+    soldiers: all.length,
+    target: A.target,
+    mode: A.mode,
+    beds: armyBeds(city),
+    plannedBeds: plannedBeds(city),
+    barracks: barracksOf(city).map((b) => ({ size: `${b.w}×${b.h}`, beds: barracksCap(b), done: b.done })),
+    maxBarracks: maxBarracks(city),
+    limit: draftLimit(world, city),
+    shareLimit: Math.floor(adultsOf(world, city).length * ARMY.maxShare),
+    armed: all.filter((v) => v.arms).length,
+    onWall: all.filter((v) => v.phase === 'onWall').length,
+    wages: bill.wages,
+    upkeep: bill,
+    broke: !!city.broke,
+    unrest: Math.round(A.unrest),
+    squads,
+    companies: group(ARMY.company / ARMY.squad),
+    battalions: group(ARMY.battalion / ARMY.squad),
+    sizes: { squad: ARMY.squad, company: ARMY.company, battalion: ARMY.battalion },
+  };
+}
