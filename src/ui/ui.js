@@ -86,7 +86,7 @@ function caravanTip(s) {
 
 function overview(s) {
   const goal = s.next
-    ? `เป้าหมาย: เลื่อนเป็น${s.next.name} · บ้าน ${Math.min(s.houses, s.next.houses)}/${s.next.houses} · ประชากร ${Math.min(s.pop, s.next.pop)}/${s.next.pop}`
+    ? `เป้าหมาย: เลื่อนเป็น${s.next.name} · ${s.next.needs.length ? `ยังขาด: ${s.next.needs.join(' · ')}` : 'ครบแล้ว เลื่อนขั้นเร็ว ๆ นี้'}`
     : 'ระดับสูงสุดแล้ว';
   const pct = s.next ? Math.round(((Math.min(s.houses, s.next.houses) / s.next.houses + Math.min(s.pop, s.next.pop) / s.next.pop) / 2) * 100) : 100;
   const mood = s.happiness >= 60 ? 'happy' : s.happiness >= 40 ? 'neutral' : 'angry';

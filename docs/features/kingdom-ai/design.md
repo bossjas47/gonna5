@@ -34,8 +34,8 @@
 | Name | Value | Unit | What to watch in playtests |
 |---|---|---|---|
 | `KINGDOM.every` | 10 | s | — |
-| `KINGDOM.army.share` / `war` / `min` / `wary` | 0, 0.08, 0.14 / 0.35 / 4 / ×1.5 | ของผู้ใหญ่ / คน | เมือง sim ทหารพอป้องกันไหม |
-| `KINGDOM.ships` fishing / merchant / warship / foodShare | 2 / 0, 1, 2 / 2 / 0.6 | ลำ / ของคลัง | — |
+| `KINGDOM.army.share` / `war` / `min` / `wary` | 0, 0.08, 0.14, 0.16, 0.18 / 0.35 / 4 / ×1.5 | ของผู้ใหญ่ / คน | เมือง sim ทหารพอป้องกันไหม |
+| `KINGDOM.ships` fishing / merchant / warship / foodShare | 2 / 0, 1, 2, 3, 4 / 2 / 0.6 | ลำ / ของคลัง | — |
 | `KINGDOM.gift` spare / gold / fear / below | 500 / 100 / 1.5 / −20 | ทอง / × / opinion | — |
 | `DIPLO.contact` | 3 | วัน | — |
 | `DIPLO.decay` | 0.97 | ต่อวัน | — |

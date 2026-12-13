@@ -13,8 +13,8 @@ import { fogAt, UNSEEN } from './fog.js';
 
 export const KINGDOM = {
   every: 10, // s between a sim town's thoughts
-  army: { share: [0, 0.08, 0.14], war: 0.35, min: 4, wary: 1.5 }, // of adults; WARY: more when a neighbour is hostile
-  ships: { fishing: 2, merchant: [0, 1, 2], warship: 2, foodShare: 0.6 },
+  army: { share: [0, 0.08, 0.14, 0.16, 0.18], war: 0.35, min: 4, wary: 1.5 }, // of adults; WARY: more when a neighbour is hostile
+  ships: { fishing: 2, merchant: [0, 1, 2, 3, 4], warship: 2, foodShare: 0.6 },
   gift: { spare: 500, gold: 100, fear: 1.5, below: -20 },
 };
 

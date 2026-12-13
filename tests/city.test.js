@@ -10,7 +10,8 @@ const run = (seed, minutes) => {
 };
 
 test('same seed, same city history', () => {
-  const a = cityStats(run(7, 5), run(7, 5).cities[0]);
+  const v = run(7, 5);
+  const a = cityStats(v, v.cities[0]);
   const w = run(7, 5);
   const b = cityStats(w, w.cities[0]);
   assert.deepEqual({ ...a, log: a.log.length }, { ...b, log: b.log.length });

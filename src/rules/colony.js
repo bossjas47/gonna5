@@ -14,7 +14,7 @@ import { fogOf } from './fog.js';
 export const COLONY = {
   level: 2, // the capital must be a city (LEVELS index)
   pop: 80, // and this many people
-  max: 2, // colonies per capital
+  max: 2, // colonies per capital at level COLONY.level; one more for each level above (capital 3, kingdom 4)
   cooldown: 5, // days between two colonies of one capital
   towns: 24, // no new colony once the world has this many towns
   ring: [30, 90], // tiles from the capital's hall
@@ -117,7 +117,7 @@ export function foundColony(world, capital) {
 export function colonyEndOfDay(world) {
   for (const capital of [...world.cities]) {
     if (capital.parent || capital.level < COLONY.level || capital.villagers().length < COLONY.pop) continue;
-    if (coloniesOf(world, capital).length >= COLONY.max || world.day < (capital.nextColony ?? 0) || world.cities.length >= COLONY.towns) continue;
+    if (coloniesOf(world, capital).length >= COLONY.max + Math.max(0, capital.level - COLONY.level) || world.day < (capital.nextColony ?? 0) || world.cities.length >= COLONY.towns) continue;
     if (!foundColony(world, capital)) capital.nextColony = world.day + 1; // no room now: look again tomorrow
   }
   for (const colony of world.cities) {

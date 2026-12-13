@@ -51,7 +51,11 @@ export const LEVELS = [
   { key: 'village', name: 'หมู่บ้าน', radius: 5, houses: 0, pop: 0 },
   { key: 'town', name: 'เมือง', radius: 7, houses: 6, pop: 15 },
   { key: 'city', name: 'นคร', radius: 10, houses: 15, pop: 40 },
+  { key: 'capital', name: 'เมืองหลวง', radius: 13, houses: 28, pop: 80, need: ['market', 'church'] },
+  { key: 'kingdom', name: 'อาณาจักร', radius: 16, houses: 45, pop: 140, need: ['market', 'church'], colonies: 1 },
 ];
+/** Halls of other towns must stay this many tiles past both towns' radii for a town to grow into the next level. */
+export const LEVEL_ROOM = 2;
 
 // upkeep: gold paid every day for each finished building (wall pieces add up, then the bill is rounded)
 export const BUILDINGS = {
@@ -1586,11 +1590,26 @@ function electLeader(world, city) {
   logEvent(world, city, 'leader', `${best.name} ได้เป็นผู้นำคนใหม่`, city.hall.x, city.hall.y);
 }
 
-function checkLevelUp(world, city) {
+/** What still keeps a town from its next level: [] when it can grow (or is at the top). */
+export function levelNeeds(world, city) {
+  const next = LEVELS[city.level + 1];
+  if (!next) return [];
+  const out = [];
+  if (countDone(city, 'house') < next.houses) out.push(`บ้าน ${countDone(city, 'house')}/${next.houses}`);
+  if (city.villagers().length < next.pop) out.push(`ประชากร ${city.villagers().length}/${next.pop}`);
+  for (const t of next.need ?? []) if (!countDone(city, t)) out.push(`ต้องมี${BUILDINGS[t].name}`);
+  const cols = world.cities.filter((c) => c.parent === city.id).length;
+  if (next.colonies && cols < next.colonies) out.push(`หมู่บ้านลูก ${cols}/${next.colonies}`);
+  if (city.parent && next.colonies) out.push('หมู่บ้านลูกเป็นอาณาจักรเองไม่ได้');
+  const crowd = world.cities.find((o) => o !== city && Math.max(Math.abs(o.hall.x - city.hall.x), Math.abs(o.hall.y - city.hall.y)) <= next.radius + LEVELS[o.level].radius + LEVEL_ROOM);
+  if (crowd) out.push(`ไม่มีที่ขยาย (ติด${crowd.name})`);
+  return out;
+}
+
+export function checkLevelUp(world, city) {
   const next = LEVELS[city.level + 1];
   if (!next) return;
-  const houses = countDone(city, 'house');
-  if (houses >= next.houses && city.villagers().length >= next.pop) {
+  if (!levelNeeds(world, city).length) {
     city.level += 1;
     if (city.level >= 2) tearDownWall(world, city, LEVELS[city.level - 1].radius);
     logEvent(world, city, 'levelup', `${city.name} เลื่อนขั้นเป็น${next.name}!`, city.hall.x, city.hall.y);
@@ -1901,7 +1920,7 @@ export function cityStats(world, city, viewer = null) {
     banner: city.banner,
     level: city.level,
     levelName: LEVELS[city.level].name,
-    next: next && { name: next.name, houses: next.houses, pop: next.pop },
+    next: next && { name: next.name, houses: next.houses, pop: next.pop, needs: levelNeeds(world, city) },
     pop: people.length,
     housing: housing(city),
     houses: countDone(city, 'house'),

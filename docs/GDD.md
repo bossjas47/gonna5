@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.25 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.26 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -31,7 +31,7 @@
 ```
 - **Seconds:** ใช้พู่กันปั้นดิน ([god-powers](features/god-powers/design.md)) · ดูชาวบ้านทำงาน ([village-sim](features/village-sim/design.md))
 - **Minutes:** บ้านใหม่เสร็จ ประชากรเพิ่ม ฮีโร่เลเวลอัป สัตว์ประหลาดบุก เปลี่ยนฤดู
-- **Session and between sessions:** เมืองเลื่อนขั้น (หมู่บ้าน → เมือง → นคร) · เซฟโลกไว้ หรือสุ่มโลกใหม่จาก seed
+- **Session and between sessions:** เมืองเลื่อนขั้น (หมู่บ้าน → เมือง → นคร → เมืองหลวง → อาณาจักร) · เซฟโลกไว้ หรือสุ่มโลกใหม่จาก seed
 
 ## Feature index
 
@@ -44,7 +44,7 @@
 | Building art (pixelfx) | implemented | MVP | อาคารยุคกลางวาดด้วย pixelfx: กระท่อมมุงจาก 3 แบบ ศาลากลางหินพร้อมหอระฆัง ตลาด ไร่ คลังสินค้า โบสถ์หิน กำแพง ประตู หอคอย งานก่อสร้าง 3 ขั้น | [design](features/building-art/design.md) |
 | Villager art (pixelfx) | implemented | MVP | ชาวบ้านวาดด้วย pixelfx: ชุดและเครื่องมือตามงาน ผู้นำผ้าคลุมแดง เดิน 4 เฟรม ทำงาน 2 เฟรม แบกของ | [design](features/villager-art/design.md) |
 | Day and night | implemented | MVP | รอบวัน 120 วิ: เช้าสว่าง เย็นอุ่น คืนมืดมีไฟหน้าต่างและคบเพลิง · ชาวบ้านทำงาน เดินเล่น นอน · ป่าเดินทะลุได้ ต้นไม้โปร่งให้มองทะลุ | [design](features/day-night/design.md) |
-| Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ ตลาด โบสถ์ และกำแพงเมือง ค้าขายกับกองคาราวาน เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
+| Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ ตลาด โบสถ์ และกำแพงเมือง ค้าขายกับกองคาราวาน เพิ่มประชากร และเลื่อนขั้นเมือง 5 ขั้น (หมู่บ้าน เมือง นคร เมืองหลวง อาณาจักร) | [design](features/village-sim/design.md) |
 | Animals and pens | implemented | MVP | วัว ม้า แกะ แพะ หมู หมี เดินกินหญ้าและออกลูกเอง · เมืองสร้างคอกขยายได้ ชาวบ้านต้อนสัตว์เข้าคอกหรือล่าเป็นอาหาร · ขี่ม้าไปทำงานไกล · หมีทำร้ายคน ชาวบ้านรวมตัวล่า | [design](features/animals/design.md) |
 | Industry and army | implemented | MVP | สายแร่เหล็ก เงิน ทอง (ทองหายาก) · โรงหลอมแร่และโรงตีเหล็ก (เครื่องมือ อาวุธเหล็ก เงินแท่ง) · ค่าบำรุงรายวันเป็นทองทุกอาคาร · ค่ายทหารขยายตามกำลังพล · เกณฑ์หรือรับอาสา · หมู่ 10 กองร้อย 50 กองพัน 200 · สั่งประจำค่าย ลาดตระเวน กระจายกำลัง ล่าสัตว์ เฝ้ากำแพง | [design](features/military/design.md) |
 | Navy | implemented | MVP | ท่าเรือ อู่ต่อเรือ · เรือเล็ก เรือประมง เรือสินค้า เรือรบ · ชาวบ้านเป็นลูกเรือ · หาปลา ค้าขายกับเมืองผู้เล่นอื่น (มีท่าจอดท่า ไม่มีจอดเทียบหาด) · เรือรบขนทหารยกพลขึ้นบกทุกชายฝั่ง เสบียงตามจำนวนคน · กองเรือ สั่งเองหรือให้ AI คุม ปกป้องน่านน้ำ · ปืนใหญ่ยิงเฉพาะผู้เล่นที่ทำสงครามกัน | [design](features/navy/design.md) |
@@ -105,6 +105,8 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.26 (2026-12-13):** [village-sim](features/village-sim/design.md): เพิ่มขั้นเมืองหลวงและอาณาจักร (รัศมี 13, 16) ต้องมีที่ว่างให้ขยาย · ค่ายทหาร เรือสินค้า ทหาร sim และหมู่บ้านลูกเพิ่มตามขั้น
+
 **0.25 (2026-12-13):** [kings](features/kings/design.md): เอาสกิลของราชาออก (D-016) · [village-sim](features/village-sim/design.md): ตอนวางอาคารเห็นภาพอาคารบนพื้นที่สีเขียว
 
 **0.24 (2026-12-13):** [multiplayer](features/multiplayer/design.md): คนที่ออก AI ดูแลเมือง กลับมาเห็นรายงาน (D-015) · [roads](features/roads/design.md): ทางดินเกิดเองและถนนหินที่ผู้เล่นปู

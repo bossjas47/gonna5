@@ -40,7 +40,7 @@ export const ARMY = {
   unrest: 3, // happiness lost per conscript, halving every day
   broke: 15, // happiness lost on a day the upkeep could not be paid in full
   desertAfter: 2, // unpaid days before soldiers start to desert (one a day)
-  barracks: { size: 2, max: 4, perTile: 3, cost: { wood: 40, stone: 20, gold: 20 }, buildTime: 18, growCost: { wood: 8, stone: 4 }, perLevel: [1, 2, 4], ring: [12, 16] },
+  barracks: { size: 2, max: 4, perTile: 3, cost: { wood: 40, stone: 20, gold: 20 }, buildTime: 18, growCost: { wood: 8, stone: 4 }, perLevel: [1, 2, 4, 6, 8], ring: [12, 16], ringOut: [2, 6] }, // RING: tiles from the hall; a town wider than that, RINGOUT past its radius
   guardSpread: 2, // soldiers holding the barracks stand within this many tiles of it
   scatter: [3, 5, 8], // radius choices for a scattered patrol (tiles)
   wait: [2, 5], // seconds a soldier holds a spot before the next
@@ -305,6 +305,11 @@ export const hitPower = (v) => (v.silvered ? INDUSTRY.silver.hit : v.arms ? INDU
 // ---------------------------------------------------------------- barracks
 
 /** Tile can be part of barracks `b` (null for a new one): free land, inside the town clear of the wall, or out past the widest ring. */
+const barracksRing = (city) => {
+  const B = ARMY.barracks;
+  return [Math.max(B.ring[0], K.radius(city) + B.ringOut[0]), Math.max(B.ring[1], K.radius(city) + B.ringOut[1])];
+};
+
 function barracksTileOk(world, city, x, y, b) {
   const m = world.map;
   if (!inBounds(m, x, y)) return false;
@@ -313,7 +318,7 @@ function barracksTileOk(world, city, x, y, b) {
   if (m.tile[i] !== T.GRASS && m.tile[i] !== T.SAND && m.tile[i] !== T.DESERT) return false;
   const d = ringDist(city.hall, x, y);
   const r = K.radius(city);
-  const [R0, R1] = ARMY.barracks.ring;
+  const [R0, R1] = barracksRing(city);
   if (!((d >= 2 && d <= r - 2) || (d >= R0 && d <= R1))) return false;
   if (world.cities.some((c) => c !== city && ringDist(c.hall, x, y) <= K.radius(c) + 2)) return false;
   for (const v of world.villagers) {
@@ -331,7 +336,7 @@ function barracksTileOk(world, city, x, y, b) {
 function findBarracksSpot(world, city) {
   const n = ARMY.barracks.size;
   const { x: hx, y: hy } = city.hall;
-  for (let r = 2; r <= ARMY.barracks.ring[1]; r++) {
+  for (let r = 2; r <= barracksRing(city)[1]; r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
