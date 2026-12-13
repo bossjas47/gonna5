@@ -62,7 +62,7 @@ Phaser 4.3 changelog before relying on it.
 - `src/art/lights.js`, `src/art/torches.js` — night lights (torch post, flame, halo) and the sky grade by hour; preview
   `npm run daynight:render` (`HOURS='6,9,13,18.5,21,0'`).
 - `src/scenes/` — `DayNight` (graded main camera + unfiltered light camera; create it first, pass lights to
-  `dayNight.light(go)`), `TerrainLayer` (streams chunks of explored land around the camera within a frame budget, partial re-bake on tile change), `FogLayer` (low-res fog canvas over the view), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
+  `dayNight.light(go)`), `TerrainLayer` (streams chunks of explored land around the camera within a frame budget, partial re-bake on tile change), `FogLayer` (low-res fog canvas over the view), `Minimap` (draws the fogged world into the UI's minimap canvas; tap/drag jumps the camera, 5 zooms), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
 - `src/art/icons.js` — UI icons: 10x10 pixel maps painted with pixelfx into 12x12 icons with an outline, shown at 2x
   as CSS classes `.i-<name>`. No emoji in the UI. Preview: `npm run icons:render`.

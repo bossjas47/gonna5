@@ -5,6 +5,7 @@ import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChi
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
 import FogLayer from './FogLayer.js';
+import Minimap from './Minimap.js';
 import { fogOf, fogAt, revealAll, knownBuildings, explored, VISIBLE, UNSEEN } from '../rules/fog.js';
 import { CHUNK } from '../terrain/bake.js';
 import DayNight from './DayNight.js';
@@ -116,6 +117,7 @@ export default class PlayScene extends Phaser.Scene {
     this.ui.setSeed(this.seed);
 
     this.setupCamera();
+    this.minimap = new Minimap(this.ui.minimap, this.world, this.me, (x, y) => this.cameras.main.centerOn(x, y));
     this.terrain.update(this.view(), Infinity); // the home ground, all at once before the first frame
     this.selectCity(this.world.cities[0]);
     this.uiTimer = 0;
@@ -915,6 +917,7 @@ export default class PlayScene extends Phaser.Scene {
     const view = this.view();
     this.terrain.update(view);
     this.fog.update(view);
+    this.minimap.update(delta / 1000, view);
     const ver = fogOf(this.world, this.me).ver;
     if (ver !== this.fogVer) { // lights of other towns shine only while someone of ours sees them
       this.fogVer = ver;

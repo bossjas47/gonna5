@@ -24,6 +24,18 @@ const PAL = {
 };
 
 const MAPS = {
+  map: [ // a folded map with a river and a red mark
+    '..........',
+    '.hhHhhHhh.',
+    '.heHhcHhh.',
+    '.eeHccHhe.',
+    '.heHcHHee.',
+    '.hhHcHhrh.',
+    '.hcHhHhhh.',
+    '.ccHhHhhh.',
+    '.hhHhhHhh.',
+    '..........',
+  ],
   pop: [
     '......FF..',
     '..ff.FFFF.',

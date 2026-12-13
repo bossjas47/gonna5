@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.19 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.20 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -49,7 +49,8 @@
 | Industry and army | implemented | MVP | สายแร่เหล็ก เงิน ทอง (ทองหายาก) · โรงหลอมแร่และโรงตีเหล็ก (เครื่องมือ อาวุธเหล็ก เงินแท่ง) · ค่าบำรุงรายวันเป็นทองทุกอาคาร · ค่ายทหารขยายตามกำลังพล · เกณฑ์หรือรับอาสา · หมู่ 10 กองร้อย 50 กองพัน 200 · สั่งประจำค่าย ลาดตระเวน กระจายกำลัง ล่าสัตว์ เฝ้ากำแพง | [design](features/military/design.md) |
 | Navy | implemented | MVP | ท่าเรือ อู่ต่อเรือ · เรือเล็ก เรือประมง เรือสินค้า เรือรบ · ชาวบ้านเป็นลูกเรือ · หาปลา ค้าขายกับเมืองผู้เล่นอื่น (มีท่าจอดท่า ไม่มีจอดเทียบหาด) · เรือรบขนทหารยกพลขึ้นบกทุกชายฝั่ง เสบียงตามจำนวนคน · กองเรือ สั่งเองหรือให้ AI คุม ปกป้องน่านน้ำ · ปืนใหญ่ยิงเฉพาะผู้เล่นที่ทำสงครามกัน | [design](features/navy/design.md) |
 | City panel | implemented | MVP | แผงรายละเอียดเมือง 7 แท็บ (ภาพรวม ทรัพยากร สัตว์ กองทัพ กองทัพเรือ ผู้นำ บันทึก) + แถบคำสั่งทหารและเรือ + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
-| Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–4x แบบพิกเซลคม มินิแมป | — |
+| Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–5x แบบพิกเซลคม (มินิแมปแยกเป็นแถวด้านล่าง) | — |
+| Minimap | implemented | MVP | แผนที่ย่อมุมขวาบน หมอก 3 ระดับ เมือง ทหาร เรือ กรอบกล้อง · แตะหรือลากเพื่อย้ายกล้อง · ซูม 5 ระดับ | [design](features/minimap/design.md) |
 | Town management | idea | MVP | โซนก่อสร้าง ลำดับงาน คลัง ภาษี และความสุข | — |
 | Heroes (RPG) | idea | MVP | ชาวบ้านบางคนกลายเป็นฮีโร่ มีเลเวล ค่าสถานะ นิสัย และอุปกรณ์ 3 ช่อง | — |
 | Monsters and combat | idea | MVP | สัตว์ประหลาดเกิดในป่าและภูเขา ต่อสู้แบบ real-time อัตโนมัติ | — |
@@ -94,6 +95,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.20 (2026-12-13):** [minimap](features/minimap/design.md): แผนที่ย่อมุมขวาบน หมอก 3 ระดับ เมือง ทหาร เรือ กรอบกล้อง แตะหรือลากเพื่อย้ายกล้อง ซูม 5 ระดับ
 **0.19 (2026-12-13):** [world-gen](features/world-gen/design.md): โลกทวีป 2000×2000 แม่น้ำ ทะเลทราย 10% โอเอซิส 7 เมือง (D-010) · [fog-of-war](features/fog-of-war/design.md): หมอก 3 ระดับ · [village-sim](features/village-sim/design.md): นาข้าวริมแม่น้ำ ([navy](features/navy/design.md), [terrain-art](features/terrain-art/design.md), [building-art](features/building-art/design.md))
 **0.18 (2026-12-13):** [navy](features/navy/design.md): ท่าเรือ อู่ต่อเรือ เรือ 4 แบบ ลูกเรือจากชาวบ้าน หาปลา ค้าขายทางทะเลกับเมืองผู้เล่นอื่น ยกพลขึ้นบก เสบียง กองเรือ ปืนใหญ่ · โลกมีหลายเมืองได้ (D-009) ([military](features/military/design.md), [village-sim](features/village-sim/design.md), [city-panel](features/city-panel/design.md), [building-art](features/building-art/design.md))
 **0.17 (2026-12-13):** [military](features/military/design.md): สายแร่เหล็ก เงิน ทอง บนภูเขา งานขุดแร่ หลอมทองและเงิน เงินใช้ขาย ทำพิธี และชุบหอก · [village-sim](features/village-sim/design.md): ลดรายได้คาราวาน ([world-gen](features/world-gen/design.md), [terrain-art](features/terrain-art/design.md), [city-panel](features/city-panel/design.md))

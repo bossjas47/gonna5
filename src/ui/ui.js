@@ -327,7 +327,9 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       </div>
       <button class="sel-mode" data-tip="ลากกรอบเลือกทหาร (หรือกด Shift ค้างแล้วลาก)">${ico('select')}</button>
       <button class="open-city" data-tip="ดูเมือง">${ico('castle')}</button>
+      <button class="map-toggle on" data-tip="แผนที่ย่อ (M): แตะหรือลากบนแผนที่เพื่อย้ายกล้อง">${ico('map')}</button>
     </div>
+    <div class="minimap"><canvas></canvas><div class="mm-zoom"><button data-mz="1" data-tip="ซูมเข้า">+</button><button data-mz="-1" data-tip="ซูมออก (ทั้งโลก)">−</button></div></div>
     <div class="orders" hidden>
       <div class="o-main">
         <span class="o-n" data-tip="ทหารที่เลือก">${ico('squad')}<b data-sel>0</b></span>
@@ -370,7 +372,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
   const sub = orders.querySelector('.o-sub');
   const sorders = $('.sorders');
   const ssub = sorders.querySelector('.o-sub');
-  for (const el of [panel, $('.topbar'), orders, sorders]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  for (const el of [panel, $('.topbar'), orders, sorders, $('.minimap')]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
   let spending = null; // ship order waiting for taps: 'move', 'patrol', 'guard', 'land' or 'trade' (choosing a town)
   sorders.addEventListener('click', (e) => {
     const el = e.target.closest('[data-sorder], [data-sgo], [data-city]');
@@ -481,6 +483,23 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
     onClose();
   });
   $('.open-city').addEventListener('click', onOpenCity);
+  const mini = $('.minimap');
+  const mapBtn = $('.map-toggle');
+  const showMap = (on) => {
+    mini.hidden = !on;
+    mapBtn.classList.toggle('on', on);
+    try { localStorage.setItem('gonna5.minimap', on ? '1' : '0'); } catch { /* private mode */ }
+  };
+  let mapPref = null;
+  try { mapPref = localStorage.getItem('gonna5.minimap'); } catch { /* private mode */ }
+  showMap(mapPref !== '0');
+  mapBtn.addEventListener('click', () => showMap(mini.hidden));
+  const onKey = (e) => {
+    if (e.key !== 'm' && e.key !== 'M') return;
+    if (e.target.closest?.('input, textarea')) return;
+    showMap(mini.hidden);
+  };
+  window.addEventListener('keydown', onKey);
 
   function render() {
     if (!last || panel.hidden) return;
@@ -554,7 +573,9 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       setTimeout(() => li.classList.add('fade'), 4500);
       setTimeout(() => li.remove(), 5200);
     },
+    minimap: mini,
     destroy() {
+      window.removeEventListener('keydown', onKey);
       root.remove();
     },
   };
