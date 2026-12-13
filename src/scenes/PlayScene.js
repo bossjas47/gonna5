@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
 import { T, idx } from '../rules/mapgen.js';
-import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, BUILDINGS } from '../rules/city.js';
+import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS } from '../rules/city.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
 import DayNight from './DayNight.js';
@@ -299,7 +299,7 @@ export default class PlayScene extends Phaser.Scene {
       }
       const p = tileToWorld(v.x, v.y);
       s.body
-        .setTexture(sheetKey(job, variant), `${s.view}-${col}`)
+        .setTexture(sheetKey(job, variant, !child && isElder(v)), `${s.view}-${col}`)
         .setFlipX(s.flip)
         .setPosition(p.x, p.y)
         .setDepth(isoDepth(v.x, v.y) + 1)

@@ -123,15 +123,16 @@ function resources(s) {
 }
 
 const portraits = new Map();
-function portraitUrl(jobKey) {
-  if (!portraits.has(jobKey)) {
+function portraitUrl(jobKey, elder) {
+  const key = `${jobKey}${elder ? '-old' : ''}`;
+  if (!portraits.has(key)) {
     const cv = document.createElement('canvas');
     cv.width = FW;
     cv.height = FH;
-    cv.getContext('2d').putImageData(new ImageData(portrait(jobKey, LEADER), FW, FH), 0, 0);
-    portraits.set(jobKey, cv.toDataURL());
+    cv.getContext('2d').putImageData(new ImageData(portrait(jobKey, LEADER, elder), FW, FH), 0, 0);
+    portraits.set(key, cv.toDataURL());
   }
-  return portraits.get(jobKey);
+  return portraits.get(key);
 }
 
 function leader(s) {
@@ -141,7 +142,7 @@ function leader(s) {
   const hi = 5 * L.level ** 2;
   return `
   <div class="leader">
-    <div class="portrait" style="--c:${BANNER_COLORS[s.banner]}" data-tip="ผู้นำของ ${esc(s.name)}"><img alt="" src="${portraitUrl(L.jobKey)}"></div>
+    <div class="portrait" style="--c:${BANNER_COLORS[s.banner]}" data-tip="ผู้นำของ ${esc(s.name)}"><img alt="" src="${portraitUrl(L.jobKey, L.elder)}"></div>
     <div class="leader-main">
       <div class="namebar"><span class="name">${esc(L.name)}</span><span class="who">${ico('crown')}</span></div>
       <div class="kv" data-tip="งานที่ทำอยู่">${ico(JOB_ICON[L.jobKey] ?? 'job')}<span>${esc(L.job)}</span></div>

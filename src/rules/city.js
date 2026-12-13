@@ -14,6 +14,8 @@ export const CARRY = 5;
 export const SEARCH_RADIUS = 24; // BFS steps a villager will walk for work
 export const BIRTH_TIME = 40; // seconds between births at 50% happiness
 export const CHILD_DAYS = 3; // days a newborn plays before it grows up and starts working
+export const ELDER_DAYS = 45; // from this age a villager is old: grey hair and a slower walk
+export const WALK_SPEED_ELDER = 0.7; // speed factor for the old
 export const LIFESPAN = [55, 75]; // days: each villager dies of old age at an age drawn from this range
 
 /** Max stock per resource: the hall's storage grows with the city level. */
@@ -67,6 +69,7 @@ export const TRAITS = {
 const TRAIT_KEYS = Object.keys(TRAITS);
 const traitOf = (v) => TRAITS[v.trait] ?? { like: {} };
 export const isChild = (v) => v.ageDays < CHILD_DAYS;
+export const isElder = (v) => v.ageDays >= ELDER_DAYS;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // ---------------------------------------------------------------- world
@@ -453,7 +456,7 @@ function walk(world, v, dt) {
   const m = world.map;
   const here = idx(m, Math.floor(v.x), Math.floor(v.y));
   const slow = m.tile[here] === T.FOREST && m.amount[here] > 0 ? WALK_SPEED_FOREST : 1;
-  let budget = WALK_SPEED * slow * dt;
+  let budget = WALK_SPEED * slow * (isElder(v) ? WALK_SPEED_ELDER : 1) * dt;
   while (budget > 0 && v.path.length) {
     const [cx, cy] = v.path[0];
     const tx = cx + 0.5;
@@ -816,6 +819,7 @@ export function cityStats(world, city) {
       ageDays: leader.ageDays,
       job: JOBS[leader.job].name,
       jobKey: leader.job,
+      elder: isElder(leader),
     },
     log: city.log.slice(0, 20),
   };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, drainEvents, cityStats, storageCap, LEVELS, bfs, clock, isWalkable, isChild, HOURS, DAY, TICK } from '../src/rules/city.js';
+import { createWorld, stepWorld, drainEvents, cityStats, storageCap, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK } from '../src/rules/city.js';
 import { T } from '../src/rules/mapgen.js';
 
 const run = (seed, minutes) => {
@@ -157,4 +157,28 @@ test('people die of old age, the city carries on and picks a new leader', () => 
   assert.ok(w.villagers.length >= 1, 'the last villager is spared');
   assert.ok(w.villagers.some((v) => v.id === c.leaderId));
   assert.equal(cityStats(w, c).died, old.length);
+});
+
+test('the old walk slower', () => {
+  const pace = (ageDays) => {
+    const w = createWorld({ seed: 1 });
+    const v = w.villagers[0];
+    v.ageDays = ageDays;
+    v.x = Math.floor(v.x) + 0.5;
+    v.y = Math.floor(v.y) + 0.5;
+    const sx = Math.floor(v.x), sy = Math.floor(v.y);
+    const path = bfs(w, sx, sy, (x, y) => Math.abs(x - sx) + Math.abs(y - sy) >= 6, 20).path;
+    // walk the same path (same seed, same start), counting ticks
+    let ticks = 0;
+    v.phase = 'stroll';
+    v.path = path.slice(1);
+    while (v.path.length && ticks < 500) {
+      stepWorld(w, TICK);
+      ticks++;
+    }
+    return { ticks, elder: isElder(v) };
+  };
+  const young = pace(20), old = pace(ELDER_DAYS);
+  assert.ok(!young.elder && old.elder);
+  assert.ok(old.ticks > young.ticks * 1.3, `old ${old.ticks} ticks vs young ${young.ticks}`);
 });

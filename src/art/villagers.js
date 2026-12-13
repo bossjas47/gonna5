@@ -28,6 +28,7 @@ const P = {
     ramp(['#08080a', '#111114', '#1b1b1f', '#26262b']),
     ramp(['#140b07', '#2a160d', '#3c2113', '#4d2d1a']),
   ],
+  grey: ramp(['#26262a', '#646260', '#86837e', '#aaa69e']), // an elder's hair and beard
   hose: ramp(['#0c0b0b', '#1a1714', '#24201b', '#2e2922']),
   boot: ramp(['#060504', '#0e0b09', '#16110d', '#1e1812']),
   tunic: {
@@ -133,7 +134,7 @@ function pose(job, col) {
 
 // ---------------------------------------------------------------- the figure
 
-function figure(job, variant, view, col) {
+function figure(job, variant, view, col, elder = false) {
   const child = job === CHILD;
   // a child is about 2/3 as tall with narrower shoulders; the head shrinks less
   const kx = child ? 0.85 : 1, ky = child ? 0.62 : 1;
@@ -143,7 +144,7 @@ function figure(job, variant, view, col) {
   const leader = variant === LEADER;
   const look = variant % 3;
   const skin = P.skin[look];
-  const hair = P.hair[(look + (job.length % 2)) % 3];
+  const hair = elder ? P.grey : P.hair[(look + (job.length % 2)) % 3];
   const tunic = P.tunic[job] ?? P.tunic.idle;
   const pz = pose(job, col);
   const back = view === 1;
@@ -262,7 +263,7 @@ function figure(job, variant, view, col) {
       return null;
     }));
   }
-  const hooded = job === 'stone' && !leader;
+  const hooded = job === 'stone' && !leader && !elder; // an elder miner's hood is down so the grey shows
   const headPart = custom(skin, (x, y) => {
     const u = (x - head[0]) / hr, v = (y - head[1]) / hr;
     if (u * u + v * v > 1) return null;
@@ -278,8 +279,11 @@ function figure(job, variant, view, col) {
       // hair / hood coverage: the top and back of the head, or the whole head from behind
       let covered;
       if (hooded) covered = back || u < -0.05 || v < -0.35 || v > 0.75;
+      else if (elder) covered = back || v < -0.25 + u * 0.2 || (u < -0.3 && v < 0.65); // fuller grey hair
       else covered = back || v < -0.45 + u * 0.25 || (u < -0.45 && v < 0.5);
       if (covered) return { pal: hooded ? tunic : hair, step: hooded ? step : Math.min(step, 2) };
+      // an elder's beard: a short grey chin
+      if (elder && !back && v > 0.6 && u > -0.2 && u < 0.7) return { pal: P.grey, step: 1 };
       // the face: one dark eye on the facing side, a darker jaw line
       if (!back && Math.floor(x) === Math.floor(head[0] + 1) && Math.floor(y) === Math.floor(head[1])) return { pal: skin, step: 0 };
       return { pal: skin, step: v > 0.55 ? 1 : step };
@@ -352,8 +356,8 @@ function figure(job, variant, view, col) {
   return { parts, feet };
 }
 
-function paintFrame(job, variant, view, col) {
-  const { parts, feet } = figure(job, variant, view, col);
+function paintFrame(job, variant, view, col, elder = false) {
+  const { parts, feet } = figure(job, variant, view, col, elder);
   const frame = createFrame(FW, FH);
   const p = painterFor(frame);
   p.place(0, 0);
@@ -389,25 +393,30 @@ function outline(rgba, w, h) {
   }
 }
 
-/** Sheet name for a job and variant (variant LEADER is the leader's outfit). */
-export const sheetKey = (job, variant) => `vil-${job}-${variant}`;
+/** Sheet name for a job and variant (variant LEADER is the leader's outfit); elders have grey hair and a beard. */
+export const sheetKey = (job, variant, elder = false) => `vil-${job}-${variant}${elder ? '-old' : ''}`;
 
 /**
  * Every villager sheet: { [key]: { w, h, rgba } }, each 2 rows (front, back) x NCOLS frames of FW x FH.
  */
 export function makeVillagers() {
   const out = {};
-  for (const job of JOB_KEYS) for (let variant = 0; variant <= LEADER; variant++) out[sheetKey(job, variant)] = sheet(job, variant);
+  for (const job of JOB_KEYS) {
+    for (let variant = 0; variant <= LEADER; variant++) {
+      out[sheetKey(job, variant)] = sheet(job, variant);
+      out[sheetKey(job, variant, true)] = sheet(job, variant, true);
+    }
+  }
   for (let variant = 0; variant < VARIANTS; variant++) out[sheetKey(CHILD, variant)] = sheet(CHILD, variant);
   return out;
 }
 
-function sheet(job, variant) {
+function sheet(job, variant, elder = false) {
   const w = FW * NCOLS, h = FH * 2;
   const rgba = new Uint8ClampedArray(w * h * 4);
   for (let view = 0; view < 2; view++) {
     for (let col = 0; col < NCOLS; col++) {
-      const f = paintFrame(job, variant, view, col);
+      const f = paintFrame(job, variant, view, col, elder);
       for (let y = 0; y < FH; y++) rgba.set(f.subarray(y * FW * 4, (y + 1) * FW * 4), ((view * FH + y) * w + col * FW) * 4);
     }
   }
@@ -421,6 +430,6 @@ export function frameBob(col) {
 }
 
 /** One front-facing idle frame (FW x FH RGBA), e.g. for the leader's portrait in the UI. */
-export function portrait(job, variant) {
-  return paintFrame(JOB_KEYS.includes(job) ? job : 'idle', variant, 0, COLS.idle);
+export function portrait(job, variant, elder = false) {
+  return paintFrame(JOB_KEYS.includes(job) ? job : 'idle', variant, 0, COLS.idle, elder);
 }
