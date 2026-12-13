@@ -10,6 +10,7 @@ export const FOG = {
   villager: 4,
   soldier: 8,
   ship: 8,
+  king: 9,
 };
 export const UNSEEN = 0, EXPLORED = 1, VISIBLE = 2;
 
@@ -100,6 +101,7 @@ export function updateFog(world, city) {
     light(world, f, v.x, v.y, v.soldier ? FOG.soldier : FOG.villager);
   }
   for (const s of world.ships ?? []) if (ids.has(s.cityId)) light(world, f, s.x, s.y, FOG.ship);
+  for (const k of world.kings ?? []) if (!k.dead && ids.has(k.cityId)) light(world, f, k.x, k.y, FOG.king);
   // other towns' buildings in sight: remember them as they are; forget those gone from a tile in sight
   const m = world.map;
   for (const o of world.cities) {

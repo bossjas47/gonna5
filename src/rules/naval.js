@@ -4,6 +4,7 @@
 // soldiers and land them anywhere on a coast. Ships at sea eat from the supplies they took on board.
 // Ships sail alone or in fleets, by the player's orders or on their own (auto).
 // No Phaser here; city.js binds the helpers it shares (see bindNaval).
+import { dist } from './iso.js';
 import { astar } from './path.js';
 import { T, idx, inBounds } from './mapgen.js';
 import { Rng } from './rng.js';
@@ -142,7 +143,7 @@ export function nearestSea(world, x, y, r = 12, ok = () => true) {
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const nx = x + dx, ny = y + dy;
     if (!isSea(world, nx, ny) || !ok(nx, ny)) continue;
-    const d = Math.hypot(dx, dy);
+    const d = dist(dx, dy);
     if (d < bd) { bd = d; best = { x: nx, y: ny }; }
   }
   return best;
@@ -212,7 +213,7 @@ function berthsOf(world, dock) {
   const out = [];
   for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
     const x = dock.x + dx, y = dock.y + dy;
-    if (isSea(world, x, y)) out.push({ x, y, d: Math.hypot(dx, dy) });
+    if (isSea(world, x, y)) out.push({ x, y, d: dist(dx, dy) });
   }
   out.sort((a, b) => a.d - b.d);
   return (dock.berths = out.slice(0, NAVAL.berths));
@@ -335,7 +336,7 @@ const aboard = (s) => s.crew.length + s.troops.length;
 const crewReady = (s) => s.crew.length >= shipDef(s).crew;
 const atHome = (world, city, s) =>
   s.phase === 'moored' || atBerth(world, city, s) ||
-  [harborOf(city), shipyardOf(city)].some((b) => b && Math.hypot(s.x - b.dock.x - 0.5, s.y - b.dock.y - 0.5) < 1.5);
+  [harborOf(city), shipyardOf(city)].some((b) => b && dist(s.x - b.dock.x - 0.5, s.y - b.dock.y - 0.5) < 1.5);
 
 /** Plan tick: ships short of hands call villagers to the quay (never soldiers, the leader, children or elders). */
 function callCrew(world, city) {
@@ -370,7 +371,7 @@ export function stepBoarding(world, city, v, dt) {
   if (v.phase !== 'toShip') v.phase = 'toShip';
   const sx = Math.floor(s.x), sy = Math.floor(s.y);
   const near = Math.abs(Math.floor(v.x) - sx) <= 1 && Math.abs(Math.floor(v.y) - sy) <= 1;
-  const yard = [harborOf(city), shipyardOf(city)].find((b) => b && Math.hypot(b.dock.x - sx, b.dock.y - sy) < 4);
+  const yard = [harborOf(city), shipyardOf(city)].find((b) => b && dist(b.dock.x - sx, b.dock.y - sy) < 4);
   const byQuay = yard && Math.abs(Math.floor(v.x) - yard.x) <= 1 && Math.abs(Math.floor(v.y) - yard.y) <= 1;
   if (near || byQuay) {
     board(world, city, v, s);
@@ -465,7 +466,7 @@ export function setTroops(world, city, s, n) {
   }
   const free = world.villagers
     .filter((v) => v.cityId === city.id && v.soldier && !v.aboard && !v.boarding && v.order?.kind !== 'wall')
-    .sort((p, q) => Math.hypot(p.x - s.x, p.y - s.y) - Math.hypot(q.x - s.x, q.y - s.y));
+    .sort((p, q) => dist(p.x - s.x, p.y - s.y) - dist(q.x - s.x, q.y - s.y));
   embarkSoldiers(world, city, s, free.slice(0, n - s.troops.length).map((v) => v.id));
 }
 
@@ -606,7 +607,7 @@ function moveAlong(s, dt) {
   while (budget > 0 && s.path.length) {
     const [cx, cy] = s.path[0];
     const tx = cx + 0.5, ty = cy + 0.5;
-    const d = Math.hypot(tx - s.x, ty - s.y);
+    const d = dist(tx - s.x, ty - s.y);
     if (Math.abs(tx - s.x) > 1e-3 || Math.abs(ty - s.y) > 1e-3) s.dir = tx - s.x - (ty - s.y) >= 0 ? 1 : -1; // screen right or left
     if (d <= budget) {
       s.x = tx;
@@ -749,7 +750,7 @@ function fishSpot(world, city, s) {
     if (!inBounds(m, x, y) || !isSea(world, x, y)) continue;
     const i = idx(m, x, y);
     if (m.fish[i] < 2 || taken.has(i)) continue;
-    const d = Math.hypot(x - s.x, y - s.y) + Math.hypot(dx, dy) * 0.5;
+    const d = dist(x - s.x, y - s.y) + dist(dx, dy) * 0.5;
     if (d < bd) { bd = d; best = { x, y, i }; }
   }
   return best;
@@ -839,7 +840,7 @@ function thinkTrade(world, city, s) {
 export const voyageDays = (s, len) => (2 * len) / (shipDef(s).speed * K.DAY) + 0.5;
 /** A trading partner within a voyage's reach as the crow flies (routes wind: × NAVAL.trade.wind). */
 export const inTradeReach = (world, a, b, kind = 'merchant') =>
-  Math.hypot(a.hall.x - b.hall.x, a.hall.y - b.hall.y) * NAVAL.trade.wind <= ((NAVAL.maxDays - 0.5) * NAVAL.ships[kind].speed * K.DAY) / 2;
+  dist(a.hall.x - b.hall.x, a.hall.y - b.hall.y) * NAVAL.trade.wind <= ((NAVAL.maxDays - 0.5) * NAVAL.ships[kind].speed * K.DAY) / 2;
 
 function bestPartner(world, city, s) {
   let best = null, bv = 0;
@@ -848,7 +849,7 @@ function bestPartner(world, city, s) {
     if (!quayOf(world, to, s)) continue;
     let v = 0;
     for (const k of NAVAL.trade.goods) v += sellPrice(to, k);
-    v /= 1 + Math.hypot(to.hall.x - city.hall.x, to.hall.y - city.hall.y) / 40;
+    v /= 1 + dist(to.hall.x - city.hall.x, to.hall.y - city.hall.y) / 40;
     if (v > bv) { bv = v; best = to; }
   }
   return best;
@@ -981,7 +982,7 @@ function hostileNear(world, s, r) {
   let best = null, bd = r;
   for (const o of world.ships ?? []) {
     if (o === s || !atWar(world, me, playerOf(world, o))) continue;
-    const d = Math.hypot(o.x - s.x, o.y - s.y);
+    const d = dist(o.x - s.x, o.y - s.y);
     if (d <= bd) { bd = d; best = o; }
   }
   return best;

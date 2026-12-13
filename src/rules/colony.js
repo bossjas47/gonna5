@@ -5,6 +5,7 @@
 // settles down; left standing, it breaks away as a town of a new player.
 // No Phaser; city.js binds the helpers it shares (see bindColony).
 import { Rng } from './rng.js';
+import { dist } from './iso.js';
 import { T, idx, inBounds } from './mapgen.js';
 import { soldiersOf, rise, COMBAT } from './military.js';
 import { relation } from './kingdom.js';
@@ -50,8 +51,12 @@ function colonySite(world, capital) {
   const [r0, r1] = COLONY.ring;
   let best = null;
   for (let t = 0; t < 500; t++) {
-    const a = rng.next() * Math.PI * 2, d = r0 + rng.next() * (r1 - r0);
-    const x = Math.round(capital.hall.x + Math.cos(a) * d), y = Math.round(capital.hall.y + Math.sin(a) * d);
+    let ux = rng.next() * 2 - 1, uy = rng.next() * 2 - 1; // a direction (exact math only: see iso.js dist)
+    const n = dist(ux, uy) || 1;
+    ux /= n;
+    uy /= n;
+    const d = r0 + rng.next() * (r1 - r0);
+    const x = Math.round(capital.hall.x + ux * d), y = Math.round(capital.hall.y + uy * d);
     if (x < 6 || y < 6 || x >= m.w - 6 || y >= m.h - 6) continue;
     if (m.tile[idx(m, x, y)] !== T.GRASS) continue;
     if (world.cities.some((c) => ring(c.hall, x, y) < COLONY.gap)) continue;

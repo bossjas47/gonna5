@@ -1,6 +1,7 @@
 // Animals: wild herds that graze and breed, pens a city builds and enlarges, herders who lead wild animals
 // home, hunters who bring meat back, bears that attack people (and the townsfolk who band together to drive
 // them off), and horses people ride on long trips. No Phaser here; city.js binds the helpers it shares.
+import { dist } from './iso.js';
 import { T, idx, inBounds, WORLD } from './mapgen.js';
 import { Rng } from './rng.js';
 
@@ -143,7 +144,7 @@ function walkPath(a, speed, dt) {
   while (budget > 0 && a.path.length) {
     const [cx, cy] = a.path[0];
     const tx = cx + 0.5, ty = cy + 0.5;
-    const d = Math.hypot(tx - a.x, ty - a.y);
+    const d = dist(tx - a.x, ty - a.y);
     if (d <= budget) {
       a.x = tx;
       a.y = ty;
@@ -180,7 +181,7 @@ function graze(world, a, dt) {
 /** Inside a pen: straight to a random spot within the fence, then wait. */
 function mill(world, a, pen, dt) {
   if (a.goal) {
-    const d = Math.hypot(a.goal[0] - a.x, a.goal[1] - a.y);
+    const d = dist(a.goal[0] - a.x, a.goal[1] - a.y);
     const step = SPECIES[a.species].speed * 0.7 * dt;
     if (d <= step) {
       a.x = a.goal[0];
@@ -229,7 +230,7 @@ export function trailPoint(trail, back) {
   let left = back;
   while (i > 0) {
     const [px, py] = trail[i - 1];
-    const d = Math.hypot(x - px, y - py);
+    const d = dist(x - px, y - py);
     if (d >= left) {
       const k = left / d;
       return { x: x + (px - x) * k, y: y + (py - y) * k, dx: x - px, dy: y - py };
@@ -247,7 +248,7 @@ export function trailPoint(trail, back) {
 function followTrail(v) {
   v.trail ??= [[v.x, v.y]];
   const last = v.trail[v.trail.length - 1];
-  if (Math.hypot(v.x - last[0], v.y - last[1]) >= 0.1) {
+  if (dist(v.x - last[0], v.y - last[1]) >= 0.1) {
     v.trail.push([v.x, v.y]);
     if (v.trail.length > 20) v.trail.shift();
   }
@@ -276,7 +277,7 @@ function bearStep(world, a, dt) {
   const B = ANIMAL.bear;
   if (a.targetId) {
     const v = byId(world.villagers, a.targetId);
-    const d = v ? Math.hypot(v.x - a.x, v.y - a.y) : Infinity;
+    const d = v ? dist(v.x - a.x, v.y - a.y) : Infinity;
     a.chaseT += dt;
     if (!v || v.phase === 'sleep' || a.chaseT > B.giveUp || d > B.leash) {
       a.targetId = 0;
@@ -313,7 +314,7 @@ function bearStep(world, a, dt) {
   let best = null, bd = B.sense;
   for (const v of world.villagers) {
     if (v.phase === 'sleep' || v.phase === 'onWall') continue; // indoors, or up out of reach
-    const d = Math.hypot(v.x - a.x, v.y - a.y);
+    const d = dist(v.x - a.x, v.y - a.y);
     if (d < bd) { best = v; bd = d; }
   }
   if (best) {
@@ -342,7 +343,7 @@ function rallyPosse(world) {
       const free = city.villagers()
         .filter((v) => !K.isChild(v) && !v.posse && v.hp > ANIMAL.bear.retreat && !['sleep', 'toBed', 'toPen', 'onWall', 'toPost'].includes(v.phase))
         // soldiers answer first (armed ones before the rest), then the nearest townsfolk
-        .sort((p, q) => rank(q) - rank(p) || Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))
+        .sort((p, q) => rank(q) - rank(p) || dist(p.x - a.x, p.y - a.y) - dist(q.x - a.x, q.y - a.y))
         .slice(0, B.posse - on);
       for (const v of free) K.sendHunter(world, city, v, a);
       if (!a.alerted && free.length) {
@@ -586,7 +587,7 @@ export function dropAnimal(world, v) {
 export function arriveAtAnimal(world, city, v) {
   const a = byId(world.animals, v.animal);
   if (!a || a.state !== 'wild') return 'lost';
-  if (Math.hypot(a.x - v.x, a.y - v.y) <= 1.5) return 'work';
+  if (dist(a.x - v.x, a.y - v.y) <= 1.5) return 'work';
   v.chase = (v.chase ?? 0) + 1;
   if (v.chase > (v.posse ? 15 : 4)) return 'lost';
   const [tx, ty] = tileOf(a);
@@ -605,7 +606,7 @@ export function arriveAtAnimal(world, city, v) {
 export function workOnAnimal(world, city, v, dt, speed) {
   const a = byId(world.animals, v.animal);
   if (!a || a.state !== 'wild') return 'lost';
-  if (Math.hypot(a.x - v.x, a.y - v.y) > 1.6) return 'chase';
+  if (dist(a.x - v.x, a.y - v.y) > 1.6) return 'chase';
   v.workT -= dt;
   if (v.workT > 0) return null;
   if (v.job === 'herd') {

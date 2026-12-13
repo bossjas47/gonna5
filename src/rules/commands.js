@@ -1,0 +1,102 @@
+// Every action a player takes goes through applyCommand: offline it runs at once, online the room server orders
+// everyone's commands into turns and each machine applies the same commands at the same tick (lockstep), so the
+// worlds never drift. A command names its player (`p`, set by the server); it may only touch that player's own
+// towns, soldiers and ships. Returns a result for the player who sent it: { why } when it was refused, plus extras.
+import { foundPlayerTown, playerBuild, setAutoBuild } from './city.js';
+import { setDraft, orderSoldiers } from './military.js';
+import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFleet, disbandFleet } from './naval.js';
+import { declareWar, offerPeace, sendGift } from './kingdom.js';
+import { setTribute, aidColony } from './colony.js';
+import { kingOf, steerKing, castSkill, RACES } from './king.js';
+
+const num = (x, d = 0) => (Number.isFinite(Number(x)) ? Number(x) : d);
+const ids = (a) => (Array.isArray(a) ? a.slice(0, 2000).map((x) => num(x)) : []);
+
+/** The town `id` if player p owns it; else p's first town. */
+function own(world, p, id) {
+  const c = world.cities.find((o) => o.id === num(id) && (o.player ?? 0) === p);
+  return c ?? world.cities.find((o) => (o.player ?? 0) === p && !o.parent) ?? null;
+}
+
+export function applyCommand(world, cmd) {
+  const p = num(cmd.p);
+  const city = own(world, p, cmd.city);
+  switch (cmd.c) {
+    case 'join': {
+      if (world.cities.some((o) => (o.player ?? 0) === p)) return {};
+      const race = RACES[cmd.race] ? cmd.race : 'human';
+      const town = foundPlayerTown(world, p, String(cmd.name ?? '').slice(0, 24) || `ผู้เล่น ${p + 1}`, race);
+      return town ? { town: town.id } : { why: 'แผนที่เต็มแล้ว ไม่มีที่ตั้งเมือง' };
+    }
+    case 'speed':
+      world.speed = Math.max(0, Math.min(5, Math.floor(num(cmd.s, 1))));
+      return {};
+    case 'kin': {
+      const k = kingOf(world, p);
+      if (k && !k.dead) steerKing(k, num(cmd.mx), num(cmd.my), !!cmd.atk);
+      return {};
+    }
+    case 'ksk': {
+      const k = kingOf(world, p);
+      return k ? { why: castSkill(world, k, num(cmd.i) ? 1 : 0, num(cmd.ax, k.fx), num(cmd.ay, k.fy)) } : { why: 'ยังไม่มีราชา' };
+    }
+  }
+  if (!city) return { why: 'ยังไม่มีเมือง' };
+  switch (cmd.c) {
+    case 'draft':
+      setDraft(world, city, { target: cmd.target === undefined ? undefined : Math.max(0, Math.min(800, num(cmd.target))), mode: cmd.mode === 'draft' || cmd.mode === 'volunteer' ? cmd.mode : undefined });
+      return {};
+    case 'order':
+      return { n: orderSoldiers(world, city, ids(cmd.ids), sanitizeOrder(cmd.o)) };
+    case 'ships':
+      return { n: orderShips(world, city, ids(cmd.ids), sanitizeOrder(cmd.o)) };
+    case 'navy': {
+      const ship = (id) => world.ships.find((s) => s.id === num(id) && s.cityId === city.id);
+      if (cmd.act === 'build') return { why: queueShip(world, city, String(cmd.a)) };
+      if (cmd.act === 'cancel') cancelShip(world, city, num(cmd.a));
+      else if (cmd.act === 'troops') { const s = ship(cmd.a); if (s) setTroops(world, city, s, s.troops.length + num(cmd.b)); }
+      else if (cmd.act === 'supply') { const s = ship(cmd.a); if (s) setSupplyDays(world, city, s, s.supplyDays + num(cmd.b)); }
+      else if (cmd.act === 'disband') disbandFleet(city, num(cmd.a));
+      else if (cmd.act === 'mkfleet') { const f = createFleet(world, city, ids(cmd.ids)); return f ? { fleet: { name: f.name, n: f.ids.length } } : {}; }
+      return {};
+    }
+    case 'build':
+      return { why: playerBuild(world, city, String(cmd.type), Math.floor(num(cmd.x)), Math.floor(num(cmd.y))) };
+    case 'auto':
+      setAutoBuild(city, !!cmd.on);
+      return {};
+    case 'diplo': {
+      const other = world.cities.find((o) => o.id === num(cmd.target));
+      if (!other) return { why: 'ไม่พบเมืองนั้น' };
+      const why = cmd.act === 'war' ? declareWar(world, city, other) : cmd.act === 'peace' ? offerPeace(world, city, other) : cmd.act === 'gift' ? sendGift(world, city, other) : 'ทำไม่ได้';
+      return { why };
+    }
+    case 'tribute':
+    case 'aid': {
+      const colony = world.cities.find((o) => o.id === num(cmd.colony) && o.parent && world.cities.find((c) => c.id === o.parent)?.player === p);
+      if (!colony) return { why: 'ไม่ใช่หมู่บ้านลูกของเรา' };
+      return { why: cmd.c === 'tribute' ? setTribute(world, colony, num(cmd.rate)) : aidColony(world, colony) };
+    }
+  }
+  return { why: 'ไม่รู้จักคำสั่งนี้' };
+}
+
+/** Only the fields an order may carry, as numbers and short arrays. */
+function sanitizeOrder(o = {}) {
+  const out = { kind: String(o.kind ?? 'guard') };
+  for (const k of ['x', 'y', 'r', 'cityId']) if (o[k] !== undefined) out[k] = num(o[k]);
+  if (Array.isArray(o.route)) out.route = o.route.slice(0, 8).map((pt) => [Math.floor(num(pt?.[0])), Math.floor(num(pt?.[1]))]);
+  return out;
+}
+
+/** A checksum of the parts of the world most likely to drift (positions, health, stores): machines in a room compare it. */
+export function worldHash(world) {
+  let h = 2166136261 >>> 0;
+  const add = (n) => { h = Math.imul(h ^ (Math.round(n * 1000) | 0), 16777619) >>> 0; };
+  add(world.time); add(world.villagers.length); add(world.animals.length); add(world.nextId);
+  for (const v of world.villagers) { add(v.id); add(v.x); add(v.y); add(v.hp ?? 0); }
+  for (const k of world.kings ?? []) { add(k.id); add(k.x); add(k.y); add(k.hp); add(k.xp); }
+  for (const c of world.cities) for (const r of ['food', 'wood', 'stone', 'gold']) add(c.res[r] ?? 0);
+  for (const s of world.ships ?? []) { add(s.id); add(s.x); add(s.y); }
+  return h >>> 0;
+}

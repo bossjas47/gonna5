@@ -4,6 +4,7 @@
 // it, defends its own, and sues for peace when the war drags on or goes badly. The human player sees all of this
 // and answers it (declare war, offer peace, accept an offer, send a gift).
 // No Phaser; city.js binds the helpers it shares (see bindKingdom).
+import { dist } from './iso.js';
 import { Rng } from './rng.js';
 import { ARMY, setDraft, soldiersOf, orderSoldiers } from './military.js';
 import { NAVAL, queueShip, atWar, inTradeReach } from './naval.js';
@@ -53,7 +54,7 @@ const rngOf = (world) => (world.kingdomRng ??= new Rng(world.seed * 6151 + 73));
 const playerOf = (city) => city.player ?? 0;
 export const isHuman = (world, city) => (world.humans ?? [0]).includes(playerOf(city));
 const key = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
-const hallDist = (a, b) => Math.hypot(a.hall.x - b.hall.x, a.hall.y - b.hall.y);
+const hallDist = (a, b) => dist(a.hall.x - b.hall.x, a.hall.y - b.hall.y);
 
 /** The relation between the players of towns a and b (made on first use). */
 export function relation(world, a, b) {

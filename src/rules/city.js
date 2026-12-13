@@ -1,9 +1,11 @@
 // City development sim: villagers gather, build and grow their city on their own.
 // Plain module, no Phaser: the scene reads this state, draws it and calls stepWorld().
+import { dist } from './iso.js';
 import { Rng } from './rng.js';
 import { generateMap, T, idx, inBounds, NODE_AMOUNT, WORLD } from './mapgen.js';
 import { scratch, astar } from './path.js';
-import { bindFog, stepFog } from './fog.js';
+import { bindFog, stepFog, fogOf } from './fog.js';
+import { bindKing, stepKings, crownKing, KING } from './king.js';
 import { bindKingdom, govern, kingdomEndOfDay, noteTrade, countLoss, countPlunder, diplomacyStats, foreignStats } from './kingdom.js';
 import { townName, personName } from './names.js';
 import { bindColony, colonyEndOfDay, stepUprising, tributeMood, colonyStats } from './colony.js';
@@ -157,6 +159,7 @@ export function createWorld({ seed = 1, w = 48, h = 48, cities = 1, ai = true } 
     saplings: new Map(), // tile index -> days of growth left (the tile stays grass until it is a tree)
     cities: [],
     villagers: [],
+    kings: [], // each player's own character (king.js)
     events: [], // events since the scene last drained them
     tileChanges: [], // tiles whose look changed (tree cut, bush picked)
   };
@@ -219,7 +222,7 @@ function findCitySite(world) {
       }
       const cx = x - m.w / 2;
       const cy = y - m.h / 2;
-      score -= Math.hypot(cx, cy) * 0.5; // prefer the middle of the island
+      score -= dist(cx, cy) * 0.5; // prefer the middle of the island
       if (world.cities.some((c) => Math.max(Math.abs(c.hall.x - x), Math.abs(c.hall.y - y)) < CITY_GAP)) continue; // room for each town
       if (!best || score > best.score) best = { x, y, score };
     }
@@ -277,7 +280,7 @@ function findWorldSite(world) {
   for (let gap = gap0; gap >= CITY_GAP; gap *= 0.8) {
     let best = null;
     for (const c of cands) {
-      if (world.cities.some((o) => Math.hypot(o.hall.x - c.x, o.hall.y - c.y) < gap)) continue;
+      if (world.cities.some((o) => dist(o.hall.x - c.x, o.hall.y - c.y) < gap)) continue;
       if (!best || c.score > best.score) best = c;
     }
     if (best) return best;
@@ -1078,12 +1081,12 @@ function walk(world, v, dt) {
   const m = world.map;
   const here = idx(m, Math.floor(v.x), Math.floor(v.y));
   const slow = m.tile[here] === T.FOREST && m.amount[here] > 0 ? WALK_SPEED_FOREST : m.tile[here] === T.WATER ? WADE_SPEED : 1;
-  let budget = WALK_SPEED * slow * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * dt;
+  let budget = WALK_SPEED * slow * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * (v.slowT > 0 ? KING.slow : 1) * dt;
   while (budget > 0 && v.path.length) {
     const [cx, cy] = v.path[0];
     const tx = cx + 0.5;
     const ty = cy + 0.5;
-    const d = Math.hypot(tx - v.x, ty - v.y);
+    const d = dist(tx - v.x, ty - v.y);
     if (d <= budget) {
       v.x = tx;
       v.y = ty;
@@ -1200,6 +1203,7 @@ function goHome(world, city, v) {
 
 function stepVillager(world, city, v, dt) {
   if (v.aboard) return; // at sea: the ship carries them (naval.js)
+  if (v.stunT > 0) return; // knocked down by a king's skill
   if (v.boarding && stepBoarding(world, city, v, dt)) return;
   if (v.soldier && stepSoldier(world, city, v, dt)) return;
   switch (v.phase) {
@@ -1467,6 +1471,40 @@ export const RES_NAME = { food: 'อาหาร', wood: 'ไม้', stone: '�
 
 bindFog({ radius: (city) => LEVELS[city.level].radius });
 
+bindKing({
+  nearestWalkable: (...a) => nearestWalkable(...a),
+  isWalkable: (...a) => isWalkable(...a),
+  logEvent: (...a) => logEvent(...a),
+  gain: (...a) => gain(...a),
+  stopJob: (...a) => stopJob(...a),
+  countLoss: (...a) => countLoss(...a),
+  killVillager(world, city, v, text) {
+    logEvent(world, city, 'death', text, Math.floor(v.x), Math.floor(v.y));
+    removeVillager(world, city, v);
+  },
+  radius: (city) => LEVELS[city.level].radius,
+  SPECIES,
+  ANIMAL,
+  WADE_SPEED,
+});
+
+/**
+ * A player joins a multiplayer world: their town goes up on the next free site (the same one on every machine, the
+ * sim being deterministic) and their king stands by the hall. Returns the town, or null when the map is full.
+ */
+export function foundPlayerTown(world, player, name, race) {
+  const site = findCitySite(world);
+  if (!site) return null;
+  const city = foundCity(world, site.x, site.y, 6);
+  city.player = player;
+  city.owner = name;
+  world.humans ??= [];
+  if (!world.humans.includes(player)) world.humans.push(player);
+  fogOf(world, city);
+  crownKing(world, city, name, race);
+  return city;
+}
+
 bindColony({
   landPath: (...a) => landPath(...a),
   foundCity: (...a) => foundCity(...a),
@@ -1670,7 +1708,7 @@ function stepCaravans(world, dt) {
     while (budget > 0 && c.path.length) {
       const [px, py] = c.path[0];
       const tx = px + 0.5, ty = py + 0.5;
-      const d = Math.hypot(tx - c.x, ty - c.y);
+      const d = dist(tx - c.x, ty - c.y);
       if (d <= budget) {
         c.x = tx;
         c.y = ty;
@@ -1683,7 +1721,7 @@ function stepCaravans(world, dt) {
       }
     }
     const last = c.trail[c.trail.length - 1];
-    if (Math.hypot(c.x - last[0], c.y - last[1]) >= 0.1) {
+    if (dist(c.x - last[0], c.y - last[1]) >= 0.1) {
       c.trail.push([c.x, c.y]);
       if (c.trail.length > 40) c.trail.shift();
     }
@@ -1724,6 +1762,7 @@ function tick(world) {
   stepCaravans(world, TICK);
   stepShips(world, TICK);
   stepAnimals(world, TICK);
+  stepKings(world, TICK);
   stepFog(world, TICK);
   for (const v of world.villagers) {
     const city = world.cities.find((c) => c.id === v.cityId);
@@ -1798,6 +1837,11 @@ export function stepWorld(world, dt) {
     world.acc -= TICK;
     tick(world);
   }
+}
+
+/** Exactly n sim steps: the lockstep turn (n = world.speed) and the replay of a room's log use this, not stepWorld. */
+export function stepTicks(world, n) {
+  for (let i = 0; i < n; i++) tick(world);
 }
 
 export function drainEvents(world) {

@@ -3,6 +3,8 @@
 // them; the player drafts or calls for volunteers, and orders soldiers (picked by squad, company or a drag box) to
 // hold the barracks, patrol a fixed route, scatter over an area, hunt, or stand watch on the town wall.
 // No Phaser here; city.js binds the helpers it shares (see bindMilitary).
+import { dist } from './iso.js';
+import { soldierVsKing, hurtKing, KING, RACES } from './king.js';
 import { T, idx, inBounds, ORE, ORE_KINDS } from './mapgen.js';
 import { Rng } from './rng.js';
 import { findAnimalWork, huntBear, dismount } from './animals.js';
@@ -522,7 +524,7 @@ function copyOrder(o, v) {
     // start at the nearest point of the route
     let best = 0, bd = Infinity;
     o.route.forEach(([x, y], i) => {
-      const d = Math.hypot(x + 0.5 - v.x, y + 0.5 - v.y);
+      const d = dist(x + 0.5 - v.x, y + 0.5 - v.y);
       if (d < bd) { bd = d; best = i; }
     });
     c.route = o.route.map((p) => [...p]);
@@ -742,7 +744,7 @@ function thinkAttack(world, city, v, o) {
 
 /** At the enemy hall with nobody left to stop them: take a share of the treasury and the granary, then go home. */
 function plunder(world, city, v, foe, o) {
-  const guards = world.villagers.some((u) => u.cityId === foe.id && u.soldier && !u.aboard && Math.hypot(u.x - v.x, u.y - v.y) <= COMBAT.sight);
+  const guards = world.villagers.some((u) => u.cityId === foe.id && u.soldier && !u.aboard && dist(u.x - v.x, u.y - v.y) <= COMBAT.sight);
   if (guards) { // fight first (engage() picks them up)
     v.phase = 'idle';
     v.waitT = 1;
@@ -794,18 +796,26 @@ function nearestFoe(world, city, v) {
   let best = null, bd = range;
   for (const u of world.villagers) {
     if (!u.soldier || u === v || u.aboard || u.boarding) continue;
-    const d = Math.hypot(u.x - v.x, u.y - v.y);
+    const d = dist(u.x - v.x, u.y - v.y);
     if (d > bd) continue;
     if (!foeOf(world, v, city, u, u.cityId === city.id ? city : byCity(world, u.cityId))) continue;
     if (home && Math.max(Math.abs(Math.floor(u.x) - city.hall.x), Math.abs(Math.floor(u.y) - city.hall.y)) > leash) continue;
     bd = d;
     best = u;
   }
+  for (const k of world.kings ?? []) { // kings of players at war (or, for rebels, their own lord)
+    const d = dist(k.x - v.x, k.y - v.y);
+    if (d > bd || !soldierVsKing(world, v, city, k)) continue;
+    if (home && Math.max(Math.abs(Math.floor(k.x) - city.hall.x), Math.abs(Math.floor(k.y) - city.hall.y)) > leash) continue;
+    bd = d;
+    best = k;
+  }
   return best;
 }
 
 function strike(world, city, v, foe) {
   v.swingT = 0.3;
+  if (foe.race) return hurtKing(world, foe, hitPower(v) * COMBAT.hit * KING.vsSoldier * 10 / (10 + RACES[foe.race].armor), v);
   foe.hp -= hitPower(v) * COMBAT.hit;
   foe.hurtT = 1;
   if (foe.hp > 0) return;
@@ -823,8 +833,8 @@ function engage(world, city, v, dt) {
   if (v.aboard || v.boarding || v.phase === 'sleep' || v.phase === 'toBed') return false;
   const me = playerOf(city);
   if (!world.unrest && !world.wars?.some(([p, q]) => p === me || q === me)) return false; // no war, no revolt: nothing to fight
-  let foe = v.foe ? world.villagers.find((u) => u.id === v.foe) : null;
-  if (foe && (foe.aboard || foe.hp <= 0)) foe = null;
+  let foe = v.foe ? world.villagers.find((u) => u.id === v.foe) ?? world.kings?.find((k) => k.id === v.foe) : null;
+  if (foe && (foe.aboard || foe.hp <= 0 || foe.dead)) foe = null;
   v.scanT = (v.scanT ?? 0) - dt;
   if (!foe && v.scanT <= 0) {
     v.scanT = 0.5;
@@ -832,7 +842,7 @@ function engage(world, city, v, dt) {
   }
   v.foe = foe?.id ?? 0;
   if (!foe) return false;
-  const d = Math.hypot(foe.x - v.x, foe.y - v.y);
+  const d = dist(foe.x - v.x, foe.y - v.y);
   v.atkT = (v.atkT ?? 0) - dt;
   if (v.onWall) { // archers on the wall shoot what comes close and stay up there
     if (d > COMBAT.archer) { v.foe = 0; return false; }
@@ -940,13 +950,13 @@ function watch(world, city, v) {
   const S = ARMY.sight;
   for (const a of world.animals) {
     if (a.species !== 'bear' || a.state !== 'wild') continue;
-    if (Math.hypot(a.x - v.x, a.y - v.y) > S) continue;
+    if (dist(a.x - v.x, a.y - v.y) > S) continue;
     a.spotted ??= {};
     if (a.spotted[city.id] && world.time - a.spotted[city.id] < 30) continue;
     a.spotted[city.id] = world.time;
     const sent = soldiersOf(world, city)
       .filter((o) => o.order?.kind === 'guard' && !o.posse && !['sleep', 'toBed'].includes(o.phase))
-      .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))
+      .sort((p, q) => dist(p.x - a.x, p.y - a.y) - dist(q.x - a.x, q.y - a.y))
       .slice(0, ARMY.sally);
     let n = 0;
     for (const o of sent) {
@@ -956,7 +966,7 @@ function watch(world, city, v) {
     K.logEvent(world, city, 'alert', `${v.name} บนกำแพงเห็นหมีใกล้เมือง${n ? ` ทหาร ${n} นายออกไปจัดการ` : ''}`, Math.floor(a.x), Math.floor(a.y));
   }
   for (const c of world.caravans) {
-    if (c.cityId !== city.id || c.spotted || Math.hypot(c.x - v.x, c.y - v.y) > S) continue;
+    if (c.cityId !== city.id || c.spotted || dist(c.x - v.x, c.y - v.y) > S) continue;
     c.spotted = true;
     K.logEvent(world, city, 'watch', `${v.name} เห็นกองคาราวานกำลังเข้ามา`, Math.floor(c.x), Math.floor(c.y));
   }

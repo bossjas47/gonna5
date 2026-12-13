@@ -40,3 +40,9 @@ export function screenDirToTile(dx, dy) {
   if (len === 0) return { tx: 0, ty: 0 };
   return { tx: tx / len, ty: ty / len };
 }
+
+/**
+ * Distance with exact IEEE arithmetic (sqrt is correctly rounded everywhere; Math.hypot is not), so every browser
+ * in a multiplayer room computes the same world. Rules use this, never Math.hypot / sin / cos / pow.
+ */
+export const dist = (dx, dy) => Math.sqrt(dx * dx + dy * dy);

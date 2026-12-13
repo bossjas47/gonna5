@@ -1,4 +1,5 @@
 // World map from a seed: plain data, no Phaser. Terrain noise comes from pixelfx core (fbm).
+import { dist } from './iso.js';
 import { fbm } from 'pixelfx';
 import { Rng } from './rng.js';
 
@@ -57,7 +58,7 @@ export function generateMap({ w = 48, h = 48, seed = 1 } = {}) {
       const dy = (y / (h - 1)) * 2 - 1;
       const edge = Math.max(Math.abs(dx), Math.abs(dy));
       const i = y * w + x;
-      height[i] = fbm(x / 11.3, y / 11.3, seed * 31 + 1, 4) - Math.pow(edge, 3) * 0.6;
+      height[i] = fbm(x / 11.3, y / 11.3, seed * 31 + 1, 4) - edge * edge * edge * 0.6;
       moist[i] = fbm(x / 7.7 + 100, y / 7.7 - 50, seed * 31 + 2, 3);
     }
   }
@@ -188,7 +189,7 @@ export function generateWorld({ w, h, seed }) {
       const dx = (x / (w - 1)) * 2 - 1;
       const edge = Math.max(Math.abs(dx), Math.abs(dy));
       const i = y * w + x;
-      height[i] = cont(x, y) + vfbm(x / 11.3, y / 11.3, S + 4, 2) * 0.12 - Math.pow(edge, 6) * 0.9;
+      height[i] = cont(x, y) + vfbm(x / 11.3, y / 11.3, S + 4, 2) * 0.12 - (edge * edge * edge) * (edge * edge * edge) * 0.9;
       moist[i] = moistF(x, y) + vnoise(x / 5.1, y / 5.1, S + 5) * 0.15;
       arid[i] = aridF(x, y) + vnoise(x / 9.7, y / 9.7, S + 6) * 0.04;
       ridge[i] = ridgeF(x, y) + vnoise(x / 4.3, y / 4.3, S + 8) * 0.05;
@@ -298,7 +299,7 @@ function carveRivers(w, h, seed, tile, S) {
     const cx = c % cw, cy = (c / cw) | 0;
     hard[c] = 1 + 4 * (vfbm(cx / 6.5, cy / 6.5, S + 20, 3) * 0.5 + 0.5) + (cellTile(cx, cy) === T.STONE ? 6 : 0);
   }
-  const dist = new Float32Array(cn).fill(Infinity);
+  const cdist = new Float32Array(cn).fill(Infinity);
   const steps = new Int32Array(cn);
   const heap = [];
   const hpush = (d, c) => {
@@ -326,18 +327,18 @@ function carveRivers(w, h, seed, tile, S) {
     }
     return top;
   };
-  for (let c = 0; c < cn; c++) if (ocean[c]) (dist[c] = 0), hpush(0, c);
+  for (let c = 0; c < cn; c++) if (ocean[c]) (cdist[c] = 0), hpush(0, c);
   while (heap.length) {
     const [d, c] = hpop();
-    if (d > dist[c]) continue;
+    if (d > cdist[c]) continue;
     const cx = c % cw, cy = (c / cw) | 0;
     for (const [dx, dy] of D8) {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
       const j = ny * cw + nx;
       const nd = d + hard[j] * (dx && dy ? 1.41 : 1);
-      if (nd < dist[j]) {
-        dist[j] = nd;
+      if (nd < cdist[j]) {
+        cdist[j] = nd;
         steps[j] = steps[c] + 1;
         hpush(nd, j);
       }
@@ -351,7 +352,7 @@ function carveRivers(w, h, seed, tile, S) {
     if (tile[i] === T.WATER) continue;
     const c = ((y / C) | 0) * cw + ((x / C) | 0);
     if (steps[c] < WORLD.riverMinLen) continue;
-    if (sources.some((s) => Math.hypot(s.x - x, s.y - y) < WORLD.riverGap)) continue;
+    if (sources.some((s) => dist(s.x - x, s.y - y) < WORLD.riverGap)) continue;
     sources.push({ x, y, c });
   }
   for (const [r, src] of sources.entries()) {
@@ -365,9 +366,9 @@ function carveRivers(w, h, seed, tile, S) {
         const nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
         const j = ny * cw + nx;
-        if (best < 0 || dist[j] < dist[best]) best = j;
+        if (best < 0 || cdist[j] < cdist[best]) best = j;
       }
-      if (best < 0 || dist[best] >= dist[c]) break;
+      if (best < 0 || cdist[best] >= cdist[c]) break;
       c = best;
       pts.push([(c % cw) * C + 4 + (rng.next() - 0.5) * 6, ((c / cw) | 0) * C + 4 + (rng.next() - 0.5) * 6]);
     }
@@ -385,11 +386,11 @@ function carveRivers(w, h, seed, tile, S) {
     // draw it, in small steps, with a disc that widens downstream; stop where it meets an older river
     const [w0, w1] = WORLD.riverWidth;
     let len = 0;
-    for (let i = 0; i + 1 < line.length; i++) len += Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+    for (let i = 0; i + 1 < line.length; i++) len += dist(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
     let at = 0, joined = false;
     for (let i = 0; i + 1 < line.length && !joined; i++) {
       const [ax, ay] = line[i], [bx, by] = line[i + 1];
-      const seg = Math.hypot(bx - ax, by - ay);
+      const seg = dist(bx - ax, by - ay);
       for (let s = 0; s < seg; s += 0.5) {
         const x = ax + ((bx - ax) * s) / seg, y = ay + ((by - ay) * s) / seg;
         const wd = w0 + (w1 - w0) * Math.min(1, (at + s) / len);
@@ -403,7 +404,7 @@ function carveRivers(w, h, seed, tile, S) {
         for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++) {
           const tx = Math.floor(x + ox + 0.5), ty = Math.floor(y + oy + 0.5);
           if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
-          if (Math.hypot(tx + 0.5 - x - 0.5, ty + 0.5 - y - 0.5) > rad) continue;
+          if (dist(tx + 0.5 - x - 0.5, ty + 0.5 - y - 0.5) > rad) continue;
           const j = ty * w + tx;
           if (tile[j] === T.WATER && !river[j]) continue; // already the sea
           tile[j] = T.WATER;
