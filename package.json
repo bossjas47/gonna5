@@ -15,7 +15,8 @@
     "props:render": "node tools/props-render.mjs",
     "buildings:render": "node tools/buildings-render.mjs",
     "villagers:render": "node tools/villagers-render.mjs",
-    "daynight:render": "node tools/daynight-render.mjs"
+    "daynight:render": "node tools/daynight-render.mjs",
+    "icons:render": "node tools/icons-render.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0",

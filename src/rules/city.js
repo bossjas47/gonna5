@@ -777,6 +777,7 @@ export function cityStats(world, city) {
       maxHp: leader.maxHp,
       ageDays: leader.ageDays,
       job: JOBS[leader.job].name,
+      jobKey: leader.job,
     },
     log: city.log.slice(0, 20),
   };

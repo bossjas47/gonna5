@@ -411,3 +411,8 @@ export function frameBob(col) {
   const i = col >= COLS.carry ? col - COLS.carry : col >= COLS.walk && col < COLS.work ? col - COLS.walk : -1;
   return i < 0 ? 0 : Math.abs(Math.cos((i / 4) * Math.PI * 2)) > 0.5 ? 0 : 1;
 }
+
+/** One front-facing idle frame (FW x FH RGBA), e.g. for the leader's portrait in the UI. */
+export function portrait(job, variant) {
+  return paintFrame(JOB_KEYS.includes(job) ? job : 'idle', variant, 0, COLS.idle);
+}

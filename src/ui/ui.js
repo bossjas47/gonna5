@@ -1,98 +1,137 @@
-// HTML overlay UI: top bar, event toasts and the city detail panel.
+// HTML overlay UI: top bar, event toasts and the city panel docked at the bottom of the screen.
 // HTML instead of Phaser text so Thai renders crisply at any size and the layout reflows on phones.
-// Icons are emoji placeholders until UI art exists (see the create-game-assets skill).
+// Every icon is a 12 x 12 pixel icon painted with pixelfx (src/art/icons.js), shown at 2x, nearest-neighbour.
+// Cells show an icon and a number only; tapping (or hovering) one shows its name in a tooltip.
+import { makeIcons, ICON } from '../art/icons.js';
+import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
-const EVENT_ICONS = { found: '🚩', plan: '📐', built: '🏠', birth: '👶', death: '⚰️', hunger: '🍂', levelup: '⭐', leader: '👑' };
+const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', hunger: 'hunger', levelup: 'star', leader: 'crown' };
 const TOAST_TYPES = new Set(['found', 'built', 'birth', 'death', 'hunger', 'levelup', 'leader']);
 const RES = [
-  ['food', '🍖', 'อาหาร'],
-  ['wood', '🪵', 'ไม้'],
-  ['stone', '🪨', 'หิน'],
-  ['gold', '🪙', 'ทอง'],
+  ['food', 'อาหาร'],
+  ['wood', 'ไม้'],
+  ['stone', 'หิน'],
+  ['gold', 'ทอง'],
 ];
 const JOB_ROWS = [
-  ['wood', '🪓', 'ตัดไม้'],
-  ['stone', '⛏️', 'ขุดหิน'],
-  ['food', '🧺', 'หาอาหาร'],
-  ['build', '🔨', 'ก่อสร้าง'],
-  ['idle', '💤', 'ว่าง'],
+  ['wood', 'axe', 'ตัดไม้'],
+  ['stone', 'pick', 'ขุดหิน'],
+  ['food', 'basket', 'หาอาหาร'],
+  ['build', 'build', 'ก่อสร้าง'],
+  ['idle', 'idle', 'ว่าง'],
 ];
+const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', idle: 'idle' };
 const TABS = [
-  ['overview', '🏰', 'ภาพรวม'],
-  ['resources', '📦', 'ทรัพยากร'],
-  ['leader', '👑', 'ผู้นำ'],
-  ['log', '📜', 'บันทึก'],
+  ['overview', 'castle', 'ภาพรวม'],
+  ['resources', 'crate', 'ทรัพยากร'],
+  ['leader', 'crown', 'ผู้นำ'],
+  ['log', 'scroll', 'บันทึก'],
 ];
 
-const cell = (icon, value, label, cls = '') =>
-  `<div class="stat ${cls}" title="${esc(label)}"><span class="ico">${icon}</span><b>${esc(value)}</b><small>${esc(label)}</small></div>`;
+/** CSS classes .i-<name> carrying each icon as a data URL; injected once. */
+function installIcons() {
+  if (document.getElementById('pixel-icons')) return;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = ICON;
+  const ctx = cv.getContext('2d');
+  const rules = [];
+  for (const [name, rgba] of Object.entries(makeIcons())) {
+    ctx.clearRect(0, 0, ICON, ICON);
+    ctx.putImageData(new ImageData(rgba, ICON, ICON), 0, 0);
+    rules.push(`.i-${name}{background-image:url(${cv.toDataURL()})}`);
+  }
+  const style = document.createElement('style');
+  style.id = 'pixel-icons';
+  style.textContent = rules.join('\n');
+  document.head.appendChild(style);
+}
 
-const bar = (value, max, cls = '') =>
-  `<div class="bar ${cls}"><i style="width:${max ? Math.min(100, (value / max) * 100) : 0}%"></i><span>${esc(value)} / ${esc(max)}</span></div>`;
+const ico = (name, cls = '') => `<i class="ico i-${name} ${cls}"></i>`;
+const cell = (icon, value, tip, cls = '') => `<div class="cell ${cls}" data-tip="${esc(tip)}">${ico(icon)}<b>${esc(value)}</b></div>`;
+const bar = (value, max, cls = '') => `<div class="bar ${cls}"><i style="width:${max ? Math.min(100, (value / max) * 100) : 0}%"></i></div>`;
 
-function banner(s, big = false) {
-  const color = BANNER_COLORS[s.banner];
-  return `<div class="banner ${big ? 'big' : ''}" style="--c:${color}"><div class="flag"><span>${['♜', '♛', '⚔', '❖', '☘', '✦'][s.banner]}</span></div><div class="pole"></div></div>`;
+function banner(s) {
+  return `<div class="banner" style="--c:${BANNER_COLORS[s.banner]}"><div class="flag">${ico(CRESTS[s.banner])}</div><div class="pole"></div></div>`;
 }
 
 function overview(s) {
-  const next = s.next
-    ? `<div class="goal">เป้าเลื่อนเป็น<b>${esc(s.next.name)}</b>: บ้าน ${Math.min(s.houses, s.next.houses)}/${s.next.houses} · ประชากร ${Math.min(s.pop, s.next.pop)}/${s.next.pop}</div>`
-    : `<div class="goal">ระดับสูงสุดแล้ว</div>`;
+  const goal = s.next
+    ? `เป้าหมาย: เลื่อนเป็น${s.next.name} · บ้าน ${Math.min(s.houses, s.next.houses)}/${s.next.houses} · ประชากร ${Math.min(s.pop, s.next.pop)}/${s.next.pop}`
+    : 'ระดับสูงสุดแล้ว';
+  const pct = s.next ? Math.round(((Math.min(s.houses, s.next.houses) / s.next.houses + Math.min(s.pop, s.next.pop) / s.next.pop) / 2) * 100) : 100;
+  const mood = s.happiness >= 60 ? 'happy' : s.happiness >= 40 ? 'neutral' : 'angry';
   return `
   <div class="ov">
-    <div class="ov-id">
-      ${banner(s, true)}
+    <div class="ov-id" data-tip="${esc(goal)}">
+      ${banner(s)}
       <div class="lvl">${esc(s.levelName)}</div>
     </div>
     <div class="ov-main">
-      <div class="title-row"><span class="crest">${['♜', '♛', '⚔', '❖', '☘', '✦'][s.banner]}</span><h2>${esc(s.name)}</h2><span class="ppl" title="ผู้นำ">👑 ${esc(s.leader?.name ?? '—')}</span></div>
-      ${next}
-      <div class="grid g3">
-        ${cell('👥', `${s.pop}/${s.housing}`, 'ประชากร')}
-        ${cell('🏠', s.houses, 'บ้าน')}
-        ${cell('🌾', s.farms, 'ไร่')}
-        ${cell('🍖', s.res.food, 'อาหาร')}
-        ${cell('🪵', s.res.wood, 'ไม้')}
-        ${cell('🪨', s.res.stone, 'หิน')}
-        ${cell('🪙', s.res.gold, 'ทอง')}
-        ${cell(s.happiness >= 60 ? '😊' : s.happiness >= 40 ? '😐' : '😠', `${s.happiness}%`, 'ความสุข', s.happiness < 40 ? 'bad' : '')}
-        ${cell('💰', `${Math.round(s.taxRate * 100)}%`, 'ภาษี')}
-        ${cell('🗺️', s.territory, 'พื้นที่')}
-        ${cell('📅', s.ageDays, 'อายุ (วัน)')}
-        ${cell('🔨', s.site ? `${s.site.pct}%` : '—', s.site ? `กำลังสร้าง${s.site.name}` : 'ไม่มีงานก่อสร้าง')}
+      <div class="namebar" data-tip="${esc(goal)}">
+        <span class="name">${esc(s.name)}</span>
+        <span class="goal">${ico('arrow')}<span class="meter"><i style="width:${pct}%"></i></span></span>
+        <span class="who" data-tip="ผู้นำ ${esc(s.leader?.name ?? '—')}">${ico('crown')}</span>
+      </div>
+      <div class="grid g4">
+        ${cell('pop', s.pop, `ประชากร ${s.pop} · ที่อยู่ ${s.housing}`)}
+        ${cell('house', s.houses, 'บ้าน')}
+        ${cell('farm', s.farms, 'ไร่')}
+        ${cell('market', s.markets, 'ตลาด')}
+        ${cell('food', s.res.food, 'อาหาร')}
+        ${cell('wood', s.res.wood, 'ไม้')}
+        ${cell('stone', s.res.stone, 'หิน')}
+        ${cell('gold', s.res.gold, 'ทอง')}
+        ${cell(mood, `${s.happiness}%`, 'ความสุข', s.happiness < 40 ? 'bad' : '')}
+        ${cell('tax', `${Math.round(s.taxRate * 100)}%`, 'ภาษี')}
+        ${cell('land', s.territory, 'พื้นที่ (ไทล์)')}
+        ${cell('build', s.site ? `${s.site.pct}%` : '—', s.site ? `กำลังสร้าง${s.site.name}` : 'ไม่มีงานก่อสร้าง')}
       </div>
     </div>
     <div class="ov-side grid g2">
       ${JOB_ROWS.map(([k, i, l]) =>
-        k === 'idle' && s.sleeping ? cell('🛌', s.sleeping, 'นอนหลับ') : cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], l),
+        k === 'idle' && s.sleeping ? cell('sleep', s.sleeping, 'นอนหลับ') : cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], l),
       ).join('')}
-      ${cell('👶', s.born, 'เกิด')}
-      ${cell('⚰️', s.died, 'ตาย')}
-      ${cell('🏛️', s.buildings, 'อาคาร')}
+      ${cell('day', s.ageDays, 'อายุเมือง (วัน)')}
+      ${cell('born', s.born, 'เกิด')}
+      ${cell('died', s.died, 'ตาย')}
     </div>
   </div>`;
 }
 
 function resources(s) {
-  const delta = (k) => {
+  const col = ([k, l]) => {
     const g = s.yesterday.gain[k] ?? 0;
     const p = s.yesterday.spend[k] ?? 0;
-    return `<span class="up">+${g}</span><span class="down">−${p}</span>`;
+    const capped = k !== 'gold';
+    return `
+    <div class="rcol" data-tip="${esc(l)}${capped ? ` · เก็บได้สูงสุด ${s.cap}` : ' · ไม่จำกัด'} · เมื่อวาน +${g} −${p}">
+      <div class="rtop">${ico(k)}<b>${esc(s.res[k])}</b></div>
+      ${capped ? bar(s.res[k], s.cap, k) : '<div class="bar none"></div>'}
+      <div class="delta"><span class="up">+${g}</span><span class="down">−${p}</span></div>
+    </div>`;
   };
   return `
   <div class="res">
-    <p class="hint">คลังเก็บได้สูงสุด ${s.cap} ต่อชนิด (เพิ่มเมื่อเลื่อนขั้นเมือง) · ตัวเลข +/− คือรายรับรายจ่ายเมื่อวาน</p>
-    ${RES.map(
-      ([k, i, l]) => `
-      <div class="res-row"><span class="ico">${i}</span><span class="name">${l}</span>${k === 'gold' ? `<div class="bar gold-plain"><span>${esc(s.res.gold)} (ไม่จำกัด)</span></div>` : bar(s.res[k], s.cap, k)}<span class="delta">${delta(k)}</span></div>`,
-    ).join('')}
-    <div class="grid g4 small">
-      ${cell('🏠', s.houses, 'บ้าน')}${cell('🌾', s.farms, 'ไร่ (+อาหาร/วัน)')}${cell('🏪', s.markets, 'ตลาด (+ทอง/วัน)')}${cell('👥', s.pop, 'กินอาหาร/วัน')}
+    <div class="rcols">${RES.map(col).join('')}</div>
+    <div class="grid g4">
+      ${cell('house', s.houses, 'บ้าน')}${cell('farm', s.farms, 'ไร่ (ให้อาหารทุกวัน)')}${cell('market', s.markets, 'ตลาด (ให้ทองทุกวัน)')}${cell('hall', s.buildings, 'อาคารทั้งหมด')}
     </div>
   </div>`;
+}
+
+const portraits = new Map();
+function portraitUrl(jobKey) {
+  if (!portraits.has(jobKey)) {
+    const cv = document.createElement('canvas');
+    cv.width = FW;
+    cv.height = FH;
+    cv.getContext('2d').putImageData(new ImageData(portrait(jobKey, LEADER), FW, FH), 0, 0);
+    portraits.set(jobKey, cv.toDataURL());
+  }
+  return portraits.get(jobKey);
 }
 
 function leader(s) {
@@ -102,15 +141,15 @@ function leader(s) {
   const hi = 5 * L.level ** 2;
   return `
   <div class="leader">
-    <div class="portrait">${banner(s)}<canvas width="12" height="20" data-portrait></canvas></div>
+    <div class="portrait" style="--c:${BANNER_COLORS[s.banner]}" data-tip="ผู้นำของ ${esc(s.name)}"><img alt="" src="${portraitUrl(L.jobKey)}"></div>
     <div class="leader-main">
-      <div class="title-row"><h2>ผู้นำ ${esc(L.name)}</h2></div>
-      <div class="task">🛠️ ${esc(L.job)}</div>
-      <div class="kv"><span>❤️ พลังชีวิต</span>${bar(L.hp, L.maxHp, 'hp')}</div>
-      <div class="kv"><span>⭐ เลเวล ${L.level}</span>${bar(L.xp - lo, hi - lo, 'xp')}</div>
-      <div class="grid g3 small">
-        ${cell('🎭', L.trait, 'นิสัย')}${cell('🎂', L.ageDays, 'อายุ (วัน)')}${cell('🏰', s.name, 'เมือง')}
-      </div>
+      <div class="namebar"><span class="name">${esc(L.name)}</span><span class="who">${ico('crown')}</span></div>
+      <div class="kv" data-tip="งานที่ทำอยู่">${ico(JOB_ICON[L.jobKey] ?? 'job')}<span>${esc(L.job)}</span></div>
+      <div class="kv" data-tip="พลังชีวิต ${L.hp}/${L.maxHp}">${ico('heart')}${bar(L.hp, L.maxHp, 'hp')}<b>${L.hp}/${L.maxHp}</b></div>
+      <div class="kv" data-tip="เลเวล ${L.level} · XP ${L.xp}">${ico('star')}${bar(L.xp - lo, hi - lo, 'xp')}<b>Lv ${L.level}</b></div>
+    </div>
+    <div class="leader-side grid g1">
+      ${cell('trait', L.trait, 'นิสัย')}${cell('day', L.ageDays, 'อายุ (วัน)')}${cell('castle', s.name, 'เมือง')}
     </div>
   </div>`;
 }
@@ -118,61 +157,70 @@ function leader(s) {
 function log(s) {
   if (!s.log.length) return '<p class="hint">ยังไม่มีเหตุการณ์</p>';
   return `<ul class="log">${s.log
-    .map((e) => `<li><span class="ico">${EVENT_ICONS[e.type] ?? '•'}</span><span class="day">วันที่ ${e.day + 1}</span>${esc(e.text)}</li>`)
+    .map((e) => `<li>${ico(EVENT_ICONS[e.type] ?? 'scroll')}<span class="d">วัน ${e.day + 1}</span><span class="t">${esc(e.text)}</span></li>`)
     .join('')}</ul>`;
 }
 
 const RENDER = { overview, resources, leader, log };
 
-function drawPortrait(canvas) {
-  if (!canvas) return;
-  const c = canvas.getContext('2d');
-  c.clearRect(0, 0, 12, 20);
-  const px = (color, x, y, w = 1, h = 1) => {
-    c.fillStyle = color;
-    c.fillRect(x, y, w, h);
-  };
-  px('#e8c547', 3, 0, 6, 2); // crown
-  px('#f1c9a0', 3, 2, 6, 6); // face
-  px('#1b1b2a', 4, 4, 1, 1);
-  px('#1b1b2a', 7, 4, 1, 1);
-  px('#6a5acd', 2, 8, 8, 9); // robe
-  px('#4b3fa0', 2, 14, 8, 3);
-  px('#3a2a1e', 3, 17, 2, 3);
-  px('#3a2a1e', 7, 17, 2, 3);
-}
-
 export function createUi({ onSpeed, onClose, onOpenCity }) {
+  installIcons();
   const root = document.createElement('div');
   root.className = 'ui';
   root.innerHTML = `
     <div class="topbar">
-      <span class="day">📅 วันที่ <b data-day>1</b></span>
-      <span class="clock" data-clock title="เวลาในเกม">☀️ 06:00</span>
+      <span class="chip" data-tip="วันที่">${ico('day')}<b data-day>1</b></span>
+      <span class="chip clock" data-tip="เวลาในเกม">${ico('sun', 'sky')}<b data-clock>06:00</b></span>
       <span class="seed" data-seed></span>
       <div class="speed">
-        ${[0, 1, 2, 5].map((s) => `<button data-speed="${s}" class="${s === 1 ? 'on' : ''}">${s === 0 ? '⏸' : `${s}x`}</button>`).join('')}
+        ${[0, 1, 2, 5].map((s) => `<button data-speed="${s}" class="${s === 1 ? 'on' : ''}" data-tip="${s === 0 ? 'หยุด' : `ความเร็ว ${s}x`}">${s === 0 ? ico('pause') : `${s}x`}</button>`).join('')}
       </div>
-      <button class="open-city" title="ดูเมือง">🏰</button>
+      <button class="open-city" data-tip="ดูเมือง">${ico('castle')}</button>
     </div>
     <ul class="toasts"></ul>
     <section class="panel" hidden>
       <nav class="tabs">
-        ${TABS.map(([k, i, l]) => `<button data-tab="${k}" class="${k === 'overview' ? 'on' : ''}">${i}<span>${l}</span></button>`).join('')}
-        <button class="close" title="ปิด">✕</button>
+        ${TABS.map(([k, i, l]) => `<button data-tab="${k}" class="${k === 'overview' ? 'on' : ''}" data-tip="${l}">${ico(i)}</button>`).join('')}
+        <button class="close" data-tip="ปิด">${ico('close')}</button>
       </nav>
       <div class="body"></div>
-    </section>`;
+    </section>
+    <div class="tip" hidden></div>`;
   document.body.appendChild(root);
 
   const $ = (sel) => root.querySelector(sel);
   const panel = $('.panel');
   const body = $('.body');
+  const tipEl = $('.tip');
   let tab = 'overview';
   let last = null;
+  let tipTimer = 0;
 
   // the panel and bars swallow pointer events so clicks there don't drag the map
   for (const el of [panel, $('.topbar')]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+  // tooltips: tap or hover anything with data-tip
+  const showTip = (el) => {
+    const text = el.dataset.tip;
+    if (!text) return;
+    tipEl.textContent = text;
+    tipEl.hidden = false;
+    const r = el.getBoundingClientRect();
+    const w = tipEl.offsetWidth;
+    tipEl.style.left = `${Math.max(4, Math.min(innerWidth - w - 4, r.left + r.width / 2 - w / 2))}px`;
+    const above = r.top - tipEl.offsetHeight - 6;
+    tipEl.style.top = `${above > 4 ? above : r.bottom + 6}px`;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => (tipEl.hidden = true), 1800);
+  };
+  root.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('[data-tip]');
+    if (el && !el.matches('button')) showTip(el);
+  });
+  root.addEventListener('mouseover', (e) => {
+    const el = e.target.closest('[data-tip]');
+    if (el) showTip(el);
+  });
 
   root.querySelectorAll('[data-speed]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -189,14 +237,16 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
   );
   $('.close').addEventListener('click', () => {
     panel.hidden = true;
+    tipEl.hidden = true;
     onClose();
   });
   $('.open-city').addEventListener('click', onOpenCity);
 
   function render() {
     if (!last || panel.hidden) return;
+    const scroll = body.scrollTop;
     body.innerHTML = RENDER[tab](last);
-    if (tab === 'leader') drawPortrait(body.querySelector('[data-portrait]'));
+    body.scrollTop = scroll;
   }
 
   return {
@@ -213,8 +263,9 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
       $('[data-day]').textContent = day + 1;
       if (hour !== undefined) {
         const h = Math.floor(hour), m = Math.floor((hour - h) * 6) * 10; // 10-minute steps
-        const icon = hour >= 21 || hour < 5 ? '🌙' : hour < 7 ? '🌅' : hour < 18 ? '☀️' : '🌇';
-        $('[data-clock]').textContent = `${icon} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        const sky = hour >= 21 || hour < 5 ? 'moon' : hour < 7 ? 'dawn' : hour < 18 ? 'sun' : 'dusk';
+        $('.sky').className = `ico i-${sky} sky`;
+        $('[data-clock]').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
       }
     },
     setSeed(seed) {
@@ -225,7 +276,7 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
       const list = $('.toasts');
       const li = document.createElement('li');
       li.className = `t-${e.type}`;
-      li.innerHTML = `<span class="ico">${EVENT_ICONS[e.type]}</span>${esc(e.text)}`;
+      li.innerHTML = `${ico(EVENT_ICONS[e.type])}<span>${esc(e.text)}</span>`;
       list.prepend(li);
       while (list.children.length > 4) list.lastChild.remove();
       setTimeout(() => li.classList.add('fade'), 4500);

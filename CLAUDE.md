@@ -48,7 +48,10 @@ Phaser 4.3 changelog before relying on it.
 - `src/scenes/` — `DayNight` (graded main camera + unfiltered light camera; create it first, pass lights to
   `dayNight.light(go)`), `TerrainLayer` (chunk textures, partial re-bake on tile change), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
-- `src/ui/` — HTML overlay: top bar (day, speed), event toasts, city panel (tabs: overview, resources, leader, log).
+- `src/art/icons.js` — UI icons: 10x10 pixel maps painted with pixelfx into 12x12 icons with an outline, shown at 2x
+  as CSS classes `.i-<name>`. No emoji in the UI. Preview: `npm run icons:render`.
+- `src/ui/` — HTML overlay: top bar (day, clock, speed), event toasts, city panel docked at the bottom (icon tabs:
+  overview, resources, leader, log; cells are icon + number, names in tap/hover tooltips).
 - `src/fx/FxLayer.js` — runs pixelfx effects in world space (pans/zooms with the camera).
   `this.fx.spawn(mod, { x, y, ...options })` with `import * as mod from 'pixelfx/fx/<category>/<name>'`.
 
