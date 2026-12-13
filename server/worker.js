@@ -2,8 +2,8 @@
 //   GET /api/ws?room=CODE  → WebSocket into that room's Durable Object (Room)
 // Accounts live in one Durable Object (Accounts): a name and a PBKDF2 hash of its password.
 // Protocol (JSON text frames):
-//   client → { t: 'hello', name, pass, race } first; then { t: 'cmd', cmd } · { t: 'hash', n, h } · { t: 'ping' }
-//   server → { t: 'err', why } · { t: 'welcome', you, room, turn } · { t: 'log', c } … · { t: 'ready', turn }
+//   client → { t: 'hello', name, pass | token, race, since? } first (since: the last turn it holds, on a reconnect); then { t: 'cmd', cmd } · { t: 'hash', n, h } · { t: 'ping' }
+//   server → { t: 'err', why, relogin?, kicked? } · { t: 'welcome', you, room, turn, since, token? } · { t: 'log', c } … · { t: 'ready', turn }
 //            · { t: 'T', n, c } every 100 ms
 //            · { t: 'players', players } · { t: 'desync', n } · { t: 'pong' }
 import { DurableObject } from 'cloudflare:workers';
@@ -11,6 +11,7 @@ import { RoomCore, ROOM, roomCode, playerName } from './room-core.js';
 
 const RACES = ['ice', 'fire', 'dragon', 'shadow', 'necro', 'demon', 'human'];
 const CHUNK = 1000; // log entries per storage key
+const TOKEN_DAYS = 30; // a device stays logged in this long after its last login
 
 export default {
   async fetch(request, env) {
@@ -54,27 +55,50 @@ function same(a, b) {
   return d === 0;
 }
 
+const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+
 export class Accounts extends DurableObject {
-  /** POST { name, pass }: logs in, or signs up a name nobody has. → { ok, created } or { ok: false, why } */
+  /**
+   * POST /auth { name, pass }: logs in, or signs up a name nobody has → { ok, created, name, token } or { ok: false, why }.
+   * POST /token { token }: a device that logged in before → { ok, name } or { ok: false }. Only a hash of each token is stored.
+   */
   async fetch(request) {
-    const { name, pass } = await request.json();
+    const body = await request.json();
+    if (new URL(request.url).pathname === '/token') return Response.json(await this.byToken(body.token));
+    const r = await this.auth(body);
+    if (!r.ok) return Response.json(r);
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+    await this.ctx.storage.put(`k:${await sha(token)}`, { name: r.name, exp: Date.now() + TOKEN_DAYS * 864e5 });
+    return Response.json({ ...r, token });
+  }
+
+  async byToken(token) {
+    if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return { ok: false };
+    const key = `k:${await sha(token)}`;
+    const t = await this.ctx.storage.get(key);
+    if (!t) return { ok: false };
+    if (t.exp < Date.now()) { await this.ctx.storage.delete(key); return { ok: false }; }
+    return { ok: true, name: t.name };
+  }
+
+  async auth({ name, pass }) {
     const key = `u:${name.toLowerCase()}`;
     const user = await this.ctx.storage.get(key);
     if (!user) {
       const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
       await this.ctx.storage.put(key, { name, salt, hash: await hashPass(pass, salt), created: Date.now() });
-      return Response.json({ ok: true, created: true, name });
+      return { ok: true, created: true, name };
     }
     const wait = user.lockUntil && user.lockUntil > Date.now();
-    if (wait) return Response.json({ ok: false, why: 'ใส่รหัสผิดหลายครั้ง รอสักครู่แล้วลองใหม่' });
+    if (wait) return { ok: false, why: 'ใส่รหัสผิดหลายครั้ง รอสักครู่แล้วลองใหม่' };
     if (!same(await hashPass(pass, user.salt), user.hash)) {
       user.fails = (user.fails ?? 0) + 1;
       if (user.fails >= 5) { user.fails = 0; user.lockUntil = Date.now() + 60000; }
       await this.ctx.storage.put(key, user);
-      return Response.json({ ok: false, why: 'ชื่อนี้มีคนใช้แล้ว หรือรหัสผ่านไม่ถูกต้อง' });
+      return { ok: false, why: 'ชื่อนี้มีคนใช้แล้ว หรือรหัสผ่านไม่ถูกต้อง' };
     }
     if (user.fails) { user.fails = 0; await this.ctx.storage.put(key, user); }
-    return Response.json({ ok: true, created: false, name: user.name });
+    return { ok: true, created: false, name: user.name };
   }
 }
 
@@ -157,16 +181,25 @@ export class Room extends DurableObject {
   async hello(ws, m) {
     const name = playerName(m.name);
     if (!name) return this.send(ws, { t: 'err', why: 'ชื่อต้องยาว 2–20 ตัวอักษร' });
-    if (typeof m.pass !== 'string' || m.pass.length < 4 || m.pass.length > 64) return this.send(ws, { t: 'err', why: 'รหัสผ่านต้องยาว 4–64 ตัวอักษร' });
     const acc = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'));
-    const auth = await (await acc.fetch('https://accounts/auth', { method: 'POST', body: JSON.stringify({ name, pass: m.pass }) })).json();
-    if (!auth.ok) return this.send(ws, { t: 'err', why: auth.why });
-    for (const [other, n] of this.sockets) if (n === auth.name && other !== ws) { this.send(other, { t: 'err', why: 'บัญชีนี้เข้าจากที่อื่น' }); this.drop(other); }
+    const ask = (path, body) => acc.fetch(`https://accounts/${path}`, { method: 'POST', body: JSON.stringify(body) }).then((r) => r.json());
+    let auth;
+    if (m.token) {
+      auth = await ask('token', { token: m.token });
+      if (!auth.ok || auth.name.toLowerCase() !== name.toLowerCase()) return this.send(ws, { t: 'err', why: 'การเข้าสู่ระบบหมดอายุ ใส่รหัสล็อกอินอีกครั้ง', relogin: true });
+    } else {
+      if (typeof m.pass !== 'string' || m.pass.length < 4 || m.pass.length > 64) return this.send(ws, { t: 'err', why: 'รหัสผ่านต้องยาว 4–64 ตัวอักษร' });
+      auth = await ask('auth', { name, pass: m.pass });
+      if (!auth.ok) return this.send(ws, { t: 'err', why: auth.why });
+    }
+    if (ws.readyState > 1) return; // gave up while we checked
+    for (const [other, n] of this.sockets) if (n === auth.name && other !== ws) { this.send(other, { t: 'err', why: 'บัญชีนี้เข้าจากที่อื่น', kicked: true }); this.drop(other); }
     const r = this.core.join(auth.name, RACES.includes(m.race) ? m.race : 'human');
     if (r.why) return this.send(ws, { t: 'err', why: r.why });
     this.sockets.set(ws, auth.name);
-    this.send(ws, this.core.welcome(auth.name));
-    for (const msg of this.core.logMessages()) this.send(ws, msg); // then every turn since, in order
+    const since = this.core.resumeFrom(Number(m.since));
+    this.send(ws, { ...this.core.welcome(auth.name, since), token: auth.token });
+    for (const msg of this.core.logMessages(undefined, since)) this.send(ws, msg); // then every turn after `since`, in order
     this.broadcast({ t: 'players', players: this.core.info().players });
     this.start();
   }

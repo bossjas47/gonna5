@@ -1249,7 +1249,15 @@ export default class PlayScene extends Phaser.Scene {
     n.handlers.players = () => this.showRoom();
     n.handlers.desync = () => this.ui.toast({ type: 'alert', text: 'โลกของคุณไม่ตรงกับผู้เล่นอื่น (desync) · ออกแล้วเข้าห้องใหม่เพื่อซิงก์' });
     n.handlers.error = (why) => this.ui.toast({ type: 'alert', text: why });
-    n.handlers.close = () => this.ui.toast({ type: 'alert', text: 'หลุดจากห้อง · รีเฟรชหน้าเพื่อเข้าใหม่' });
+    n.handlers.reconnecting = () => this.ui.toast({ type: 'alert', text: 'หลุดจากห้อง · กำลังเชื่อมต่อใหม่…' });
+    n.handlers.reconnected = () => {
+      this.ui.toast({ type: 'peace', text: 'เชื่อมต่อกลับแล้ว' });
+      this.showRoom();
+    };
+    n.handlers.close = (why, reload) => {
+      this.ui.toast({ type: 'alert', text: why || 'หลุดจากห้อง · รีเฟรชหน้าเพื่อเข้าใหม่' });
+      if (reload) this.time.delayedCall(2500, () => location.reload()); // the saved login brings us straight back
+    };
     this.showRoom();
   }
 

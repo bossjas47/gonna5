@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.28 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.29 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -105,6 +105,8 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.29 (2026-12-13):** [multiplayer](features/multiplayer/design.md): เชื่อมต่อใหม่เองเมื่อสายหลุด และเปิดหน้าใหม่กลับเข้าห้องเดิมโดยไม่ต้องใส่รหัส (rule 13)
+
 **0.28 (2026-12-13):** [city-panel](features/city-panel/design.md): มือถือลากนิ้วเดียวเลื่อนจอได้อีกครั้ง (เดิมกลายเป็นซูม)
 
 **0.27 (2026-12-13):** [multiplayer](features/multiplayer/design.md): เวลาในห้องหลายคนเดิน 1x ตลอด ปุ่มความเร็วมีแค่โหมดคนเดียว

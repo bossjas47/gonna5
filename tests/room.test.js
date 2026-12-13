@@ -65,3 +65,33 @@ test('room: a late joiner who replays the log gets the same world as one who pla
   assert.equal(worldHash(late), worldHash(live));
   assert.equal(late.cities.length, 2);
 });
+
+test('room: a client that drops and resumes from its last turn ends up with the same world', () => {
+  const r = new RoomCore('ABC', null, 9);
+  const mk = () => { const w = createWorld({ seed: r.seed, w: 96, h: 96, cities: 0, ai: false }); w.speed = 1; return w; };
+  const live = mk(), b = mk();
+  const play = (w, msg) => { for (const c of msg.c) applyCommand(w, c); stepTicks(w, w.speed); };
+  r.join('A', 'dragon');
+  r.join('B', 'fire');
+  let bTurn = 0;
+  for (let t = 0; t < 200; t++) {
+    if (t === 120) r.leave('B'); // B's line drops: it keeps its world at turn 120
+    if (t === 150) r.command('A', { c: 'kin', mx: 1, my: 0, atk: false }, t * 100);
+    if (t === 180) r.join('B', 'fire');
+    const m = r.tick();
+    play(live, m);
+    if (t < 120) { play(b, m); bTurn = m.n; }
+  }
+  const since = r.resumeFrom(bTurn);
+  assert.equal(since, 120);
+  assert.equal(r.resumeFrom(r.turn + 5), 0, 'a turn the room never reached means a full rebuild');
+  assert.equal(r.resumeFrom(0), 0);
+  assert.equal(r.welcome('B', since).since, 120);
+  const msgs = r.logMessages(undefined, since);
+  const entries = msgs.filter((m) => m.t === 'log').flatMap((m) => m.c);
+  assert.ok(entries.every((e) => e.n > since), 'only the turns after since');
+  assert.ok(entries.some((e) => e.c.some((c) => c.c === 'away')) && entries.some((e) => e.c.some((c) => c.c === 'back')));
+  const byTurn = new Map(entries.map((e) => [e.n, e.c]));
+  for (let n = since + 1; n <= msgs.at(-1).turn; n++) play(b, { c: byTurn.get(n) ?? [] });
+  assert.equal(worldHash(b), worldHash(live));
+});

@@ -99,17 +99,26 @@ export class RoomCore {
     return seen.h === h ? '' : 'desync';
   }
 
-  /** What a joining client needs to rebuild the world: seed, size, players and every command so far. */
-  welcome(name) {
-    const me = this.players.find((o) => o.name === name);
-    return { t: 'welcome', you: { name, p: me.p, host: name === this.host }, room: this.info(), turn: this.turn };
+  /**
+   * A client that still holds the world up to turn `since` (a reconnect) needs only the turns after it;
+   * 0 means rebuild from the start (a new client, or one that claims a turn this room never reached).
+   */
+  resumeFrom(since) {
+    return Number.isInteger(since) && since > 0 && since <= this.turn ? since : 0;
   }
 
-  /** The log in messages under the 1 MiB frame limit: { t: 'log', c: [...] } each, then { t: 'ready', turn }. */
-  logMessages(maxBytes = 400000) {
+  /** What a joining client needs: seed, size, players, and from which turn the log that follows starts. */
+  welcome(name, since = 0) {
+    const me = this.players.find((o) => o.name === name);
+    return { t: 'welcome', you: { name, p: me.p, host: name === this.host }, room: this.info(), turn: this.turn, since };
+  }
+
+  /** The log after turn `since` in messages under the 1 MiB frame limit: { t: 'log', c: [...] } each, then { t: 'ready', turn }. */
+  logMessages(maxBytes = 400000, since = 0) {
     const out = [];
     let part = [], size = 0;
     for (const e of this.log) {
+      if (e.n <= since) continue;
       const n = JSON.stringify(e).length + 1;
       if (size + n > maxBytes && part.length) { out.push({ t: 'log', c: part }); part = []; size = 0; }
       part.push(e);
