@@ -1040,7 +1040,39 @@ export default class PlayScene extends Phaser.Scene {
     let drag = null;
     let pinch = null;
     this.input.addPointer(1);
-    const touching = () => [this.input.pointer1, this.input.pointer2].filter((p) => p.isDown);
+    // fingers on the map, counted from the browser's own pointer events: a touch that began on the HTML UI, or one
+    // whose end Phaser never saw, can leave Phaser's pointer stuck "down", and a lone drag then reads as a pinch
+    const canvas = this.game.canvas;
+    const fingers = new Map(); // pointerId -> { x, y } in game px
+    const at = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: ((e.clientX - r.left) / r.width) * this.scale.width, y: ((e.clientY - r.top) / r.height) * this.scale.height };
+    };
+    const touching = () => [...fingers.values()].slice(0, 2);
+    const endPinch = () => {
+      pinch = null;
+      const z = ZOOMS.reduce((a, b) => (Math.abs(b - cam.zoom) < Math.abs(a - cam.zoom) ? b : a));
+      const c = this.screenToWorld(cam.width / 2, cam.height / 2);
+      this.zoomAt(z, c.wx, c.wy, cam.width / 2, cam.height / 2);
+      drag = null;
+    };
+    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') fingers.set(e.pointerId, at(e)); }, true);
+    window.addEventListener('pointermove', (e) => { if (fingers.has(e.pointerId)) fingers.set(e.pointerId, at(e)); }, true);
+    const lift = (e) => {
+      if (!fingers.delete(e.pointerId)) return;
+      if (pinch && !fingers.size) endPinch();
+    };
+    window.addEventListener('pointerup', lift, true);
+    window.addEventListener('pointercancel', lift, true);
+    const reset = () => { fingers.clear(); if (pinch) endPinch(); };
+    window.addEventListener('blur', reset);
+    document.addEventListener('visibilitychange', reset);
+    this.events.once('shutdown', () => {
+      window.removeEventListener('pointerup', lift, true);
+      window.removeEventListener('pointercancel', lift, true);
+      window.removeEventListener('blur', reset);
+      document.removeEventListener('visibilitychange', reset);
+    });
     this.input.on('pointerdown', (ptr) => {
       const two = touching();
       if (two.length === 2) {
@@ -1098,12 +1130,8 @@ export default class PlayScene extends Phaser.Scene {
     });
     this.input.on('pointerup', (ptr) => {
       if (pinch) {
-        if (touching().length) return;
-        pinch = null;
-        const z = ZOOMS.reduce((a, b) => (Math.abs(b - cam.zoom) < Math.abs(a - cam.zoom) ? b : a));
-        const c = this.screenToWorld(cam.width / 2, cam.height / 2);
-        this.zoomAt(z, c.wx, c.wy, cam.width / 2, cam.height / 2);
-        drag = null;
+        if (fingers.size) return; // the last finger to lift ends it (see lift)
+        endPinch();
         return;
       }
       if (this.kingMode) {

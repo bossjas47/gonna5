@@ -2,14 +2,14 @@
 <html lang="th">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <title>gonna5</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
     <style>
-      html, body { margin: 0; height: 100%; background: #14121c; }
+      html, body { margin: 0; height: 100%; background: #14121c; touch-action: pan-x pan-y; overscroll-behavior: none; } /* no page zoom: only the map zooms */
       #game { width: 100vw; height: 100vh; }
-      canvas { image-rendering: pixelated; }
+      canvas { image-rendering: pixelated; touch-action: none; }
     </style>
   </head>
   <body>
