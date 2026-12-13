@@ -19,7 +19,7 @@ export const KINGDOM = {
 export const DIPLO = {
   contact: 3, // day from which towns know of each other (word travels with the traders)
   decay: 0.97, // opinion drifts back toward 0 each day
-  near: [200, 700], // halls closer than these (tiles) crowd each other: BORDER per day
+  near: [700, 1200], // halls closer than these (tiles) crowd each other: BORDER per day
   border: [-2.5, -1.2],
   temper: 4, // daily pull of the two leaders' tempers (0 meek .. 1 fierce, 0.5 neutral)
   trade: 4, // a merchant ship's sale between them

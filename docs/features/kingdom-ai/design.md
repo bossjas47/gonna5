@@ -39,7 +39,7 @@
 | `KINGDOM.gift` spare / gold / fear / below | 500 / 100 / 1.5 / −20 | ทอง / × / opinion | — |
 | `DIPLO.contact` | 3 | วัน | — |
 | `DIPLO.decay` | 0.97 | ต่อวัน | — |
-| `DIPLO.near` / `border` | 200, 700 / −2.5, −1.2 | ไทล์ / ต่อวัน | เพื่อนบ้านเกลียดกันเร็วไปไหม |
+| `DIPLO.near` / `border` | 700, 1200 / −2.5, −1.2 | ไทล์ / ต่อวัน | เพื่อนบ้านเกลียดกันเร็วไปไหม |
 | `DIPLO.temper` / `trade` / `gift` / `jitter` | 4 / 4 / 12 / 1 | opinion | — |
 | `DIPLO.war.after` | 12 | วัน | สงครามแรกเร็วไปไหม |
 | `DIPLO.war.opinion` / `ratio` / `bold` / `min` / `temper` | −40 / 1.25 / 0.7, 1 / 6 / 0.35 | | — |

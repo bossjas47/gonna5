@@ -12,8 +12,8 @@ export const NAVAL = {
   harbor: { reach: 8 }, // a harbor goes on the coast within the territory radius + REACH
   berths: 6, // water tiles around a dock where ships moor
   meals: 3, // food per person per day at sea
-  supplyDays: 3, // default days of supplies a ship takes on board (player: 1..10)
-  maxDays: 10,
+  supplyDays: 3, // default days of supplies a ship takes on board (player: 1..MAXDAYS)
+  maxDays: 24, // enough for a merchant to reach a neighbour ~1500 tiles away on the big map and come back
   build: { workers: 3, score: 2.2 }, // shipwrights at the shipyard; a ship's BUILD is in worker-seconds
   crewReach: 80, // BFS steps a sailor walks to board
   fish: { deep: 8, shallow: 4, regrow: 1, every: 1.5, reach: 24 }, // stock per water tile; a catch every EVERY s
