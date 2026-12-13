@@ -22,9 +22,19 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
     }
     if (url.pathname.startsWith('/api/')) return new Response('not found', { status: 404 });
-    return env.ASSETS.fetch(request);
+    if (env.ASSETS) return env.ASSETS.fetch(request);
+    return serveInline(url.pathname); // built without the assets binding: files inlined by tools/inline-dist.mjs
   },
 };
+
+let inline = null;
+async function serveInline(path) {
+  inline ??= (await import('./dist-inline.gen.js')).default;
+  const f = inline[path === '/' ? '/index.html' : path] ?? (path.startsWith('/assets/') ? null : inline['/index.html']);
+  if (!f) return new Response('not found', { status: 404 });
+  const long = path.startsWith('/assets/'); // hashed names never change
+  return new Response(f.body, { headers: { 'content-type': f.type, 'cache-control': long ? 'public, max-age=31536000, immutable' : 'no-cache' } });
+}
 
 // ---------------------------------------------------------------- accounts
 

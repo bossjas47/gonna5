@@ -19,7 +19,8 @@
     "animals:render": "node tools/animals-render.mjs",
     "daynight:render": "node tools/daynight-render.mjs",
     "icons:render": "node tools/icons-render.mjs",
-    "ships:render": "node tools/ships-render.mjs"
+    "ships:render": "node tools/ships-render.mjs",
+    "deploy": "vite build && node tools/inline-dist.mjs && wrangler deploy -c wrangler.inline.jsonc"
   },
   "dependencies": {
     "phaser": "^4.3.0",

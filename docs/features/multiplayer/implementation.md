@@ -17,4 +17,8 @@ Protocol: client `{t:'hello', name, pass, race}`, then `{t:'cmd', cmd}`, `{t:'ha
 Room storage: `meta` plus the log in chunks `log:i` of 1000 turns.
 
 Run locally: `npm run build && npx wrangler dev --port 8787 --local`, open http://localhost:8787. `npm run dev` proxies `/api` to 8787.
-`?server=host:port` points the client at another server. Deploy: `npx wrangler deploy`.
+`?server=host:port` points the client at another server.
+
+Deploy: `npm run deploy` (build, inline `dist/` into the Worker with `tools/inline-dist.mjs`, `wrangler deploy -c wrangler.inline.jsonc`).
+The inlined build exists because the asset upload's own token does not pass through every proxy; where it does,
+`npx wrangler deploy` with `wrangler.jsonc` serves `dist/` through the assets binding instead. Live: https://gonna5.babkoral1.workers.dev

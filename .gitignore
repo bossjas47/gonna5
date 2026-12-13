@@ -10,3 +10,4 @@ daynight-*.png
 current-ui.png
 ui-*.png
 .wrangler/
+server/dist-inline.gen.js

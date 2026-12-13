@@ -99,6 +99,7 @@ Phaser 4.3 changelog before relying on it.
   (`SMOKE_SIZE=390x844` for a phone, `SMOKE_WAIT=ms`, `SMOKE_OUT=path`). `?seed=N` in the URL fixes the map; `?size=N` the map size (default 2000; under 256 the old island);
   `?cities=N` the player towns (default 7 on big maps, else 2); `?fog=0` turns fog off.
 - `npx wrangler dev --port 8787 --local` — the room server locally (after `npm run build`; serves `dist` too). `npm run dev` proxies `/api` to it.
+- `npm run deploy` — build and deploy the game and room server to Cloudflare (Worker `gonna5`; game files inlined, see docs/features/multiplayer/implementation.md).
   A URL with `?seed`, `?size`, `?cities` or `?offline` skips the login screen and plays offline.
 - `npm run world:render -- <seed> [size] [towns]` — top-down PNG of a whole world in `records/terrain/world-<seed>.png`
 - `npm run fx:list -- <words>` — search pixelfx effects
