@@ -8,9 +8,10 @@
 ## Code map
 | File / module | Role in this feature |
 |---|---|
-| `src/art/buildings.js` | `makeBuildings()`: house0–2, hall, market, farm, site0–2 |
-| `src/scenes/PlayScene.js` | `makeBuildingTextures()`, `buildingKey()` (แบบบ้าน, ขั้นก่อสร้าง), `syncBuildings()` |
-| `tools/buildings-render.mjs` | ภาพพรีวิวอาคารบนพื้นดินจริง |
+| `src/art/buildings.js` | `makeBuildings()`: house0–2, hall0–4, market, farm, site0–2 |
+| `src/art/castle.js` | `makeHalls(kit)`: the hall at each town level, built from solid parts traced along the view ray (`box` with battlements, `cyl` turret, `cone`, `pyramid`, `gable`, `flag`); the nearest hit wins, so parts overlap freely. hall1 is buildings.js's `hall()` |
+| `src/scenes/PlayScene.js` | `makeBuildingTextures()`, `buildingKey()` (แบบบ้าน, ขั้นก่อสร้าง, ศาลากลางตามระดับเมือง `b-hall<level>`), `syncBuildings()` |
+| `tools/buildings-render.mjs` | ภาพพรีวิวอาคารบนพื้นดินจริง (`HALLS=1` ศาลากลาง 5 ขั้นเรียงกัน) |
 
 ## Deviations from design
 ไม่มี

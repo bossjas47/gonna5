@@ -65,7 +65,7 @@ Phaser 4.3 changelog before relying on it.
   (`props.js`: trees, rocks, ore-vein boulders, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
   (PNGs in `records/terrain/`), then look and refine before touching the game.
 - `src/art/buildings.js` — buildings painted with pixelfx as iso pixel shaders (faces mapped back to u/v/z,
-  per-face textures). Preview on terrain: `npm run buildings:render` (`ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
+  per-face textures); the town hall per town level (5 tiers, each taller) is `src/art/castle.js`. Preview on terrain: `npm run buildings:render` (`HALLS=1` for the hall tiers; `ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
 - `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
   Sheets of 2 views x 11 frames (idle, walk x4, work x2, carry x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
   (`VARIANTS='0,3' ZOOM=8`; `KINGS=1` for the 7 race kings: `makeKings`, `kingPortrait`).

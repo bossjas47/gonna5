@@ -310,6 +310,7 @@ export default class PlayScene extends Phaser.Scene {
     if (!b.done) return `b-site${this.siteStage(b)}`;
     if (b.type === 'house') return `b-house${((b.x * 31 + b.y * 17) >>> 0) % HOUSE_VARIANTS}`;
     if (b.type === 'farm' || b.type === 'paddy') return `b-${b.type}${this.cropStage(b)}`;
+    if (b.type === 'hall') return `b-hall${this.world.cities.find((c) => c.hall.x === b.x && c.hall.y === b.y)?.level ?? 0}`; // taller with each town level
     return `b-${b.type}`;
   }
 

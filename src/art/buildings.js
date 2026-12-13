@@ -4,6 +4,7 @@
 // with that face's own texture coordinates (u along the wall, z up the wall, s down the roof slope).
 import { createFrame, painterFor, composite, fbm, noise2, rand, ramp, clamp } from 'pixelfx';
 import { dq } from '../terrain/shader.js';
+import { makeHalls } from './castle.js';
 
 const C = {
   daub: ramp(['#2e2a23', '#3a352c', '#463f34', '#524a3d', '#5e5546']),
@@ -1104,7 +1105,7 @@ export function makeBuildings() {
     house0: cottage(3),
     house1: cottage(17),
     house2: cottage(41),
-    hall: hall(5),
+    ...makeHalls({ C, paint, ashlar, slate, thatch, halfTimber, planks, windowGlow, SHADOW, hall }),
     market: market(9),
     farm: farm(13), // the build preview and render tools: a field in tall crop
     paddy: paddy(17),

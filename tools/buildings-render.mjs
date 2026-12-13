@@ -1,5 +1,6 @@
 // Buildings preview on real terrain: node tools/buildings-render.mjs [seed] -> records/terrain/buildings.png (3x)
 // WALL=1 shows a walled yard (wall, gates, towers, wall sites, church) instead of the town;
+// HALLS=1 shows the town hall at each of the 5 town levels in a row;
 // RIVER=1 shows rice paddies by a river with desert past it; ARMY=1 shows the smelter, the smithy and a 3x2 barracks (tents and a yard).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodePNG } from '../node_modules/pixelfx/tools/lib/png.mjs';
@@ -22,7 +23,7 @@ if (process.env.NAVY) {
 }
 const ctx = prepare(map);
 const b = makeBuildings();
-const layout = [['hall', 10, 10], ['house0', 8, 12], ['house1', 12, 8], ['house2', 13, 11], ['market', 10, 13], ['farm', 7, 9], ['storehouse', 12, 15], ['farm', 8, 8], ['site0', 13, 14], ['site1', 14, 13], ['site2', 15, 12]];
+const layout = [['hall1', 10, 10], ['house0', 8, 12], ['house1', 12, 8], ['house2', 13, 11], ['market', 10, 13], ['farm', 7, 9], ['storehouse', 12, 15], ['farm', 8, 8], ['site0', 13, 14], ['site1', 14, 13], ['site2', 15, 12]];
 if (process.env.WALL) {
   // WALL=1: a small walled yard with a church: towers on the corners, a gate on each side, two sites
   layout.length = 0;
@@ -51,6 +52,10 @@ if (process.env.NAVY) {
   // NAVY=1: a harbor and a shipyard on a shore, each with its pier on the water tile beside it
   layout.length = 0;
   layout.push(['house0', 10, 9], ['harbor', 12, 9], ['pier', 13, 9], ['shipyard', 12, 12], ['pier', 13, 12]);
+}
+if (process.env.HALLS) {
+  layout.length = 0;
+  for (let i = 0; i < 5; i++) layout.push([`hall${i}`, 6 + i * 2, 14 - i * 2]);
 }
 if (process.env.RIVER) {
   layout.length = 0;
