@@ -1,0 +1,57 @@
+# gonna5: เกม 2.5D isometric บนเว็บ
+
+Phaser 4 (`phaser@^4.3`) + Vite, pixel art 480x270 scaled with `pixelArt: true`.
+Effects come from pixelfx (`pixelfx` dependency, installed from github:patch-gg/pixelfx).
+
+## Skills (plugins in `.claude/settings.json`)
+
+Start any game task with the `gamedev:router` skill, then load only what the task needs. The usual set here:
+
+| Task | Skill |
+|------|-------|
+| scenes, loader, cameras, Phaser 3→4 traps | `gamedev:phaser-core` (always for engine code) |
+| bodies, colliders, groups (if we move off the custom tile collision) | `gamedev:phaser-arcade-physics` |
+| camera follow / deadzone | `gamedev:camera-systems` |
+| juice: shake, hit-stop, tweens | `gamedev:game-feel` |
+| HUD and menus | `gamedev:game-ui-ux` |
+| sprites, tiles, art style | `gamedev:create-game-assets` |
+| pixel VFX, sprite sheets | `pixelfx:pixelfx` |
+| enemies / pathfinding on the grid | `gamedev:game-ai` |
+| level layout, generation | `gamedev:level-design`, `gamedev:procedural-gen` |
+| genre design (rpg, roguelike, tower-defense, …) | the matching `gamedev:<genre>` skill |
+| save/load | `gamedev:save-systems` |
+| FPS drops | `gamedev:performance-optimization` |
+| ship to itch.io | `gamedev:itch-publish` |
+
+Note: `phaser-core` was verified against Phaser 4.2.1; we run 4.3.x. Check any API it names against the
+Phaser 4.3 changelog before relying on it.
+
+## Layout
+
+- `src/rules/` — game state and rules, **no Phaser import** (tested with `node --test`).
+  - `iso.js`: `tileToWorld`, `worldToTile`, `isoDepth`, `screenDirToTile`. Tiles are 32x16, one z level = 16px.
+  - `world.js`: level map, player movement with tile collision, coins.
+- `src/scenes/` — `BootScene` (generates placeholder iso textures), `PlayScene` (draws the grid, depth-sorts
+  with `isoDepth`), `HudScene` (parallel scene, reads `registry`).
+- `src/fx/FxLayer.js` — runs pixelfx effects and draws them into a CanvasTexture over the world.
+  `this.fx.spawn(mod, { x, y, ...options })` with `import * as mod from 'pixelfx/fx/<category>/<name>'`.
+  The layer is drawn above all sprites (no depth sorting with the world).
+
+## Rules of thumb
+
+- Every grid object sets `setDepth(isoDepth(tx, ty, z))`; floors sit below everything.
+- Keep logic in `src/rules/`; scenes only read state, draw it and pass input.
+- Placeholder art lives in `BootScene`; replace textures with the same keys and origins
+  (tiles: origin (0.5, 0) at the diamond's top vertex; actors: origin (0.5, 1) at the feet).
+
+## Commands
+
+- `npm run dev` — dev server (http://localhost:5173)
+- `npm test` — rules tests
+- `npm run build` — production build to `dist/`
+- `npm run smoke -- <url>` — headless Playwright check of a running server; writes `smoke.png`
+- `npm run fx:list -- <words>` — search pixelfx effects
+- `npm run fx:render -- <category/name> [--opts '{...}']` — render a contact sheet to
+  `node_modules/pixelfx/records/<category>/<name>/contact.png` (open the PNG to look at it).
+  For new or heavily edited effects, follow the pixelfx skill's draft → render → look → refine loop
+  in a separate checkout (`git clone https://github.com/patch-gg/pixelfx`).

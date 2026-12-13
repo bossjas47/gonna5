@@ -1,0 +1,22 @@
+{
+  "name": "gonna5",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test",
+    "smoke": "node tools/smoke.mjs",
+    "fx:list": "node node_modules/pixelfx/tools/list.mjs",
+    "fx:render": "node node_modules/pixelfx/tools/render.mjs"
+  },
+  "dependencies": {
+    "phaser": "^4.3.0",
+    "pixelfx": "github:patch-gg/pixelfx"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}

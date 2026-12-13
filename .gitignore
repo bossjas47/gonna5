@@ -1,0 +1,5 @@
+node_modules/
+dist/
+records/
+smoke.png
+.DS_Store
