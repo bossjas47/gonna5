@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
 import { T, idx } from '../rules/mapgen.js';
-import { createWorld, stepWorld, drainEvents, territory, cityStats, BUILDINGS } from '../rules/city.js';
+import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, BUILDINGS } from '../rules/city.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
+import DayNight from './DayNight.js';
+import { torchSpots } from '../art/torches.js';
 import { makeProps, VARIANTS } from '../terrain/props.js';
 import { makeBuildings, HOUSE_VARIANTS } from '../art/buildings.js';
 import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
@@ -41,6 +43,7 @@ export default class PlayScene extends Phaser.Scene {
   create() {
     const { map } = this.world;
     this.cameras.main.setBackgroundColor(BG);
+    this.dayNight = new DayNight(this); // first: it hides every later object from the light camera
     this.terrain = new TerrainLayer(this, map, GROUND_DEPTH);
     this.makePropTextures();
     this.makeBuildingTextures();
@@ -54,7 +57,9 @@ export default class PlayScene extends Phaser.Scene {
     this.zoneLevel = -1;
     this.buildingSprites = new Map();
     this.people = new Map();
-    this.fx = new FxLayer(this);
+    this.faded = new Set(); // trees made see-through
+    this.fx = new FxLayer(this, undefined, undefined, (view) => this.dayNight.light(view)); // effects glow at night
+    this.nightBits = new Map(); // building id -> lit windows, halos and torches
 
     this.ui = createUi({
       onSpeed: (s) => (this.speed = s),
@@ -90,6 +95,13 @@ export default class PlayScene extends Phaser.Scene {
       this.textures.createCanvas(k, b.w, b.h).context.putImageData(new ImageData(b.rgba, b.w, b.h), 0, 0);
       this.textures.get(k).refresh();
       this.artOrigin[k] = [b.ox / b.w, b.oy / b.h];
+      this.artLights ??= {};
+      this.artLights[k] = b.lights;
+      if (b.lights.length) {
+        if (this.textures.exists(`${k}-emit`)) this.textures.remove(`${k}-emit`);
+        this.textures.createCanvas(`${k}-emit`, b.w, b.h).context.putImageData(new ImageData(b.emit, b.w, b.h), 0, 0);
+        this.textures.get(`${k}-emit`).refresh();
+      }
     }
   }
 
@@ -135,11 +147,17 @@ export default class PlayScene extends Phaser.Scene {
       // jitter and mirror each prop so fields of trees and boulders don't read as a grid
       const jx = (h(n + 3) % 7) - 3;
       const jy = (h(n + 5) % 3) - 1;
-      return this.add
+      const img = this.add
         .image(c.x + dx + jx, c.y + dy + jy + 2, key)
         .setOrigin(ox, oy)
-        .setFlipX(h(n + 7) % 2 === 0)
-        .setDepth(isoDepth(x + 0.5, y + 0.5) + (dy + jy) * 0.1);
+        .setFlipX(h(n + 7) % 2 === 0);
+      // a tree covers anyone walking inside its tile (people walk under the canopy); rocks and bushes sort
+      // by their tile centre
+      if (kind === 'tree') {
+        img.isTree = true;
+        img.setDepth(isoDepth(x + 1, y + 1) - 2 + (dy + jy) * 0.1);
+      } else img.setDepth(isoDepth(x + 0.5, y + 0.5) + (dy + jy) * 0.1);
+      return img;
     });
     this.props.set(i, list);
   }
@@ -184,7 +202,60 @@ export default class PlayScene extends Phaser.Scene {
           .setOrigin(ox, oy)
           .setDepth(flat ? GROUND_DEPTH + 2e5 : isoDepth(b.x + 0.5, b.y + 0.5));
         this.buildingSprites.set(b.id, s);
+        this.syncNight(b, key, p, ox, oy);
       }
+    }
+  }
+
+  /** Lit windows, their halos and the torch posts of a building, rebuilt when its sprite changes. */
+  syncNight(b, key, p, ox, oy) {
+    for (const o of this.nightBits.get(b.id) ?? []) o.destroy();
+    const bits = [];
+    const lights = this.artLights[key] ?? [];
+    if (lights.length) bits.push(this.dayNight.addEmit(`${key}-emit`, p.x, p.y, ox, oy).setDepth(1));
+    for (const l of lights) bits.push(this.dayNight.addHalo(p.x + l.x, p.y + l.y + 6, Math.min(0.22, 0.05 * l.n), 0.7));
+    if (b.done) {
+      for (const [tx, ty] of torchSpots(b.type, b.x, b.y)) {
+        const t = tileToWorld(tx, ty);
+        bits.push(...this.dayNight.addTorch(t.x, t.y, isoDepth(tx, ty)));
+      }
+    }
+    this.nightBits.set(b.id, bits);
+  }
+
+  /** Trees in front of a villager fade so you can see who walks beneath them. */
+  seeThroughTrees(dt) {
+    const { map } = this.world;
+    const fade = new Set();
+    for (const v of this.world.villagers) {
+      const s = this.people.get(v.id);
+      if (!s || !s.body.visible) continue;
+      const { x: px, y: py } = s.body;
+      const d = s.body.depth;
+      const vx = Math.floor(v.x), vy = Math.floor(v.y);
+      for (let ty = vy - 1; ty <= vy + 3; ty++) {
+        for (let tx = vx - 1; tx <= vx + 3; tx++) {
+          if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) continue;
+          for (const t of this.props.get(idx(map, tx, ty)) ?? []) {
+            if (!t.isTree || t.depth <= d) continue;
+            const left = t.x - t.displayOriginX, top = t.y - t.displayOriginY;
+            // the villager's body (about 8 x 15 px above the feet) against the tree's box
+            if (px + 4 > left + 2 && px - 4 < left + t.width - 2 && py > top + 2 && py - 15 < top + t.height - 4) fade.add(t);
+          }
+        }
+      }
+    }
+    const k = Math.min(1, dt * 8);
+    for (const t of fade) {
+      t.setAlpha(t.alpha + (0.38 - t.alpha) * k);
+      this.faded.add(t);
+    }
+    for (const t of this.faded) {
+      if (fade.has(t)) continue;
+      if (!t.scene || t.alpha > 0.98) {
+        if (t.scene) t.setAlpha(1);
+        this.faded.delete(t);
+      } else t.setAlpha(t.alpha + (1 - t.alpha) * k);
     }
   }
 
@@ -229,7 +300,8 @@ export default class PlayScene extends Phaser.Scene {
         .setTexture(sheetKey(job, variant), `${s.view}-${col}`)
         .setFlipX(s.flip)
         .setPosition(p.x, p.y)
-        .setDepth(isoDepth(v.x, v.y) + 1);
+        .setDepth(isoDepth(v.x, v.y) + 1)
+        .setVisible(v.phase !== 'sleep'); // asleep indoors
     }
     for (const [id, s] of this.people) {
       if (seen.has(id)) continue;
@@ -296,6 +368,8 @@ export default class PlayScene extends Phaser.Scene {
     if (city.level !== this.zoneLevel) this.drawZone(city);
     this.syncBuildings();
     this.syncPeople((delta / 1000) * this.speed);
+    this.seeThroughTrees(delta / 1000);
+    this.dayNight.update(clock(this.world).hour, delta / 1000);
 
     for (const e of drainEvents(this.world)) {
       this.ui.toast(e);
@@ -312,7 +386,8 @@ export default class PlayScene extends Phaser.Scene {
     this.uiTimer -= delta;
     if (this.uiTimer <= 0) {
       this.uiTimer = 250;
-      this.ui.setDay(this.world.day);
+      const c = clock(this.world);
+      this.ui.setDay(this.world.day, c.hour);
       if (this.selected) this.ui.updateCity(cityStats(this.world, this.selected));
     }
   }

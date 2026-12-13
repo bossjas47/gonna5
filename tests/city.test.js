@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, cityStats, storageCap, LEVELS, bfs } from '../src/rules/city.js';
+import { createWorld, stepWorld, cityStats, storageCap, LEVELS, bfs, clock, isWalkable, HOURS } from '../src/rules/city.js';
 import { T } from '../src/rules/mapgen.js';
 
 const run = (seed, minutes) => {
@@ -56,4 +56,38 @@ test('buildings are solid: no villager ever stands inside one (5 seeds x 10 min)
       }
     }
   }
+});
+
+test('day and night: no work after dark, everyone in bed in the small hours (3 days)', () => {
+  const w = createWorld({ seed: 2 });
+  let asleep = 0;
+  for (let t = 0; t < 3600; t++) {
+    stepWorld(w, 0.1);
+    const { hour } = clock(w);
+    const night = hour >= HOURS.bed || hour < HOURS.wake;
+    for (const v of w.villagers) {
+      if (night) assert.ok(!['working', 'toWork'].includes(v.phase), `${v.name} works at ${hour.toFixed(1)}h`);
+      if (hour >= 1 && hour < 4) assert.ok(['sleep', 'toBed'].includes(v.phase), `${v.name} is ${v.phase} at ${hour.toFixed(1)}h`);
+      if (v.phase === 'sleep') asleep++;
+    }
+  }
+  assert.ok(asleep > 0);
+});
+
+test('people walk under the trees, not through boulders', () => {
+  const w = createWorld({ seed: 4 });
+  const m = w.map;
+  const tile = (t) => { const i = m.tile.findIndex((x, k) => x === t && m.amount[k] > 0); return [i % m.w, Math.floor(i / m.w)]; };
+  assert.equal(isWalkable(w, ...tile(T.FOREST)), true);
+  assert.equal(isWalkable(w, ...tile(T.STONE)), false);
+  let underTrees = 0;
+  for (let t = 0; t < 3000; t++) {
+    stepWorld(w, 0.1);
+    for (const v of w.villagers) {
+      const k = Math.floor(v.y) * m.w + Math.floor(v.x);
+      if (m.tile[k] === T.FOREST && m.amount[k] > 0) underTrees++;
+      assert.ok(!(m.tile[k] === T.STONE && m.amount[k] > 0), 'inside a boulder');
+    }
+  }
+  assert.ok(underTrees > 0);
 });

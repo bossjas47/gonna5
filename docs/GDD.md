@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.5 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.6 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -42,6 +42,7 @@
 | God powers | designed | MVP | พู่กันยก/ลด/ทาพื้น เรียกฝน ฟ้าผ่า ไฟ และวางชาวบ้าน | [design](features/god-powers/design.md) |
 | Building art (pixelfx) | implemented | MVP | อาคารยุคกลางวาดด้วย pixelfx: กระท่อมมุงจาก 3 แบบ ศาลากลางหินพร้อมหอระฆัง ตลาด ไร่ งานก่อสร้าง 3 ขั้น | [design](features/building-art/design.md) |
 | Villager art (pixelfx) | implemented | MVP | ชาวบ้านวาดด้วย pixelfx: ชุดและเครื่องมือตามงาน ผู้นำผ้าคลุมแดง เดิน 4 เฟรม ทำงาน 2 เฟรม แบกของ | [design](features/villager-art/design.md) |
+| Day and night | implemented | MVP | รอบวัน 120 วิ: เช้าสว่าง เย็นอุ่น คืนมืดมีไฟหน้าต่างและคบเพลิง · ชาวบ้านทำงาน เดินเล่น นอน · ป่าเดินทะลุได้ ต้นไม้โปร่งให้มองทะลุ | [design](features/day-night/design.md) |
 | Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ และตลาด เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
 | City panel | implemented | MVP | แผงรายละเอียดเมือง 4 แท็บ (ภาพรวม ทรัพยากร ผู้นำ บันทึก) + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
 | Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–4x แบบพิกเซลคม มินิแมป | — |
@@ -76,6 +77,7 @@
 | D-005 | 2026-12-13 | ทำระบบพัฒนาเมืองเป็นอย่างแรก (M1) ใช้แผนที่ 48×48 กับภาพชั่วคราวไปก่อน | เริ่มจาก world-gen/terrain | ผู้ใช้ขอโฟกัสระบบเมือง · ตัว sim คือความเสี่ยงหลักด้านความสนุก | milestones, village-sim |
 | D-006 | 2026-12-13 | UI (แผงเมือง แถบบน ข้อความเหตุการณ์) เป็น HTML ซ้อนบน canvas | ข้อความใน Phaser | ตัวอักษรไทยคมทุกขนาด และจัดเลย์เอาต์ตามจอมือถือได้ | city-panel |
 | D-007 | 2026-12-13 | พื้นดินเป็น pixel shader ต่อพิกเซลด้วย pixelfx core ไม่ใช่ไทล์วาดทีละใบ · ใช้โทนยุคกลางมืดหม่น | painter ต่อ biome ต่อไทล์ (แผนเดิม) | ไม่มีตะเข็บ ขอบ biome กับชายฝั่งเป็นธรรมชาติ แก้ทีละพิกเซลได้ · ผู้ใช้ขอความสมจริงและมืดหม่น | terrain-art |
+| D-008 | 2026-12-13 | กลางวันกลางคืนใช้ ColorMatrix filter บนกล้องหลัก + กล้องแสงอีกตัวที่วาดเฉพาะแสง | วาดภาพมืดซ้อนแบบ multiply · lighting ของ Phaser (normal map) | filter ทำให้เช้าสว่างกว่าภาพเดิมได้ (multiply ทำได้แค่มืดลง) · แสงไม่ถูกทำให้มืดตาม · ไม่ต้องมี normal map | day-night |
 
 ## Open questions
 - **Assumptions to confirm:** แนวทางหลัก (เทพ + เมืองเดียว + ฮีโร่ autonomous) · ผู้เล่นทั่วไปถึงกลาง · ทำคนเดียว · ส่ง demo ที่ M4 · ความสูงชั้นละ 8px · ขนาดโลก 128×128
@@ -86,6 +88,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.6 (2026-12-13):** [day-night](features/day-night/design.md) implemented (D-008) · [village-sim](features/village-sim/design.md): วันยาว 120 วิ มีกิจวัตร ป่าเดินทะลุได้
 **0.5 (2026-12-13):** [villager-art](features/villager-art/design.md) implemented · [village-sim](features/village-sim/design.md): อาคารเป็นสิ่งกีดขวาง ชาวบ้านเดินผ่านหรือยืนในอาคารไม่ได้
 **0.4 (2026-12-13):** [building-art](features/building-art/design.md) implemented.
 **0.3 (2026-12-13):** [terrain-art](features/terrain-art/design.md) implemented in a dark medieval style (D-007).

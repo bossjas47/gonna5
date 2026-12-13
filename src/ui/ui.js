@@ -66,7 +66,9 @@ function overview(s) {
       </div>
     </div>
     <div class="ov-side grid g2">
-      ${JOB_ROWS.map(([k, i, l]) => cell(i, s.jobs[k], l)).join('')}
+      ${JOB_ROWS.map(([k, i, l]) =>
+        k === 'idle' && s.sleeping ? cell('🛌', s.sleeping, 'นอนหลับ') : cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], l),
+      ).join('')}
       ${cell('👶', s.born, 'เกิด')}
       ${cell('⚰️', s.died, 'ตาย')}
       ${cell('🏛️', s.buildings, 'อาคาร')}
@@ -146,6 +148,7 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
   root.innerHTML = `
     <div class="topbar">
       <span class="day">📅 วันที่ <b data-day>1</b></span>
+      <span class="clock" data-clock title="เวลาในเกม">☀️ 06:00</span>
       <span class="seed" data-seed></span>
       <div class="speed">
         ${[0, 1, 2, 5].map((s) => `<button data-speed="${s}" class="${s === 1 ? 'on' : ''}">${s === 0 ? '⏸' : `${s}x`}</button>`).join('')}
@@ -206,8 +209,13 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
       last = stats;
       render();
     },
-    setDay(day) {
+    setDay(day, hour) {
       $('[data-day]').textContent = day + 1;
+      if (hour !== undefined) {
+        const h = Math.floor(hour), m = Math.floor((hour - h) * 6) * 10; // 10-minute steps
+        const icon = hour >= 21 || hour < 5 ? '🌙' : hour < 7 ? '🌅' : hour < 18 ? '☀️' : '🌇';
+        $('[data-clock]').textContent = `${icon} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
     },
     setSeed(seed) {
       $('[data-seed]').textContent = `seed ${seed}`;

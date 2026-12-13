@@ -44,6 +44,10 @@
   align-items: center;
   padding: 6px 10px;
 }
+.topbar .clock {
+  font-variant-numeric: tabular-nums;
+  min-width: 4.6em;
+}
 .topbar .seed {
   color: var(--muted);
   font-size: 12px;

@@ -5,7 +5,8 @@ import { createFrame, clearFrame, createFx, composite } from 'pixelfx';
 
 export default class FxLayer {
   /** @param {Phaser.Scene} scene */
-  constructor(scene, key = 'pixelfx-layer', depth = 1e7) {
+  constructor(scene, key = 'pixelfx-layer', depth = 1e7, onView = null) {
+    this.onView = onView;
     this.scene = scene;
     this.key = key;
     this.depth = depth;
@@ -26,6 +27,7 @@ export default class FxLayer {
     this.tex = this.scene.textures.createCanvas(this.key, w, h);
     this.img = this.tex.context.createImageData(w, h);
     this.view = this.scene.add.image(0, 0, this.key).setOrigin(0).setDepth(this.depth);
+    this.onView?.(this.view);
   }
 
   /** Spawn an effect module (import * as fx from 'pixelfx/fx/<category>/<name>') at world x, y. */

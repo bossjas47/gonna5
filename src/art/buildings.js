@@ -373,9 +373,50 @@ function site(stage, seed) {
   });
 }
 
-/** All building textures by key. */
+/**
+ * Night glow of a painted building: { emit, lights }. emit is an RGBA layer holding only the lit window and
+ * torch pixels (brightened), drawn unshaded at night; lights are the glowing clusters' centres relative to
+ * the sprite origin, with their pixel count, for halos.
+ */
+function glowOf(art) {
+  const { w, h, ox, oy, rgba } = art;
+  const glow = new Set(C.glow.slice(1).map((c) => `${c & 255},${(c >>> 8) & 255},${(c >>> 16) & 255}`));
+  const emit = new Uint8ClampedArray(w * h * 4);
+  const hot = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const j = i * 4;
+    if (rgba[j + 3] < 200 || !glow.has(`${rgba[j]},${rgba[j + 1]},${rgba[j + 2]}`)) continue;
+    hot[i] = 1;
+    emit[j] = Math.min(255, rgba[j] * 1.45);
+    emit[j + 1] = Math.min(255, rgba[j + 1] * 1.4);
+    emit[j + 2] = Math.min(255, rgba[j + 2] * 1.2);
+    emit[j + 3] = 255;
+  }
+  const lights = [];
+  for (let i = 0; i < w * h; i++) {
+    if (hot[i] !== 1) continue;
+    let sx = 0, sy = 0, n = 0;
+    const stack = [i];
+    hot[i] = 2;
+    while (stack.length) {
+      const k = stack.pop();
+      const x = k % w, y = (k / w) | 0;
+      sx += x; sy += y; n++;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const q = ny * w + nx;
+        if (hot[q] === 1) { hot[q] = 2; stack.push(q); }
+      }
+    }
+    lights.push({ x: sx / n + 0.5 - ox, y: sy / n + 0.5 - oy, n });
+  }
+  return { emit, lights };
+}
+
+/** All building textures by key, each with its night glow (emit, lights). */
 export function makeBuildings() {
-  return {
+  const all = {
     house0: cottage(3),
     house1: cottage(17),
     house2: cottage(41),
@@ -386,6 +427,8 @@ export function makeBuildings() {
     site1: site(1, 21),
     site2: site(2, 21),
   };
+  for (const art of Object.values(all)) Object.assign(art, glowOf(art));
+  return all;
 }
 
 export const HOUSE_VARIANTS = 3;

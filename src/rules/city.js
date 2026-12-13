@@ -5,8 +5,11 @@ import { generateMap, T, idx, inBounds } from './mapgen.js';
 import { townName, personName } from './names.js';
 
 export const TICK = 0.1; // seconds per sim step (10 Hz)
-export const DAY = 30; // seconds per in-game day
+export const DAY = 120; // seconds per in-game day (a day starts at 06:00)
+export const WALK_SPEED_FOREST = 0.65; // speed factor under the trees
 export const WALK_SPEED = 2; // tiles per second
+/** The daily routine, in in-game hours. */
+export const HOURS = { workStart: 6, workEnd: 19, bed: 21, wake: 5 };
 export const CARRY = 5;
 export const SEARCH_RADIUS = 24; // BFS steps a villager will walk for work
 export const BIRTH_TIME = 40; // seconds between births at 50% happiness
@@ -23,8 +26,8 @@ export const LEVELS = [
 export const BUILDINGS = {
   hall: { name: 'ศาลากลาง', cost: {}, buildTime: 0, housing: 4 },
   house: { name: 'บ้าน', cost: { wood: 30 }, buildTime: 12, housing: 4 },
-  farm: { name: 'ไร่', cost: { wood: 20 }, buildTime: 8, food: 6 },
-  market: { name: 'ตลาด', cost: { wood: 30, stone: 20 }, buildTime: 15, gold: 5, minLevel: 1 },
+  farm: { name: 'ไร่', cost: { wood: 20 }, buildTime: 8, food: 24 },
+  market: { name: 'ตลาด', cost: { wood: 30, stone: 20 }, buildTime: 15, gold: 20, minLevel: 1 },
 };
 
 export const JOBS = {
@@ -34,6 +37,16 @@ export const JOBS = {
   build: { name: 'ก่อสร้าง', time: 0 },
   idle: { name: 'ว่าง', time: 0 },
 };
+
+export const MEALS = 2; // food each villager eats per day
+
+/** In-game clock: hour 0..24 (fractional) and the day number. */
+export function clock(world) {
+  const f = (world.time % DAY) / DAY;
+  return { hour: (HOURS.workStart + f * 24) % 24, day: world.day };
+}
+const isWorkTime = (h) => h >= HOURS.workStart && h < HOURS.workEnd;
+const isBedTime = (h) => h >= HOURS.bed || h < HOURS.wake;
 
 const TRAITS = ['ขยัน', 'ใจดี', 'ฉลาด', 'กล้าหาญ', 'ตระหนี่', 'มีเสน่ห์'];
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -69,7 +82,7 @@ export function isWalkable(world, x, y) {
   if (world.occ[i]) return false;
   const t = m.tile[i];
   if (t === T.WATER) return false;
-  if ((t === T.FOREST || t === T.STONE) && m.amount[i] > 0) return false;
+  if (t === T.STONE && m.amount[i] > 0) return false; // boulders block; people walk under the trees
   return true;
 }
 
@@ -186,6 +199,12 @@ function blockTile(world, x, y) {
         v.phase = 'idle';
         v.waitT = 0.5;
       }
+    } else if (v.phase === 'toBed') {
+      goToBed(world, city, v);
+    } else {
+      v.path = [];
+      v.phase = 'idle';
+      v.waitT = 0.5;
     }
   }
 }
@@ -377,6 +396,9 @@ function findWork(world, city, v, job) {
 const isFarmOf = (city, id) => city.buildings.some((b) => b.id === id && b.type === 'farm' && b.done);
 
 function chooseJob(world, city, v) {
+  const { hour } = clock(world);
+  if (isBedTime(hour)) return goToBed(world, city, v);
+  if (!isWorkTime(hour)) return stroll(world, city, v);
   const scores = jobScores(world, city);
   const order = Object.entries(scores)
     .map(([job, s]) => [job, s * (0.7 + world.rng.next() * 0.6)])
@@ -407,8 +429,11 @@ function release(world, v) {
 }
 
 /** Move along v.path; returns true when the path is finished. */
-function walk(v, dt) {
-  let budget = WALK_SPEED * dt;
+function walk(world, v, dt) {
+  const m = world.map;
+  const here = idx(m, Math.floor(v.x), Math.floor(v.y));
+  const slow = m.tile[here] === T.FOREST && m.amount[here] > 0 ? WALK_SPEED_FOREST : 1;
+  let budget = WALK_SPEED * slow * dt;
   while (budget > 0 && v.path.length) {
     const [cx, cy] = v.path[0];
     const tx = cx + 0.5;
@@ -452,6 +477,44 @@ function harvest(world, city, v) {
   v.carry = got ? { kind, n: got } : null;
 }
 
+/** Evening free time: wander to a spot near the hall. */
+function stroll(world, city, v) {
+  const { x: hx, y: hy } = city.hall;
+  const rng = world.rng;
+  const gx = hx + rng.int(-3, 3), gy = hy + rng.int(-3, 3);
+  const found = isWalkable(world, gx, gy) && bfs(world, Math.floor(v.x), Math.floor(v.y), (x, y) => x === gx && y === gy, 30);
+  v.job = 'idle';
+  if (found) {
+    v.phase = 'stroll';
+    v.path = [...found.path.slice(1), [gx, gy]];
+  } else {
+    v.phase = 'idle';
+    v.waitT = 1 + rng.next() * 2;
+  }
+}
+
+/** The building a villager sleeps in: houses first (4 beds each), then the hall for everyone else. */
+function homeOf(world, city, v) {
+  const people = city.villagers();
+  const n = people.indexOf(v);
+  let beds = 0;
+  for (const b of city.buildings) {
+    if (!b.done || b.type !== 'house') continue;
+    beds += BUILDINGS.house.housing;
+    if (n < beds) return b;
+  }
+  return city.buildings.find((b) => b.type === 'hall');
+}
+
+function goToBed(world, city, v) {
+  const home = homeOf(world, city, v);
+  v.job = 'idle';
+  v.home = home.id;
+  const found = bfs(world, Math.floor(v.x), Math.floor(v.y), (x, y) => x === home.x && y === home.y, 80);
+  v.phase = found ? 'toBed' : 'sleep';
+  v.path = found ? found.path.slice(1) : [];
+}
+
 function goHome(world, city, v) {
   const { x: hx, y: hy } = city.hall;
   const found = bfs(world, Math.floor(v.x), Math.floor(v.y), (x, y) => x === hx && y === hy, 80);
@@ -463,10 +526,10 @@ function stepVillager(world, city, v, dt) {
   switch (v.phase) {
     case 'idle':
       v.waitT -= dt;
-      if (v.waitT <= 0) chooseJob(world, city, v);
+      if (v.waitT <= 0 || isBedTime(clock(world).hour)) chooseJob(world, city, v); // bedtime does not wait
       break;
     case 'toWork':
-      if (walk(v, dt)) {
+      if (walk(world, v, dt)) {
         v.phase = 'working';
         v.workT = JOBS[v.job].time;
       }
@@ -474,6 +537,12 @@ function stepVillager(world, city, v, dt) {
     case 'working':
       if (v.job === 'build') {
         const s = site(city);
+        if (!isWorkTime(clock(world).hour)) {
+          v.phase = 'idle';
+          v.job = 'idle';
+          v.waitT = 0.5;
+          break;
+        }
         if (!s || s.x !== v.target.x || s.y !== v.target.y) {
           v.phase = 'idle';
           v.job = 'idle';
@@ -489,8 +558,23 @@ function stepVillager(world, city, v, dt) {
         goHome(world, city, v);
       }
       break;
+    case 'stroll':
+      if (walk(world, v, dt)) {
+        v.phase = 'idle';
+        v.waitT = 2 + world.rng.next() * 4;
+      }
+      break;
+    case 'toBed':
+      if (walk(world, v, dt)) v.phase = 'sleep';
+      break;
+    case 'sleep':
+      if (!isBedTime(clock(world).hour)) {
+        v.phase = 'idle';
+        v.waitT = world.rng.next() * 1.5;
+      }
+      break;
     case 'toHall':
-      if (walk(v, dt)) {
+      if (walk(world, v, dt)) {
         if (v.carry) {
           gain(city, v.carry.kind, v.carry.n);
           v.xp += 1;
@@ -528,12 +612,13 @@ function endOfDay(world, city) {
     if (def.food) gain(city, 'food', def.food);
     if (def.gold) gain(city, 'gold', def.gold);
   }
-  const tax = Math.floor(pop * city.taxRate * 10);
+  const tax = Math.floor(pop * city.taxRate * 20);
   if (tax) gain(city, 'gold', tax);
 
-  const eat = Math.min(pop, city.res.food);
+  const need = pop * MEALS;
+  const eat = Math.min(need, city.res.food);
   spend(city, 'food', eat);
-  if (eat < pop) {
+  if (eat < need) {
     city.starveDays += 1;
     if (city.starveDays >= 2 && people.length > 1) {
       const victim = people[people.length - 1];
@@ -542,7 +627,7 @@ function endOfDay(world, city) {
     } else logEvent(world, city, 'hunger', 'อาหารไม่พอ ชาวเมืองหิวโหย', city.hall.x, city.hall.y);
   } else city.starveDays = 0;
 
-  const fed = city.res.food >= pop * 2;
+  const fed = city.res.food >= need;
   const markets = countDone(city, 'market');
   city.happiness = Math.round(
     Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 - city.taxRate * 100 + (housing(city) > pop ? 5 : -5))),
@@ -682,6 +767,7 @@ export function cityStats(world, city) {
     ageDays: world.day - city.foundedDay,
     territory: territory(world, city).length,
     jobs,
+    sleeping: people.filter((v) => v.phase === 'sleep').length,
     leader: leader && {
       name: leader.name,
       trait: leader.trait,

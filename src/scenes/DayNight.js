@@ -1,0 +1,100 @@
+import Phaser from 'phaser';
+import { torchPost, flameSheet, halo, skyAt, skyMatrix, FLAME_W, FLAME_H, FLAME_FRAMES } from '../art/lights.js';
+
+// Day and night for PlayScene. Two cameras see the same world:
+// - the main camera draws the world through a ColorMatrix filter graded by the hour (skyAt);
+// - a light camera, on top and unfiltered, draws only what gives light: lit windows, halos, torch flames and
+//   the pixelfx effects layer, so they stay bright when the world goes dark.
+// Every new game object is hidden from the light camera unless it is passed to light().
+export default class DayNight {
+  /** @param {Phaser.Scene} scene */
+  constructor(scene) {
+    this.scene = scene;
+    this.main = scene.cameras.main;
+    this.cam = scene.cameras.add(0, 0, scene.scale.width, scene.scale.height).setName('lights');
+    this.grade = this.main.filters.internal.addColorMatrix();
+    this.glows = new Set(); // { obj, k, kind: 'emit' | 'halo' | 'flame' }
+    this.t = 0;
+    this.night = 0;
+    const onAdd = (go) => {
+      if (!go.isLight) this.cam.ignore(go);
+    };
+    scene.events.on('addedtoscene', onAdd);
+    const onResize = (size) => this.cam.setSize(size.width, size.height);
+    scene.scale.on('resize', onResize);
+    scene.events.once('shutdown', () => {
+      scene.events.off('addedtoscene', onAdd);
+      scene.scale.off('resize', onResize);
+    });
+    this.makeTextures();
+  }
+
+  makeTextures() {
+    const tex = (key, art) => {
+      const s = this.scene;
+      if (s.textures.exists(key)) s.textures.remove(key);
+      const t = s.textures.createCanvas(key, art.w, art.h);
+      t.context.putImageData(new ImageData(art.rgba, art.w, art.h), 0, 0);
+      return t;
+    };
+    const post = torchPost();
+    tex('torch-post', post).refresh();
+    this.postOrigin = [post.ox / post.w, post.oy / post.h];
+    const flames = tex('torch-flame', flameSheet());
+    for (let f = 0; f < FLAME_FRAMES; f++) flames.add(`f${f}`, 0, f * FLAME_W, 0, FLAME_W, FLAME_H);
+    flames.refresh();
+    tex('halo', halo(64)).refresh();
+  }
+
+  /** Draw this object with the light camera only (unshaded by the hour). */
+  light(go) {
+    go.isLight = true;
+    go.cameraFilter &= ~this.cam.id;
+    this.main.ignore(go);
+    return go;
+  }
+
+  /** An emissive layer (lit windows) over a building sprite; shown by night. */
+  addEmit(key, x, y, ox, oy) {
+    const obj = this.light(this.scene.add.image(x, y, key).setOrigin(ox, oy).setAlpha(0));
+    this.glows.add({ obj, k: 1, kind: 'emit' });
+    return obj;
+  }
+
+  /** A warm additive halo on the ground; k is its strength at full night. */
+  addHalo(x, y, k, scale = 1) {
+    const obj = this.light(this.scene.add.image(x, y, 'halo').setScale(scale).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0));
+    this.glows.add({ obj, k, kind: 'halo' });
+    return obj;
+  }
+
+  /** A torch post at world x, y (feet) with depth d: the post is world art, the flame and halo are lights. */
+  addTorch(x, y, depth) {
+    const post = this.scene.add.image(x, y, 'torch-post').setOrigin(...this.postOrigin).setDepth(depth);
+    const flame = this.light(this.scene.add.image(x, y - 11, 'torch-flame', 'f0').setOrigin(3 / FLAME_W, (FLAME_H - 1) / FLAME_H).setVisible(false));
+    this.glows.add({ obj: flame, k: 1, kind: 'flame', phase: ((x * 7 + y * 13) % FLAME_FRAMES + FLAME_FRAMES) % FLAME_FRAMES });
+    return [post, flame, this.addHalo(x, y, 0.34)];
+  }
+
+  /** Grade the world for this hour; dt in real seconds for the flame flicker. */
+  update(hour, dt) {
+    const sky = skyAt(hour);
+    this.night = sky.night;
+    this.grade.colorMatrix.set(skyMatrix(sky));
+    this.cam.setZoom(this.main.zoom);
+    this.cam.setScroll(this.main.scrollX, this.main.scrollY);
+    this.t += dt;
+    const lit = Math.max(0, Math.min(1, (sky.night - 0.1) * 4)); // torches burn from dusk to dawn
+    for (const g of this.glows) {
+      if (!g.obj.scene) {
+        this.glows.delete(g);
+        continue;
+      }
+      if (g.kind === 'flame') {
+        g.obj.setVisible(lit > 0).setAlpha(lit);
+        if (lit > 0) g.obj.setFrame(`f${(Math.floor(this.t * 10) + g.phase) % FLAME_FRAMES}`);
+      } else if (g.kind === 'halo') g.obj.setAlpha(g.k * sky.night).setVisible(sky.night > 0.02);
+      else g.obj.setAlpha(sky.night).setVisible(sky.night > 0.02);
+    }
+  }
+}

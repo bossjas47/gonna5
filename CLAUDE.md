@@ -43,7 +43,10 @@ Phaser 4.3 changelog before relying on it.
 - `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
   Sheets of 2 views x 11 frames (idle, walk x4, work x2, carry x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
   (`VARIANTS='0,3' ZOOM=8`).
-- `src/scenes/` — `TerrainLayer` (chunk textures, partial re-bake on tile change), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
+- `src/art/lights.js`, `src/art/torches.js` — night lights (torch post, flame, halo) and the sky grade by hour; preview
+  `npm run daynight:render` (`HOURS='6,9,13,18.5,21,0'`).
+- `src/scenes/` — `DayNight` (graded main camera + unfiltered light camera; create it first, pass lights to
+  `dayNight.light(go)`), `TerrainLayer` (chunk textures, partial re-bake on tile change), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
 - `src/ui/` — HTML overlay: top bar (day, speed), event toasts, city panel (tabs: overview, resources, leader, log).
 - `src/fx/FxLayer.js` — runs pixelfx effects in world space (pans/zooms with the camera).
