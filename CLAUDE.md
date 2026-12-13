@@ -35,12 +35,14 @@ Phaser 4.3 changelog before relying on it.
   - `mapgen.js`: seeded map (pixelfx `fbm`), tiles water/sand/grass/forest/stone, trees, rocks, berry bushes.
   - `city.js`: the city-development sim (villagers, jobs, construction, daily economy, levels) and `cityStats()` for UI.
   - `animals.js`: wild herds, pens (multi-tile buildings `w`/`h`), herding, hunting, riding, bears; bound to city.js via `bindAnimals()`.
+  - `military.js`: smelter/smithy (ore → iron → tools or arms), daily gold upkeep, barracks that grow, draft/volunteers,
+    units (squad 10, company 50, battalion 200) and orders (guard, patrol, scatter, hunt, wall watch); bound via `bindMilitary()`.
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
 - `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`) and props
   (`props.js`: trees, rocks, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
   (PNGs in `records/terrain/`), then look and refine before touching the game.
 - `src/art/buildings.js` — buildings painted with pixelfx as iso pixel shaders (faces mapped back to u/v/z,
-  per-face textures). Preview on terrain: `npm run buildings:render` (`CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
+  per-face textures). Preview on terrain: `npm run buildings:render` (`ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
 - `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
   Sheets of 2 views x 11 frames (idle, walk x4, work x2, carry x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
   (`VARIANTS='0,3' ZOOM=8`).

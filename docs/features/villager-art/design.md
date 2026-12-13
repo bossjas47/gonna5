@@ -43,6 +43,7 @@
 - ยังไม่มีท่าตายหรือท่าเกิด (ใช้เอฟเฟกต์ pixelfx แทน)
 
 ## History
+- 2026-12-13: smelter (hood, tongs and crucible), smith (headband, leather apron, big hammer), soldier (kettle helmet, upright spear, round red shield) and recruit (helmet, cudgel) outfits; smelters and smiths carry an iron bar.
 - 2026-12-13: herder and hunter outfits (crook and spear first drawn in dark wood vanished on the ground; switched to pale ash).
 - 2026-12-13: forester outfit (spade, cap, a sapling carried at the waist; 2 look rounds: the sapling first hid the face).
 - 2026-12-13: elder sheets (grey hair, short chin beard, miners' hood down); a full lower-face beard read as a mask and was cut to the chin.
