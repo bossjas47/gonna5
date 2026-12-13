@@ -6,6 +6,7 @@ import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
 import { makeProps, VARIANTS } from '../terrain/props.js';
 import { makeBuildings, HOUSE_VARIANTS } from '../art/buildings.js';
+import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
 import { PAL } from 'pixelfx';
@@ -16,7 +17,6 @@ import * as soulRise from 'pixelfx/fx/spawn/soul-rise';
 
 const GROUND_DEPTH = -1e6;
 const BANNER_COLORS = [0x3fa7d6, 0xe0564f, 0xe8c547, 0x7bc96f, 0xb57edc, 0xf08a3c];
-const JOB_COLORS = { wood: 0x8b5a2b, stone: 0xa0a0a0, food: 0xd23b4a, build: 0xe8c547, idle: 0x6a5acd };
 // effects toned for the dark scene: smoke-grey dust instead of white puffs, dimmer glows
 const EVENT_FX = {
   built: [poof, { palette: PAL.smoke, light: 0.2 }],
@@ -44,6 +44,7 @@ export default class PlayScene extends Phaser.Scene {
     this.terrain = new TerrainLayer(this, map, GROUND_DEPTH);
     this.makePropTextures();
     this.makeBuildingTextures();
+    this.makeVillagerTextures();
     this.props = new Map(); // tile index -> [tree / rock / bush sprites]
     for (let y = 0; y < map.h; y++) {
       for (let x = 0; x < map.w; x++) this.drawProps(x, y);
@@ -89,6 +90,19 @@ export default class PlayScene extends Phaser.Scene {
       this.textures.createCanvas(k, b.w, b.h).context.putImageData(new ImageData(b.rgba, b.w, b.h), 0, 0);
       this.textures.get(k).refresh();
       this.artOrigin[k] = [b.ox / b.w, b.oy / b.h];
+    }
+  }
+
+  /** One canvas texture per villager sheet, with frames named `${view}-${col}`. */
+  makeVillagerTextures() {
+    for (const [key, sh] of Object.entries(makeVillagers())) {
+      if (this.textures.exists(key)) this.textures.remove(key);
+      const tex = this.textures.createCanvas(key, sh.w, sh.h);
+      tex.context.putImageData(new ImageData(sh.rgba, sh.w, sh.h), 0, 0);
+      for (let view = 0; view < 2; view++) {
+        for (let col = 0; col < NCOLS; col++) tex.add(`${view}-${col}`, 0, col * FW, view * FH, FW, FH);
+      }
+      tex.refresh();
     }
   }
 
@@ -174,25 +188,52 @@ export default class PlayScene extends Phaser.Scene {
     }
   }
 
-  syncPeople() {
+  syncPeople(dt) {
     const seen = new Set();
+    const leaders = new Set(this.world.cities.map((c) => c.leaderId));
     for (const v of this.world.villagers) {
       seen.add(v.id);
       let s = this.people.get(v.id);
       if (!s) {
-        s = { body: this.add.image(0, 0, 'villager').setOrigin(0.5, 1), load: this.add.image(0, 0, 'carry').setOrigin(0.5, 1) };
+        s = { body: this.add.image(0, 0, sheetKey('idle', 0), '0-0').setOrigin(FOOT[0] / FW, FOOT[1] / FH), x: v.x, y: v.y, view: 0, flip: false, dist: 0, t: 0 };
         this.people.set(v.id, s);
       }
+      // facing: screen direction of the last step (iso: screen x ~ dx - dy, screen y ~ dx + dy)
+      let dx = v.x - s.x, dy = v.y - s.y;
+      const moved = Math.hypot(dx, dy);
+      if (v.phase === 'working' && v.target) {
+        dx = v.target.x + 0.5 - v.x;
+        dy = v.target.y + 0.5 - v.y;
+      }
+      const sx = dx - dy, sy = dx + dy;
+      if (Math.abs(sx) + Math.abs(sy) > 1e-4) {
+        if (Math.abs(sy) > 1e-4) s.view = sy > 0 ? 0 : 1;
+        if (Math.abs(sx) > 1e-4) s.flip = sx < 0;
+      }
+      s.x = v.x;
+      s.y = v.y;
+      s.dist += moved;
+      s.t += dt;
+
+      const carry = v.carry?.kind;
+      const job = carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
+      const variant = leaders.has(v.id) ? LEADER : v.id % PERSON_VARIANTS;
+      let col = COLS.idle;
+      if (v.phase === 'working' && job !== 'idle') col = COLS.work + (Math.floor(s.t / 0.3) % 2);
+      else if (moved > 1e-4 || (v.path.length && v.phase !== 'idle')) {
+        const step = Math.floor(s.dist / 0.2) % 4; // a stride of 4 frames every 0.8 tiles
+        col = (carry ? COLS.carry : COLS.walk) + step;
+      }
       const p = tileToWorld(v.x, v.y);
-      const d = isoDepth(v.x, v.y) + 1;
-      s.body.setPosition(p.x, p.y).setDepth(d);
-      s.load.setVisible(!!v.carry).setPosition(p.x, p.y - 10).setDepth(d);
-      if (v.carry) s.load.setTint(JOB_COLORS[v.carry.kind]);
+      s.body
+        .setTexture(sheetKey(job, variant), `${s.view}-${col}`)
+        .setFlipX(s.flip)
+        .setPosition(p.x, p.y)
+        .setDepth(isoDepth(v.x, v.y) + 1);
     }
     for (const [id, s] of this.people) {
       if (seen.has(id)) continue;
       s.body.destroy();
-      s.load.destroy();
       this.people.delete(id);
     }
   }
@@ -254,7 +295,7 @@ export default class PlayScene extends Phaser.Scene {
     const city = this.world.cities[0];
     if (city.level !== this.zoneLevel) this.drawZone(city);
     this.syncBuildings();
-    this.syncPeople();
+    this.syncPeople((delta / 1000) * this.speed);
 
     for (const e of drainEvents(this.world)) {
       this.ui.toast(e);

@@ -43,3 +43,17 @@ for (const seed of [1, 2, 3, 4, 5]) {
     assert.equal(st.died, 0);
   });
 }
+
+test('buildings are solid: no villager ever stands inside one (5 seeds x 10 min)', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const w = createWorld({ seed });
+    for (let t = 0; t < 6000; t++) {
+      stepWorld(w, 0.1);
+      for (const v of w.villagers) {
+        const i = Math.floor(v.y) * w.map.w + Math.floor(v.x);
+        assert.equal(w.occ[i], 0, `seed ${seed} t ${t}: ${v.name} (${v.phase}) inside building ${w.occ[i]}`);
+        for (const [px, py] of v.path) assert.equal(w.occ[py * w.map.w + px], 0, `seed ${seed}: path through a building`);
+      }
+    }
+  }
+});

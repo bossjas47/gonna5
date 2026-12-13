@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.4 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.5 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -41,6 +41,7 @@
 | Terrain art (pixelfx) | implemented | MVP | พื้นดินแบบ pixel shader ด้วย pixelfx โทนยุคกลางมืดหม่น · ต้นไม้ หิน และพุ่มไม้วาดด้วยโค้ด · bake เป็น chunk | [design](features/terrain-art/design.md) |
 | God powers | designed | MVP | พู่กันยก/ลด/ทาพื้น เรียกฝน ฟ้าผ่า ไฟ และวางชาวบ้าน | [design](features/god-powers/design.md) |
 | Building art (pixelfx) | implemented | MVP | อาคารยุคกลางวาดด้วย pixelfx: กระท่อมมุงจาก 3 แบบ ศาลากลางหินพร้อมหอระฆัง ตลาด ไร่ งานก่อสร้าง 3 ขั้น | [design](features/building-art/design.md) |
+| Villager art (pixelfx) | implemented | MVP | ชาวบ้านวาดด้วย pixelfx: ชุดและเครื่องมือตามงาน ผู้นำผ้าคลุมแดง เดิน 4 เฟรม ทำงาน 2 เฟรม แบกของ | [design](features/villager-art/design.md) |
 | Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ และตลาด เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
 | City panel | implemented | MVP | แผงรายละเอียดเมือง 4 แท็บ (ภาพรวม ทรัพยากร ผู้นำ บันทึก) + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
 | Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–4x แบบพิกเซลคม มินิแมป | — |
@@ -85,6 +86,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.5 (2026-12-13):** [villager-art](features/villager-art/design.md) implemented · [village-sim](features/village-sim/design.md): อาคารเป็นสิ่งกีดขวาง ชาวบ้านเดินผ่านหรือยืนในอาคารไม่ได้
 **0.4 (2026-12-13):** [building-art](features/building-art/design.md) implemented.
 **0.3 (2026-12-13):** [terrain-art](features/terrain-art/design.md) implemented in a dark medieval style (D-007).
 **0.2 (2026-12-13):** refocused on city development (D-005, D-006); village-sim in progress, [city-panel](features/city-panel/design.md) implemented.

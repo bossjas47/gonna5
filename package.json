@@ -13,7 +13,8 @@
     "fx:render": "node node_modules/pixelfx/tools/render.mjs",
     "terrain:render": "node tools/terrain-render.mjs",
     "props:render": "node tools/props-render.mjs",
-    "buildings:render": "node tools/buildings-render.mjs"
+    "buildings:render": "node tools/buildings-render.mjs",
+    "villagers:render": "node tools/villagers-render.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0",

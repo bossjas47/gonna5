@@ -80,6 +80,11 @@ function isBuildable(world, x, y) {
   if (m.berries[i] > 0) return false;
   const t = m.tile[i];
   if (t !== T.GRASS && t !== T.SAND) return false;
+  // never build on top of someone, or on the cell they are stepping into
+  for (const v of world.villagers) {
+    if (Math.floor(v.x) === x && Math.floor(v.y) === y) return false;
+    if (v.path.length && v.path[0][0] === x && v.path[0][1] === y) return false;
+  }
   // keep a free ring around every building so streets stay open
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -153,7 +158,36 @@ function placeBuilding(world, city, type, x, y, done = false) {
   const b = { id: world.nextId++, type, x, y, done, progress: 0 };
   city.buildings.push(b);
   world.occ[idx(world.map, x, y)] = b.id;
+  blockTile(world, x, y);
   return b;
+}
+
+/** A building just went up on (x, y): nobody may stand in it or walk through it. */
+function blockTile(world, x, y) {
+  for (const v of world.villagers) {
+    if (Math.floor(v.x) === x && Math.floor(v.y) === y) {
+      const spot = nearestWalkable(world, x, y);
+      v.x = spot.x + 0.5;
+      v.y = spot.y + 0.5;
+      v.path = [];
+    }
+    if (!v.path.some(([px, py]) => px === x && py === y)) continue;
+    const city = world.cities.find((c) => c.id === v.cityId);
+    if (v.phase === 'toHall') {
+      goHome(world, city, v);
+    } else if (v.phase === 'toWork' && v.target) {
+      const { x: gx, y: gy } = v.target;
+      const found = bfs(world, Math.floor(v.x), Math.floor(v.y), (ax, ay) => ax === gx && ay === gy);
+      if (found) v.path = found.path.slice(1);
+      else {
+        release(world, v);
+        v.path = [];
+        v.job = 'idle';
+        v.phase = 'idle';
+        v.waitT = 0.5;
+      }
+    }
+  }
 }
 
 function spawnVillager(world, city, born) {

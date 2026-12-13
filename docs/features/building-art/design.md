@@ -28,7 +28,6 @@
 ## Open questions
 - ควันจากปล่อง: pixelfx ยังไม่มีเอฟเฟกต์ควันปล่องขนาดเล็ก → เขียนเอฟเฟกต์ใหม่ด้วยลูป render → ดู → แก้ ของสกิล pixelfx
 - ธงศาลากลางยังไม่เปลี่ยนตามสีประจำเมือง
-- ชาวบ้านยังเป็นภาพชั่วคราว
 
 ## History
 - 2026-12-13: designed and implemented; 2 look rounds (warmer hall stone vs cold slate, door frames, chimney through the ridge, torches).

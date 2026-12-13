@@ -1,0 +1,413 @@
+// Villagers painted in code with pixelfx, in the same dark palette as the terrain and buildings.
+// A figure is a tiny skeleton (hips, knees, shoulders, hands, tool grip) posed per frame; each body part is a
+// capsule or disc lit from the top left in three hard steps, then the frame gets a darkened outline and a
+// translucent shadow. Every job has its own outfit and tool, and a leader wears a red cloak and a gold circlet.
+//
+// One sheet per (job, variant): 2 rows (view: 0 front = walking down-screen, 1 back = walking up-screen)
+// x COLS columns (idle, walk 0-3, work 0-1, carry-walk 0-3). Frames face screen-right; flip for screen-left.
+import { createFrame, painterFor, composite, ramp, rand } from 'pixelfx';
+
+export const FW = 16;
+export const FH = 20;
+export const FOOT = [8, 18]; // feet inside a frame, the sprite origin
+export const COLS = { idle: 0, walk: 1, work: 5, carry: 7 };
+export const NCOLS = 11;
+export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'idle'];
+export const VARIANTS = 3; // plus variant 3 = the leader
+export const LEADER = 3;
+
+const P = {
+  skin: [
+    ramp(['#2a1d15', '#5a4232', '#715441', '#8a6a50']),
+    ramp(['#21170f', '#47332a', '#5c4434', '#725642']),
+    ramp(['#30231a', '#6a5040', '#80634f', '#987a60']),
+  ],
+  hair: [
+    ramp(['#0b0806', '#17110c', '#241a12', '#30241a']),
+    ramp(['#08080a', '#111114', '#1b1b1f', '#26262b']),
+    ramp(['#140b07', '#2a160d', '#3c2113', '#4d2d1a']),
+  ],
+  hose: ramp(['#0c0b0b', '#1a1714', '#24201b', '#2e2922']),
+  boot: ramp(['#060504', '#0e0b09', '#16110d', '#1e1812']),
+  tunic: {
+    wood: ramp(['#150e09', '#3a2a1c', '#513a28', '#684c34']),
+    stone: ramp(['#121315', '#36373a', '#47474a', '#5b5a59']),
+    food: ramp(['#0f130b', '#2e371f', '#3d4729', '#4e5a33']),
+    build: ramp(['#101216', '#2c3139', '#3b414b', '#4b525d']),
+    idle: ramp(['#111418', '#343a45', '#434a56', '#545c69']),
+  },
+  apron: ramp(['#140d07', '#4a321c', '#5f4226', '#765433']),
+  straw: ramp(['#1f190e', '#5e5030', '#776640', '#917d50']),
+  cloak: ramp(['#170707', '#4a1a18', '#622420', '#7c302a']),
+  gold: ramp(['#2a1a0a', '#74491a', '#9a6424', '#c99a45']),
+  wood: ramp(['#0f0a07', '#3e2c1c', '#564028', '#6e5234']),
+  iron: ramp(['#0e0f11', '#40444a', '#5c6168', '#828891']),
+  rock: ramp(['#141213', '#4a423a', '#625849', '#7e735f']),
+  basket: ramp(['#1a1208', '#3d2c16', '#52401f', '#66512a']),
+  berry: ramp(['#1c0709', '#3e1016', '#5c1a20', '#7a2a2c']),
+};
+const SHADOW = (100 << 24) >>> 0;
+
+// ---------------------------------------------------------------- shapes (sprite px, y down)
+
+/** Closest point on segment ab to p; returns [distance, nx, ny] with n the unit offset from the axis. */
+function seg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
+  const ox = px - (ax + dx * t), oy = py - (ay + dy * t);
+  const d = Math.hypot(ox, oy);
+  return [d, d ? ox / d : 0, d ? oy / d : 0];
+}
+
+/** Light from the top left in three hard steps: 3 lit, 2 mid, 1 shade. */
+function lit(nx, ny, bias = 0) {
+  const l = -0.75 * nx - 0.55 * ny + bias;
+  return l > 0.38 ? 3 : l < -0.3 ? 1 : 2;
+}
+
+// A part is { test(x, y) -> null | step, ramp }. Parts are tested front to back.
+const cap = (a, b, r, pal, bias = 0) => ({
+  pal,
+  test(x, y) {
+    const [d, nx, ny] = seg(x, y, a[0], a[1], b[0], b[1]);
+    return d <= r ? lit(nx * Math.min(1, d / r), ny * Math.min(1, d / r), bias) : null;
+  },
+});
+const disc = (c, rx, ry, pal, bias = 0) => ({
+  pal,
+  test(x, y) {
+    const ux = (x - c[0]) / rx, uy = (y - c[1]) / ry;
+    const d = Math.hypot(ux, uy);
+    return d <= 1 ? lit(ux, uy, bias) : null;
+  },
+});
+const custom = (pal, fn) => ({ pal, test: fn });
+
+// ---------------------------------------------------------------- poses
+// h = height above the feet; X(x), Y(h) map figure coords to frame px. Facing screen-right.
+const X = (x) => FOOT[0] + x;
+const Y = (h) => FOOT[1] - h;
+
+function walkPose(i, carry) {
+  const ph = (i / 4) * Math.PI * 2;
+  const s = Math.sin(ph);
+  const bob = Math.abs(Math.cos(ph)) > 0.5 ? 0 : 1; // the body rises on the passing frames
+  const lift = (k) => Math.max(0, Math.sin(ph + k)) * 0.9;
+  return {
+    bob,
+    feet: [[-0.9 - s * 1.6, lift(Math.PI)], [0.9 + s * 1.6, lift(0)]], // far, near
+    hands: carry ? null : [[-1.9 + s * 0.8, 5.7], [2.1 - s * 0.8, 5.7]],
+  };
+}
+
+function pose(job, col) {
+  if (col === COLS.idle) return { bob: 0, feet: [[-1, 0], [1.1, 0]], hands: [[-2.5, 5.4], [2.6, 5.4]] };
+  if (col >= COLS.carry) return { ...walkPose(col - COLS.carry, true), carry: true };
+  if (col >= COLS.walk && col < COLS.work) return walkPose(col - COLS.walk, false);
+  const f = col - COLS.work;
+  const base = { bob: 0, feet: [[-1.6, 0], [1.6, 0]] };
+  switch (job) {
+    case 'wood': // axe: wound up over the back shoulder, then a blow forward and down
+      return f === 0
+        ? { ...base, hands: [[-1.6, 11.6], [-0.6, 11.2]], tool: { grip: [-1.1, 11.4], dir: [-0.45, 0.9] } }
+        : { ...base, hands: [[3.1, 6.6], [4.2, 7]], tool: { grip: [3.8, 6.8], dir: [0.85, -0.5] } };
+    case 'stone': // pick: high over the head, then down into the rock
+      return f === 0
+        ? { ...base, hands: [[0.2, 13], [1, 12.6]], tool: { grip: [0.6, 12.8], dir: [-0.2, 1] } }
+        : { ...base, hands: [[3, 6.4], [3.8, 6.2]], tool: { grip: [3.4, 6.3], dir: [0.8, -0.6] } };
+    case 'build': // hammer: short raps
+      return f === 0
+        ? { ...base, bob: 1, hands: [[-2.2, 5.4], [3, 10.4]], tool: { grip: [3, 10.4], dir: [0.15, 1] } }
+        : { ...base, bob: 1, hands: [[-2.2, 5.4], [4.4, 6.4]], tool: { grip: [4.4, 6.4], dir: [0.95, 0.3] } };
+    case 'food': // bending to pick
+      return f === 0
+        ? { ...base, bend: 2, hands: [[-2, 4.8], [4.4, 1.4]] }
+        : { ...base, bend: 1, hands: [[-2, 4.8], [2.8, 4]] };
+    default:
+      return { bob: 0, feet: [[-1, 0], [1.1, 0]], hands: [[-2.5, 5.4], [2.6, 5.4]] };
+  }
+}
+
+// ---------------------------------------------------------------- the figure
+
+function figure(job, variant, view, col) {
+  const r = rand(job.length * 97 + variant * 13 + 5);
+  const leader = variant === LEADER;
+  const look = variant % 3;
+  const skin = P.skin[look];
+  const hair = P.hair[(look + (job.length % 2)) % 3];
+  const tunic = P.tunic[job] ?? P.tunic.idle;
+  const pz = pose(job, col);
+  const back = view === 1;
+  const up = pz.bob ? -pz.bob : 0; // screen px the upper body moves (negative = up)
+  const bend = pz.bend ?? 0;
+  const hip = 5 - bend * 0.5;
+  const sh = 9.3 - bend; // shoulder height
+  const lean = bend * 0.9; // the bent body leans forward
+  const head = [X(0.5 + lean * 1.2), Y(11.7 - bend * 1.2) + up];
+  const shoulders = [[X(-2 + lean), Y(sh) + up], [X(2.2 + lean), Y(sh) + up]];
+  const hands = (pz.hands ?? [[-2.2, 5.6], [2.2, 5.6]]).map(([x, h]) => [X(x + lean * 0.4), Y(h) + up]);
+  if (pz.carry) {
+    // both hands up at the near shoulder steadying the load
+    hands[0] = [X(0.4), Y(9.6) + up];
+    hands[1] = [X(2.9), Y(9) + up];
+  }
+  const hips = [[X(-0.9), Y(hip) + up], [X(1), Y(hip) + up]];
+  const feet = pz.feet.map(([x, h]) => [X(x), Y(h + 0.6)]);
+  const parts = [];
+
+  // --- tool and load: in front of the body when walking down-screen, behind when walking away
+  const toolParts = [];
+  if (pz.tool) {
+    const { grip, dir } = pz.tool;
+    const g = [X(grip[0] + lean * 0.4), Y(grip[1]) + up];
+    const d = [dir[0], -dir[1]]; // dir is in figure coords (y up)
+    const at = (t) => [g[0] + d[0] * t, g[1] + d[1] * t];
+    const nrm = [-d[1], d[0]];
+    if (job === 'wood') {
+      toolParts.push(cap(at(-1.5), at(5.5), 0.6, P.wood, 0.3));
+      const hd = at(4.6);
+      toolParts.push(custom(P.iron, (x, y) => {
+        const u = (x - hd[0]) * d[0] + (y - hd[1]) * d[1];
+        const v = (x - hd[0]) * nrm[0] + (y - hd[1]) * nrm[1];
+        if (u < -1.2 || u > 1.1 || v < -0.6 || v > 2.4 + u * 0.3) return null;
+        return v > 1.6 ? 3 : u > 0.3 ? 1 : 2;
+      }));
+    } else if (job === 'stone') {
+      toolParts.push(cap(at(-1.5), at(5.4), 0.6, P.wood, 0.3));
+      const hd = at(5.2);
+      toolParts.push(cap([hd[0] - nrm[0] * 2.6, hd[1] - nrm[1] * 2.6], [hd[0] + nrm[0] * 2.4, hd[1] + nrm[1] * 2.4], 0.6, P.iron, 0.2));
+    } else if (job === 'build') {
+      toolParts.push(cap(at(-0.6), at(3.4), 0.5, P.wood));
+      const hd = at(3.6);
+      toolParts.push(cap([hd[0] - nrm[0] * 1.3, hd[1] - nrm[1] * 1.3], [hd[0] + nrm[0] * 1.3, hd[1] + nrm[1] * 1.3], 0.9, P.iron, 0.2));
+    }
+  }
+  if (job === 'food' && !pz.carry) {
+    // a basket hangs from the far arm
+    const hb = hands[0];
+    toolParts.push(custom(P.basket, (x, y) => {
+      const u = (x - hb[0]) / 2.1, v = (y - (hb[1] + 1.6)) / 1.5;
+      if (u * u + v * v > 1 || v < -0.55) return null;
+      return (Math.floor(x) + Math.floor(y)) % 2 ? 2 : u < -0.2 ? 3 : 1;
+    }));
+    toolParts.push(cap([hb[0] - 1.6, hb[1] + 0.8], [hb[0] + 1.6, hb[1] + 0.8], 0.5, P.basket, 0.3));
+  }
+  const loadParts = [];
+  if (pz.carry) {
+    const c = [X(1.6), Y(10.8) + up];
+    if (job === 'wood') {
+      // a log across the shoulder, end grain toward us
+      loadParts.push(custom(P.wood, (x, y) => {
+        const [d, , ny] = seg(x, y, c[0] - 5.5, c[1] + 1.4, c[0] + 4, c[1] - 1);
+        if (d > 1.1) return null;
+        return ny < -0.3 ? 3 : ny > 0.4 ? 1 : 2;
+      }));
+      loadParts.push(disc([c[0] + 4.2, c[1] - 1.1], 1.1, 1.1, P.straw, 0.6));
+    } else if (job === 'stone') {
+      loadParts.push(custom(P.rock, (x, y) => {
+        const u = (x - c[0]) / 2.6, v = (y - (c[1] - 0.6)) / 2;
+        const bump = Math.abs(u) + Math.abs(v) * 1.15;
+        return bump <= 1.05 ? lit(u, v) : null;
+      }));
+    } else if (job === 'food') {
+      loadParts.push(custom(P.berry, (x, y) => {
+        const u = (x - c[0]) / 2.4, v = (y - (c[1] - 1.4)) / 1.2;
+        if (u * u + v * v > 1 || y > c[1] - 0.6) return null;
+        return (Math.floor(x * 1.7) + Math.floor(y)) % 3 ? 2 : 3;
+      }));
+      loadParts.push(custom(P.basket, (x, y) => {
+        const u = (x - c[0]) / 2.6, v = (y - (c[1] + 0.2)) / 1.4;
+        if (u * u + v * v > 1 || v < -0.5) return null;
+        return (Math.floor(x) + Math.floor(y)) % 2 ? 2 : u < -0.2 ? 3 : 1;
+      }));
+    }
+  }
+
+  // --- front-to-back order
+  if (!back) parts.push(...toolParts, ...loadParts);
+  // near arm (screen-right side in front view, the far side when walking away)
+  const armR = 0.85;
+  const sleeve = leader ? P.cloak : tunic;
+  const nearArm = [cap(shoulders[1], hands[1], armR, sleeve), disc(hands[1], 0.85, 0.85, skin, 0.3)];
+  const farArm = [cap(shoulders[0], hands[0], armR, sleeve, -0.4), disc(hands[0], 0.8, 0.8, skin, -0.2)];
+  if (!back) parts.push(...nearArm.reverse());
+  else parts.push(...farArm.reverse());
+
+  // head: face toward the camera in front view; hair, hood or hat
+  const hr = 2.3;
+  const headgear = [];
+  if (job === 'food' && !leader) {
+    // a wide straw hat
+    headgear.push(custom(P.straw, (x, y) => {
+      const u = x - head[0], v = y - head[1];
+      if (v > -0.4 && v < 0.6 && Math.abs(u) < 3.5) return u < -1 ? 3 : 2; // brim
+      if (v <= -0.4 && v > -2.6 && Math.abs(u) < 1.9 + v * 0.25) return u < 0 ? 3 : 1; // crown
+      return null;
+    }));
+  }
+  if (leader) {
+    headgear.push(custom(P.gold, (x, y) => {
+      const u = x - head[0], v = y - head[1];
+      if (Math.abs(u) <= hr && v > -1.05 && v <= -0.55) return u < -0.6 ? 3 : u > 1.2 ? 1 : 2;
+      if (v > -1.6 && v <= -1.05 && Math.abs(u - 0.6) < 0.5) return 3; // one jewel
+      return null;
+    }));
+  }
+  const hooded = job === 'stone' && !leader;
+  const headPart = custom(skin, (x, y) => {
+    const u = (x - head[0]) / hr, v = (y - head[1]) / hr;
+    if (u * u + v * v > 1) return null;
+    return true;
+  });
+  parts.push(...headgear);
+  parts.push({
+    pal: null,
+    test(x, y) {
+      const u = (x - head[0]) / hr, v = (y - head[1]) / (hr * 1.02);
+      if (u * u + v * v > 1) return null;
+      const step = lit(u, v);
+      // hair / hood coverage: the top and back of the head, or the whole head from behind
+      let covered;
+      if (hooded) covered = back || u < -0.05 || v < -0.35 || v > 0.75;
+      else covered = back || v < -0.45 + u * 0.25 || (u < -0.45 && v < 0.5);
+      if (covered) return { pal: hooded ? tunic : hair, step: hooded ? step : Math.min(step, 2) };
+      // the face: one dark eye on the facing side, a darker jaw line
+      if (!back && Math.floor(x) === Math.floor(head[0] + 1) && Math.floor(y) === Math.floor(head[1])) return { pal: skin, step: 0 };
+      return { pal: skin, step: v > 0.55 ? 1 : step };
+    },
+  });
+  void headPart;
+
+  // leader's cloak collar over the shoulders
+  if (leader) parts.push(cap([shoulders[0][0], shoulders[0][1] + 0.3], [shoulders[1][0], shoulders[1][1] + 0.3], 1.1, P.cloak, 0.2));
+
+  // torso: a tunic from the shoulders flaring to the knees, an apron for builders
+  const top = Y(sh + 0.6) + up, bottom = Y(hip - 2.4) + up;
+  const torso = custom(tunic, (x, y) => {
+    if (y < top || y > bottom) return null;
+    const t = (y - top) / (bottom - top);
+    const cx = X(0.1 + lean * (1 - t));
+    const half = 2.35 + t * 0.9 - (t < 0.12 ? (0.12 - t) * 6 : 0);
+    const u = (x - cx) / half;
+    if (Math.abs(u) > 1) return null;
+    if (t > 0.42 && t < 0.5) return 1; // belt
+    return lit(u, (t - 0.4) * 0.6);
+  });
+  if (job === 'build' && !leader) {
+    parts.push(custom(P.apron, (x, y) => {
+      if (back) return null;
+      const t = (y - top) / (bottom - top);
+      if (t < 0.25 || t > 1) return null;
+      const cx = X(0.9 + lean * (1 - t));
+      const u = (x - cx) / (1.5 + t * 0.6);
+      return Math.abs(u) <= 1 ? (u < -0.4 ? 3 : 2) : null;
+    }));
+  }
+  if (leader) {
+    // the cloak drapes over the torso and hangs behind
+    parts.push(custom(P.cloak, (x, y) => {
+      const t = (y - top) / (bottom + 1 - top);
+      if (t < 0 || t > 1) return null;
+      const cx = X(-0.6 + lean * (1 - t));
+      const half = 2.6 + t * 1.3;
+      const u = (x - cx) / half;
+      if (Math.abs(u) > 1) return null;
+      if (!back && u > 0.35 && t > 0.1) return null; // open at the front: the tunic shows
+      return lit(u, t - 0.5);
+    }));
+  }
+  parts.push(torso);
+
+  // legs: near leg in front of the far leg; boots at the bottom
+  const leg = (h, f, bias) => custom(P.hose, (x, y) => {
+    const [d, nx, ny] = seg(x, y, h[0], h[1], f[0], f[1]);
+    if (d > 0.95) return null;
+    const boot = y > f[1] - 1.4;
+    return { pal: boot ? P.boot : P.hose, step: lit(nx, ny, bias) };
+  });
+  parts.push(leg(hips[1], feet[1], 0), leg(hips[0], feet[0], -0.5));
+
+  if (!back) parts.push(...farArm.reverse());
+  else parts.push(...nearArm.reverse());
+  if (back) parts.push(...loadParts, ...toolParts);
+  // the leader's cloak tail behind everything when seen from the front
+  if (leader && !back) {
+    parts.push(custom(P.cloak, (x, y) => {
+      const t = (y - top) / (bottom + 1.5 - top);
+      if (t < 0.2 || t > 1) return null;
+      const u = (x - X(-1.6)) / (2 + t);
+      return Math.abs(u) <= 1 ? 1 : null;
+    }));
+  }
+  void r;
+  return { parts, feet };
+}
+
+function paintFrame(job, variant, view, col) {
+  const { parts, feet } = figure(job, variant, view, col);
+  const frame = createFrame(FW, FH);
+  const p = painterFor(frame);
+  p.place(0, 0);
+  p.shade(0, 0, FW - 1e-6, FH - 1e-6, (fx, fy) => {
+    const x = Math.floor(fx) + 0.5, y = Math.floor(fy) + 0.5;
+    for (const part of parts) {
+      const s = part.test(x, y);
+      if (s === null || s === false || s === undefined) continue;
+      if (typeof s === 'object') return s.pal[s.step];
+      return part.pal[s === true ? 2 : s];
+    }
+    // shadow under the feet
+    const mx = (feet[0][0] + feet[1][0]) / 2;
+    const u = (x - mx) / 4, v = (y - (FOOT[1] + 0.2)) / 1.4;
+    return u * u + v * v <= 1 ? SHADOW : 0;
+  });
+  const rgba = composite(frame, new Uint8ClampedArray(FW * FH * 4), null);
+  outline(rgba, FW, FH);
+  return rgba;
+}
+
+/** Darken opaque pixels on the silhouette edge, so people read against the dark ground. */
+function outline(rgba, w, h) {
+  const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && rgba[(y * w + x) * 4 + 3] > 200;
+  const edge = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (solid(x, y) && (!solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1))) edge.push((y * w + x) * 4);
+  for (const i of edge) {
+    rgba[i] = (rgba[i] * 0.5) | 0;
+    rgba[i + 1] = (rgba[i + 1] * 0.5) | 0;
+    rgba[i + 2] = (rgba[i + 2] * 0.5) | 0;
+  }
+}
+
+/** Sheet name for a job and variant (variant LEADER is the leader's outfit). */
+export const sheetKey = (job, variant) => `vil-${job}-${variant}`;
+
+/**
+ * Every villager sheet: { [key]: { w, h, rgba } }, each 2 rows (front, back) x NCOLS frames of FW x FH.
+ */
+export function makeVillagers() {
+  const out = {};
+  for (const job of JOB_KEYS) {
+    for (let variant = 0; variant <= LEADER; variant++) {
+      const w = FW * NCOLS, h = FH * 2;
+      const rgba = new Uint8ClampedArray(w * h * 4);
+      for (let view = 0; view < 2; view++) {
+        for (let col = 0; col < NCOLS; col++) {
+          const f = paintFrame(job, variant, view, col);
+          for (let y = 0; y < FH; y++) rgba.set(f.subarray(y * FW * 4, (y + 1) * FW * 4), ((view * FH + y) * w + col * FW) * 4);
+        }
+      }
+      out[sheetKey(job, variant)] = { w, h, rgba };
+    }
+  }
+  return out;
+}
+
+/** Upper-body bob of a frame, in px (walk passing frames rise by one). */
+export function frameBob(col) {
+  const i = col >= COLS.carry ? col - COLS.carry : col >= COLS.walk && col < COLS.work ? col - COLS.walk : -1;
+  return i < 0 ? 0 : Math.abs(Math.cos((i / 4) * Math.PI * 2)) > 0.5 ? 0 : 1;
+}

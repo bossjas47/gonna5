@@ -40,7 +40,10 @@ Phaser 4.3 changelog before relying on it.
   (PNGs in `records/terrain/`), then look and refine before touching the game.
 - `src/art/buildings.js` — buildings painted with pixelfx as iso pixel shaders (faces mapped back to u/v/z,
   per-face textures). Preview on terrain: `npm run buildings:render` (`CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
-- `src/scenes/` — `TerrainLayer` (chunk textures, partial re-bake on tile change), `BootScene` (placeholder buildings/people), `PlayScene` (map, buildings, villagers, territory, camera
+- `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
+  Sheets of 2 views x 11 frames (idle, walk x4, work x2, carry x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
+  (`VARIANTS='0,3' ZOOM=8`).
+- `src/scenes/` — `TerrainLayer` (chunk textures, partial re-bake on tile change), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
 - `src/ui/` — HTML overlay: top bar (day, speed), event toasts, city panel (tabs: overview, resources, leader, log).
 - `src/fx/FxLayer.js` — runs pixelfx effects in world space (pans/zooms with the camera).
@@ -50,8 +53,9 @@ Phaser 4.3 changelog before relying on it.
 
 - Every grid object sets `setDepth(isoDepth(tx, ty, z))`; floors sit below everything.
 - Keep logic in `src/rules/`; scenes only read state, draw it and pass input. UI reads `cityStats()` only.
-- Placeholder art lives in `BootScene`; replace textures with the same keys and origins
-  (tiles: origin (0.5, 0) at the diamond's top vertex; actors: origin (0.5, 1) at the feet).
+- All art is painted in code with pixelfx (`src/terrain/`, `src/art/`); there are no image files. Origins: tiles at the
+  diamond's top vertex, buildings and props at their tile centre, actors at the feet.
+- Buildings block movement (`world.occ`); never place one under a villager, and re-path anyone whose route crosses it.
 
 ## Commands
 
