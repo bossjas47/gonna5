@@ -1,0 +1,15 @@
+// Cloudflare deployment: the built game (npm run build → dist/) plus the multiplayer server (server/worker.js).
+// Local: npm run build && npx wrangler dev   ·   Deploy: npx wrangler deploy
+{
+  "name": "gonna5",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "ACCOUNTS", "class_name": "Accounts" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Accounts"] }]
+}
