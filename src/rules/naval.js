@@ -500,7 +500,7 @@ const perDay = (s) => aboard(s) * NAVAL.meals;
 export const supplyTarget = (s) => perDay(s) * s.supplyDays;
 /** Player: how many days of food ship s takes on board at home (1..10). */
 export function setSupplyDays(world, city, s, n) {
-  s.supplyDays = Math.max(1, Math.min(NAVAL.maxSupplyDays ?? 10, Math.floor(n)));
+  s.supplyDays = Math.max(1, Math.min(NAVAL.maxDays, Math.floor(n)));
 }
 /** Days the food on board lasts. */
 export const daysLeft = (s) => (perDay(s) ? s.supplies / perDay(s) : Infinity);

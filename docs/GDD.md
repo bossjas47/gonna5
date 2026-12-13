@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.17 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.18 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -46,7 +46,8 @@
 | Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ ตลาด โบสถ์ และกำแพงเมือง ค้าขายกับกองคาราวาน เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
 | Animals and pens | implemented | MVP | วัว ม้า แกะ แพะ หมู หมี เดินกินหญ้าและออกลูกเอง · เมืองสร้างคอกขยายได้ ชาวบ้านต้อนสัตว์เข้าคอกหรือล่าเป็นอาหาร · ขี่ม้าไปทำงานไกล · หมีทำร้ายคน ชาวบ้านรวมตัวล่า | [design](features/animals/design.md) |
 | Industry and army | implemented | MVP | สายแร่เหล็ก เงิน ทอง (ทองหายาก) · โรงหลอมแร่และโรงตีเหล็ก (เครื่องมือ อาวุธเหล็ก เงินแท่ง) · ค่าบำรุงรายวันเป็นทองทุกอาคาร · ค่ายทหารขยายตามกำลังพล · เกณฑ์หรือรับอาสา · หมู่ 10 กองร้อย 50 กองพัน 200 · สั่งประจำค่าย ลาดตระเวน กระจายกำลัง ล่าสัตว์ เฝ้ากำแพง | [design](features/military/design.md) |
-| City panel | implemented | MVP | แผงรายละเอียดเมือง 6 แท็บ (ภาพรวม ทรัพยากร สัตว์ กองทัพ ผู้นำ บันทึก) + แถบคำสั่งทหาร + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
+| Navy | implemented | MVP | ท่าเรือ อู่ต่อเรือ · เรือเล็ก เรือประมง เรือสินค้า เรือรบ · ชาวบ้านเป็นลูกเรือ · หาปลา ค้าขายกับเมืองผู้เล่นอื่น (มีท่าจอดท่า ไม่มีจอดเทียบหาด) · เรือรบขนทหารยกพลขึ้นบกทุกชายฝั่ง เสบียงตามจำนวนคน · กองเรือ สั่งเองหรือให้ AI คุม ปกป้องน่านน้ำ · ปืนใหญ่ยิงเฉพาะผู้เล่นที่ทำสงครามกัน | [design](features/navy/design.md) |
+| City panel | implemented | MVP | แผงรายละเอียดเมือง 7 แท็บ (ภาพรวม ทรัพยากร สัตว์ กองทัพ กองทัพเรือ ผู้นำ บันทึก) + แถบคำสั่งทหารและเรือ + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
 | Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–4x แบบพิกเซลคม มินิแมป | — |
 | Town management | idea | MVP | โซนก่อสร้าง ลำดับงาน คลัง ภาษี และความสุข | — |
 | Heroes (RPG) | idea | MVP | ชาวบ้านบางคนกลายเป็นฮีโร่ มีเลเวล ค่าสถานะ นิสัย และอุปกรณ์ 3 ช่อง | — |
@@ -79,6 +80,7 @@
 | D-005 | 2026-12-13 | ทำระบบพัฒนาเมืองเป็นอย่างแรก (M1) ใช้แผนที่ 48×48 กับภาพชั่วคราวไปก่อน | เริ่มจาก world-gen/terrain | ผู้ใช้ขอโฟกัสระบบเมือง · ตัว sim คือความเสี่ยงหลักด้านความสนุก | milestones, village-sim |
 | D-006 | 2026-12-13 | UI (แผงเมือง แถบบน ข้อความเหตุการณ์) เป็น HTML ซ้อนบน canvas | ข้อความใน Phaser | ตัวอักษรไทยคมทุกขนาด และจัดเลย์เอาต์ตามจอมือถือได้ | city-panel |
 | D-007 | 2026-12-13 | พื้นดินเป็น pixel shader ต่อพิกเซลด้วย pixelfx core ไม่ใช่ไทล์วาดทีละใบ · ใช้โทนยุคกลางมืดหม่น | painter ต่อ biome ต่อไทล์ (แผนเดิม) | ไม่มีตะเข็บ ขอบ biome กับชายฝั่งเป็นธรรมชาติ แก้ทีละพิกเซลได้ · ผู้ใช้ขอความสมจริงและมืดหม่น | terrain-art |
+| D-009 | 2026-12-13 | เมืองของผู้เล่นคนอื่นเป็นเมืองที่ sim เล่นเองในโลกเดียวกัน (`createWorld({ cities })`, `city.player`) จนกว่าจะมี multiplayer · ทะเลนอกขอบแผนที่กว้าง 2 ไทล์ให้เรือแล่นอ้อมเกาะได้ | รอ multiplayer ก่อนทำการค้าทางทะเล · ให้เรือแล่นแค่ในผืนน้ำที่ต่อกันบนแผนที่ | ทดสอบการค้าและการยกพลได้ตั้งแต่ตอนนี้ · แผนที่ seed เดียวมีทะเลหลายผืนที่ขาดกันเพราะแผ่นดินแตะขอบ | navy, village-sim |
 | D-008 | 2026-12-13 | กลางวันกลางคืนใช้ ColorMatrix filter บนกล้องหลัก + กล้องแสงอีกตัวที่วาดเฉพาะแสง | วาดภาพมืดซ้อนแบบ multiply · lighting ของ Phaser (normal map) | filter ทำให้เช้าสว่างกว่าภาพเดิมได้ (multiply ทำได้แค่มืดลง) · แสงไม่ถูกทำให้มืดตาม · ไม่ต้องมี normal map | day-night |
 
 ## Open questions
@@ -90,6 +92,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.18 (2026-12-13):** [navy](features/navy/design.md): ท่าเรือ อู่ต่อเรือ เรือ 4 แบบ ลูกเรือจากชาวบ้าน หาปลา ค้าขายทางทะเลกับเมืองผู้เล่นอื่น ยกพลขึ้นบก เสบียง กองเรือ ปืนใหญ่ · โลกมีหลายเมืองได้ (D-009) ([military](features/military/design.md), [village-sim](features/village-sim/design.md), [city-panel](features/city-panel/design.md), [building-art](features/building-art/design.md))
 **0.17 (2026-12-13):** [military](features/military/design.md): สายแร่เหล็ก เงิน ทอง บนภูเขา งานขุดแร่ หลอมทองและเงิน เงินใช้ขาย ทำพิธี และชุบหอก · [village-sim](features/village-sim/design.md): ลดรายได้คาราวาน ([world-gen](features/world-gen/design.md), [terrain-art](features/terrain-art/design.md), [city-panel](features/city-panel/design.md))
 **0.16 (2026-12-13):** [military](features/military/design.md): โรงหลอมแร่ โรงตีเหล็ก เครื่องมือและอาวุธ (แร่มากับหินชั่วคราว) · ค่าบำรุงทองรายวัน · ค่ายทหาร กองทัพ และคำสั่งหน่วย ([village-sim](features/village-sim/design.md), [city-panel](features/city-panel/design.md), [villager-art](features/villager-art/design.md), [building-art](features/building-art/design.md))
 **0.15 (2026-12-13):** [animals](features/animals/design.md): ม้าเดินกลับคอกเองหลังคนลง · ขนแกะได้ทอง 1/ตัว และต้องมีตลาด · [village-sim](features/village-sim/design.md): กำแพงเว้นช่องแทนที่จะขังคนไว้นอกวง
