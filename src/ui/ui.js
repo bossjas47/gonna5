@@ -149,7 +149,7 @@ function leader(s) {
       <div class="kv" data-tip="เลเวล ${L.level} · XP ${L.xp}">${ico('star')}${bar(L.xp - lo, hi - lo, 'xp')}<b>Lv ${L.level}</b></div>
     </div>
     <div class="leader-side grid g1">
-      ${cell('trait', L.trait, `นิสัย: ${L.traitDesc}`)}${cell('day', L.ageDays, 'อายุ (วัน)')}${cell('castle', s.name, 'เมือง')}
+      ${cell('trait', L.trait, `นิสัย: ${L.traitDesc}`)}${cell('day', L.ageDays, 'อายุ (วัน) · ชาวบ้านแก่ตายราว 55–75 วัน')}${cell('castle', s.name, 'เมือง')}
     </div>
   </div>`;
 }

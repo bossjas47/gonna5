@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.8 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.9 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -88,6 +88,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.9 (2026-12-13):** [village-sim](features/village-sim/design.md): ชาวบ้านแก่ตายที่อายุ 55–75 วัน
 **0.8 (2026-12-13):** [village-sim](features/village-sim/design.md): นิสัยมีผลต่อการเลือกงาน · เด็กเล่นรอบศาลากลาง 3 วันก่อนโตมาทำงาน · [villager-art](features/villager-art/design.md) มีสไปรต์เด็ก
 **0.7 (2026-12-13):** [city-panel](features/city-panel/design.md) เป็นแผงเตี้ยติดขอบล่าง ไอคอนพิกเซลจาก pixelfx แทน emoji ทั้งหมด
 **0.6 (2026-12-13):** [day-night](features/day-night/design.md) implemented (D-008) · [village-sim](features/village-sim/design.md): วันยาว 120 วิ มีกิจวัตร ป่าเดินทะลุได้

@@ -14,6 +14,7 @@ export const CARRY = 5;
 export const SEARCH_RADIUS = 24; // BFS steps a villager will walk for work
 export const BIRTH_TIME = 40; // seconds between births at 50% happiness
 export const CHILD_DAYS = 3; // days a newborn plays before it grows up and starts working
+export const LIFESPAN = [55, 75]; // days: each villager dies of old age at an age drawn from this range
 
 /** Max stock per resource: the hall's storage grows with the city level. */
 export const storageCap = (city) => 100 + city.level * 150;
@@ -247,6 +248,7 @@ function spawnVillager(world, city, born) {
     xp: 0,
     ageDays: born ? 0 : rng.int(16, 40),
     trait: rng.pick(TRAIT_KEYS),
+    lifespan: rng.int(LIFESPAN[0], LIFESPAN[1]),
   };
   world.villagers.push(v);
   return v;
@@ -652,8 +654,13 @@ function endOfDay(world, city) {
     Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 - city.taxRate * 100 + (housing(city) > pop ? 5 : -5))),
   );
 
-  for (const v of people) {
+  for (const v of [...people]) {
     v.ageDays += 1;
+    if (v.ageDays >= v.lifespan && city.villagers().length > 1) {
+      logEvent(world, city, 'death', `${v.name} จากไปอย่างสงบเพราะชราภาพ อายุ ${v.ageDays} วัน`, Math.floor(v.x), Math.floor(v.y));
+      removeVillager(world, city, v); // a new leader is announced after the death
+      continue;
+    }
     if (v.ageDays === CHILD_DAYS) logEvent(world, city, 'grown', `${v.name} โตเป็นผู้ใหญ่ เริ่มทำงานได้แล้ว`, Math.floor(v.x), Math.floor(v.y));
   }
   const leader = world.villagers.find((v) => v.id === city.leaderId);

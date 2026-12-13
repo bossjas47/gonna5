@@ -138,3 +138,23 @@ test('traits steer job choice', () => {
   assert.ok(share('ตระหนี่', 'wood') > Math.max(...others('wood', 'ตระหนี่')), 'frugal people cut the most wood');
   assert.ok(share('ฉลาด', 'build') > Math.max(...others('build', 'ฉลาด')), 'clever people build the most');
 });
+
+test('people die of old age, the city carries on and picks a new leader', () => {
+  const w = createWorld({ seed: 2 });
+  const c = w.cities[0];
+  const leader = w.villagers.find((v) => v.id === c.leaderId);
+  for (const v of w.villagers) v.ageDays = v.lifespan - (v === leader ? 1 : 2); // the leader goes first
+  const events = [];
+  for (let t = 0; t < DAY * 3; t += TICK) {
+    stepWorld(w, TICK);
+    events.push(...drainEvents(w));
+    for (const v of w.villagers) assert.ok(v.ageDays < v.lifespan, `${v.name} outlived ${v.lifespan} days`);
+  }
+  const old = events.filter((e) => e.type === 'death' && e.text.includes('ชรา'));
+  assert.ok(old.length >= 1 && old[0].text.startsWith(leader.name), 'the leader dies first');
+  const i = events.indexOf(old[0]);
+  assert.equal(events[i + 1]?.type, 'leader', 'a new leader is named right after');
+  assert.ok(w.villagers.length >= 1, 'the last villager is spared');
+  assert.ok(w.villagers.some((v) => v.id === c.leaderId));
+  assert.equal(cityStats(w, c).died, old.length);
+});
