@@ -38,7 +38,9 @@ Phaser 4.3 changelog before relying on it.
     Smaller maps keep the old island (pixelfx `fbm`).
   - `path.js`: `astar()` on typed arrays with stamped `scratch(n)` buffers; never allocate map-sized arrays per search.
   - `fog.js`: per-town fog (`city.fog`, unseen/explored/visible), sight radii in `FOG`, remembered buildings (`knownBuildings`).
-  - `city.js`: the city-development sim (villagers, jobs, construction, daily economy, levels) and `cityStats()` for UI.
+  - `city.js`: the city-development sim (villagers, jobs, construction, daily economy, levels) and `cityStats()` for UI;
+    town management (`GOVERN`: tax, job-group priorities, festivals; commands `tax`, `prio`, `fest`). A town remembers work with
+    nothing in reach (`NO_WORK_WAIT`): failed searches walk the whole radius, so never search again every tick.
   - `animals.js`: wild herds, pens (multi-tile buildings `w`/`h`), herding, hunting, riding, bears; bound to city.js via `bindAnimals()`.
   - `military.js`: smelter/smithy (ore → iron → tools or arms), daily gold upkeep, barracks that grow, draft/volunteers,
     units (squad 10, company 50, battalion 200) and orders (guard, patrol, scatter, hunt, wall watch); bound via `bindMilitary()`.

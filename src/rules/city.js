@@ -1198,6 +1198,7 @@ function chooseJob(world, city, v) {
   const scores = jobScores(world, city);
   const like = traitOf(v).like;
   const order = Object.entries(scores)
+    .filter(([job]) => priorityOf(city, job) > 0) // stopped from the management tab: even those who like it leave it
     .map(([job, s]) => [job, (s + (like[job] ?? 0)) * (0.7 + world.rng.next() * 0.6)])
     .filter(([, s]) => s > 0)
     .sort((a, b) => b[1] - a[1]);

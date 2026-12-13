@@ -62,3 +62,16 @@ test('management commands only touch the sender\'s own town', () => {
   applyCommand(w, { p: a.player ?? 0, c: 'tax', rate: 0.3, city: b.id });
   assert.equal(b.taxRate, before);
 });
+
+test('a stopped job stays stopped for villagers whose trait likes it', () => {
+  const w = createWorld({ seed: 4 });
+  const c = w.cities[0];
+  for (const v of w.villagers) v.trait = 'ใจดี'; // likes gathering food
+  setPriority(c, 'food', 0);
+  let food = 0;
+  for (let t = 0; t < DAY * 2; t += 0.5) {
+    stepWorld(w, 0.5);
+    food += w.villagers.filter((v) => v.cityId === c.id && v.job === 'food').length;
+  }
+  assert.equal(food, 0);
+});

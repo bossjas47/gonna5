@@ -3,6 +3,8 @@
 **Updated:** 2026-12-13 · [Design](design.md) · [Implementation](implementation.md)
 
 - [x] ตัววางแผนวางบ้านบนตาราง 2 ไทล์และไร่เป็นแปลงตามแถว (2026-12-13 `tests/city.test.js` "the planner lays the town out": ทุกเมืองของ seed 3 วันที่ 30 บ้านบนตาราง ≥ 80% ไร่อยู่ในแปลง ≥ ครึ่ง)
+- [x] เมืองที่ไม่มีหินในระยะเลิกหาหินชั่วคราว และไม่มีใครรับงานหิน (rule 21) (`tests/city.test.js` "a town with no stone in reach stops searching…")
+- [ ] ความเร็ว sim แผนที่ใหญ่: วัด `node <bench>` seed 3/7 ขนาด 2000 7 เมือง 22–25 วัน · ไม่มีคนค้างหรือไซต์หยุดนิ่ง วันที่ 24 ≈ 5.4 วินาที CPU ต่อวันเกม (ยังไม่มีเทสต์อัตโนมัติ)
 - [x] seed เดิมได้ประวัติเมืองเดิม (`tests/city.test.js` "same seed, same city history")
 - [x] 5 ขั้น รัศมีและเงื่อนไขเพิ่มขึ้นทุกขั้น ตารางรายขั้นครบ (rule 8) (`tests/levels.test.js` "levels: five steps…")
 - [x] นครเป็นเมืองหลวงเมื่อมีตลาดและโบสถ์ อาณาจักรต้องมีหมู่บ้านลูก (rule 8) (`tests/levels.test.js` "levels: a city becomes a capital…")

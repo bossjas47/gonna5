@@ -13,6 +13,6 @@
 |---|---|
 | `src/rules/fog.js` | `FOG` · `fogOf`, `fogAt`, `sees`, `updateFog`, `stepFog`, `revealAll`, `knownBuildings`, `explored` · `bindFog` (รับ `radius` จาก city.js) |
 | `src/rules/city.js` | เรียก `stepFog` ทุก tick (ทำงานจริงทุก 0.5 วินาที) |
-| `src/scenes/FogLayer.js` | canvas หมอกบนกล้อง (depth 9e6) |
+| `src/scenes/FogLayer.js` | canvas หมอกบนกล้อง (depth 9e6) · วาดใหม่เมื่อสายตาเปลี่ยนไม่ถี่กว่าทุก 160 ms (`REDRAW_MS`) หรือทันทีเมื่อกล้องออกนอกส่วนที่วาดไว้ |
 | `src/scenes/PlayScene.js` | `?fog=0` · `this.me` · อาคารเมืองอื่นจาก `knownBuildings` · ซ่อนคน สัตว์ เรือ คาราวาน แสงไฟ ข้อความ และเอฟเฟกต์นอกสายตา · แตะเมืองที่ยังไม่เคยเห็นไม่ได้ |
 | `src/scenes/DayNight.js` | แสงที่ซ่อน (`visible = false`) ไม่ถูกวาดลง light buffer |
