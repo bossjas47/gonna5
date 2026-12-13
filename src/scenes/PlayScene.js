@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
 import { T, idx, ORE_KINDS } from '../rules/mapgen.js';
-import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST, placeBlock, footprint, buildMenu } from '../rules/city.js';
+import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST, DAY, placeBlock, footprint, buildMenu } from '../rules/city.js';
 import { applyCommand } from '../rules/commands.js';
 import { roadBlock } from '../rules/roads.js';
 import { crownKing, kingOf, kingStats, kingHp } from '../rules/king.js';
@@ -15,7 +15,7 @@ import { CHUNK } from '../terrain/bake.js';
 import DayNight from './DayNight.js';
 import { torchSpots } from '../art/torches.js';
 import { makeProps, VARIANTS } from '../terrain/props.js';
-import { makeBuildings, makePens, penKey, HOUSE_VARIANTS } from '../art/buildings.js';
+import { makeBuildings, makePens, penKey, HOUSE_VARIANTS, CROP_STAGES } from '../art/buildings.js';
 import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
 import { isYoungAnimal } from '../rules/animals.js';
 import { unitMembers, soldiersOf } from '../rules/military.js';
@@ -40,6 +40,9 @@ const TICK = 0.1; // rules/city.js: one sim step
 const WALL_TOP = { wall: 13, tower: 24 }; // px a guard stands above the ground on each piece (buildings.js heights)
 const BANNER_COLORS = [0x3fa7d6, 0xe0564f, 0xe8c547, 0x7bc96f, 0xb57edc, 0xf08a3c];
 // effects toned for the dark scene: smoke-grey dust instead of white puffs, dimmer glows
+const CROP = { days: 1.5, at: [0.12, 0.3, 0.55, 0.75] }; // a field's growth cycle in in-game days; where stages 1..4 begin
+const CHAFF = ['#1d1506', '#33270c', '#4f3c13', '#6e561c', '#8f7228', '#b2913a', '#d2b256', '#efd98a'];
+
 const EVENT_FX = {
   built: [poof, { palette: PAL.smoke, light: 0.2 }],
   birth: [heal, { light: 0.4 }],
@@ -268,7 +271,37 @@ export default class PlayScene extends Phaser.Scene {
     }
     if (!b.done) return `b-site${this.siteStage(b)}`;
     if (b.type === 'house') return `b-house${((b.x * 31 + b.y * 17) >>> 0) % HOUSE_VARIANTS}`;
+    if (b.type === 'farm' || b.type === 'paddy') return `b-${b.type}${this.cropStage(b)}`;
     return `b-${b.type}`;
+  }
+
+  /**
+   * How far a field's crop has grown, 0..CROP_STAGES-1, from the clock: a cycle of CROP.days in-game days, each field
+   * offset by its tile so a town's fields ripen at different times. Only drawn: the harvest the sim counts is the
+   * farmers' trips (rules/city.js).
+   */
+  cropStage(b) {
+    const phase = (((b.x * 73 + b.y * 151) >>> 0) % 97) / 97;
+    const f = (this.world.time / DAY / CROP.days + phase) % 1;
+    let st = 0;
+    while (st < CROP.at.length && f >= CROP.at[st]) st++;
+    return st;
+  }
+
+  /** Tall and ripe crops lean in gusts that roll across the town (a wave by tile position). */
+  swayCrops(now) {
+    for (const s of this.buildingSprites.values()) {
+      if (!s.crop || s.crop.stage < 3 || !s.visible) continue;
+      const wave = Math.sin(now / 700 + s.x / 40 + s.y / 60) + Math.sin(now / 1900 + s.crop.phase) * 0.6;
+      const key = wave > 0.7 ? `${s.tag}s` : s.tag;
+      if (s.texture.key !== key) s.setTexture(key);
+    }
+  }
+
+  /** Harvest: a puff of golden chaff over the field. */
+  harvestFx(b) {
+    const p = tileToWorld(b.x + 0.5, b.y + 0.5);
+    this.fx.spawn(collectBurst, { x: p.x, y: p.y - 2, palette: CHAFF, light: 0.25, seed: (b.x * 7 + b.y * 13) % 97 });
   }
 
   siteStage(b) {
@@ -388,6 +421,7 @@ export default class PlayScene extends Phaser.Scene {
         const key = this.buildingKey(b);
         let s = this.buildingSprites.get(b.id);
         if (s && (s.tag ?? s.texture.key) === key) continue;
+        if (s?.crop && key.endsWith('0') && s.tag?.endsWith(`${CROP_STAGES - 1}`)) this.harvestFx(b); // cut: ripe to bare
         if (s) {
           s.destroy();
           for (const f of s.fronts ?? []) f.destroy();
@@ -411,6 +445,10 @@ export default class PlayScene extends Phaser.Scene {
           const d = tileToWorld(b.dock.x + 0.5, b.dock.y + 0.5);
           const [px, py] = this.artOrigin['b-pier'];
           s.fronts = [this.add.image(d.x, d.y, 'b-pier').setOrigin(px, py).setDepth(GROUND_DEPTH + 2e5)];
+        }
+        if (flat) {
+          s.tag = key; // the texture itself swaps to a wind-leaning frame (swayCrops)
+          s.crop = { stage: +key.at(-1), phase: ((b.x * 37 + b.y * 91) >>> 0) % 1000 };
         }
         this.buildingSprites.set(b.id, s);
         this.syncNight(b, key, p, ox, oy);
@@ -1447,6 +1485,7 @@ export default class PlayScene extends Phaser.Scene {
     const city = this.me;
     if (city.level !== this.zoneLevel) this.drawZone(city);
     this.syncBuildings();
+    this.swayCrops(_time);
     this.syncPeople((delta / 1000) * simRate);
     this.syncCaravans((delta / 1000) * simRate);
     this.syncAnimals((delta / 1000) * simRate);

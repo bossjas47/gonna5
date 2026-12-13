@@ -227,7 +227,9 @@
 .panel .body {
   height: 112px;
   padding: 6px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto; /* any tab that grows past the panel (narrow phones wrap grids to more rows) scrolls */
+  overscroll-behavior: contain;
 }
 
 /* cells: an inset well with an icon and a number */

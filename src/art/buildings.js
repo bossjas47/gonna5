@@ -17,6 +17,8 @@ const C = {
   soil: ramp(['#120e0a', '#19130e', '#211912', '#2a2017', '#33271c']),
   crop: ramp(['#252916', '#30341c', '#3c3f22', '#4a4a29', '#585430']),
   rice: ramp(['#14200f', '#1c2c14', '#25391a', '#2f4720', '#3a5527']),
+  sprout: ramp(['#16220e', '#1f3013', '#2a4119', '#36521f', '#456527']), // young shoots, a fresher green
+  ripe: ramp(['#2c220d', '#433413', '#5c4819', '#765d20', '#917329', '#ad8a35']), // wheat and rice ready to cut
   paddyWater: ramp(['#0b1418', '#101d22', '#16262c', '#1d3136', '#2a4146']),
   iron: ramp(['#0e0f11', '#1a1c1f', '#272a2e']),
   shingle: ramp(['#170c09', '#24130e', '#321b13', '#402318', '#4e2c1e', '#5c3524']), // storehouse roof
@@ -552,11 +554,39 @@ function church(seed) {
   });
 }
 
-/** Farm: a flat field of furrows with a dull wheat crop and a low wattle fence on the two front edges. */
-function farm(seed) {
-  const w = 34, h = 22, cx = 17, cy = 10;
+/**
+ * Crops in growth stages 0..4 (CROP_STAGES): 0 freshly tilled or flooded, 1 sprouts, 2 young, 3 tall, 4 ripe.
+ * Plants are short upright stalks rooted on the field's rows: a pixel looks down the screen for the nearest root
+ * whose stalk reaches it (nearer roots sit lower and hide the ones behind). sway leans the tops a pixel.
+ */
+export const CROP_STAGES = 5;
+const STALK = { farm: [0, 1, 2, 4, 5], paddy: [0, 1, 2, 3, 4] }; // px tall at each stage
+const DENSE = { farm: [0, 0.3, 0.55, 0.65, 0.7], paddy: [0, 0.35, 0.55, 0.65, 0.7] };
+
+function stalk(x, y, g, seed, kind, stage, sway, inRow) {
+  const H = STALK[kind][stage];
+  if (!H) return null;
+  for (let dz = H; dz >= 0; dz--) {
+    const rx = x - (dz >= 2 ? sway : 0), ry = y + dz;
+    const gr = g.ground(rx + 0.5, ry + 0.5);
+    if (!inRow(gr) || rand(rx, ry, seed + 7) >= DENSE[kind][stage]) continue;
+    const h = Math.max(1, Math.round(H * (0.6 + rand(rx, ry, seed + 8) * 0.5)));
+    if (dz > h) continue;
+    const top = h - dz; // 0 at the tip
+    const lit = (gr.u < 0 ? 0.1 : 0) + rand(rx, ry, seed + 9) * 0.15;
+    if (stage === 4) return top <= 1 ? dq(C.ripe, 0.55 + lit + (top ? 0 : 0.25), x, y) : dq(C.ripe, 0.2 + lit * 0.5, x, y); // heavy heads, dry stems
+    if (stage === 3) return dq(kind === 'farm' ? C.crop : C.rice, 0.45 + lit + (top ? 0 : 0.2), x, y);
+    return dq(C.sprout, 0.35 + lit + (top ? 0 : 0.25) + stage * 0.08, x, y);
+  }
+  return null;
+}
+
+/** Farm: a flat field of furrows with a low wattle fence on the two front edges; the crop at `stage`. */
+function farm(seed, stage = 3, sway = 0) {
+  const w = 34, h = 28, cx = 17, cy = 16; // room above the field for tall stalks
   const k = 8;
   const g = Geo(cx, cy, k);
+  const inRow = (gr) => Math.abs(gr.u) < 0.92 && Math.abs(gr.v) < 0.92 && ((gr.v + 1) * k * 0.75) % 2 < 1;
   return paint(w, h, cx, cy, (x, y, px, py) => {
     // fence posts and rail along the front edges
     const fl = g.onV(px, py, 0.95);
@@ -569,26 +599,34 @@ function farm(seed) {
       const post = ((fr.v + 1) * k) % 4 < 1;
       if (post || Math.abs(fr.z - 2) < 0.5) return dq(C.timber, post ? 0.4 : 0.3, x, y);
     }
+    const plant = stalk(x, y, g, seed, 'farm', stage, sway, inRow);
+    if (plant) return plant;
     const gr = g.ground(px, py);
     if (Math.abs(gr.u) > 0.95 || Math.abs(gr.v) > 0.95) return 0;
     const furrow = ((gr.v + 1) * k * 0.75) % 2;
-    if (furrow < 1) {
-      if (rand(x, y, seed) < 0.55) return dq(C.crop, 0.45 + fbm(gr.u * 4, gr.v * 4, seed, 2) * 0.6 + rand(x, y, seed + 1) * 0.2, x, y);
-      return dq(C.soil, 0.5, x, y);
-    }
-    return dq(C.soil, 0.3 + fbm(gr.u * 6, gr.v * 6, seed + 2, 2) * 0.3, x, y);
+    const n = fbm(gr.u * 6, gr.v * 6, seed + 2, 2) * 0.3;
+    if (stage === 0) return dq(C.soil, furrow < 1 ? 0.6 + n : 0.15 + n, x, y); // fresh ridges, dark wet troughs
+    if (furrow < 1) return dq(C.soil, 0.5 + n * 0.5, x, y);
+    if (stage === 4 && rand(x, y, seed + 4) < 0.08) return dq(C.ripe, 0.15, x, y); // straw on the ground
+    return dq(C.soil, 0.3 + n, x, y);
   });
 }
 
 /**
- * Rice paddy: a tile of flooded field split by low earth bunds into four basins, rows of young rice standing in
- * the water (the sky glints between them), a sluice notch on the river side. Flat, drawn at floor depth like a farm.
+ * Rice paddy: a tile of flooded field split by low earth bunds into four basins, rows of rice standing in the
+ * water (the sky glints between them). Flat, drawn at floor depth like a farm; the rice at `stage`.
  */
-function paddy(seed) {
-  const w = 34, h = 20, cx = 17, cy = 9;
+function paddy(seed, stage = 3, sway = 0) {
+  const w = 34, h = 25, cx = 17, cy = 14;
   const k = 8;
   const g = Geo(cx, cy, k);
+  const inRow = (gr) => {
+    const au = Math.abs(gr.u), av = Math.abs(gr.v);
+    return au < 0.82 && av < 0.82 && au > 0.09 && av > 0.09 && ((gr.v + 1) * k * 0.7) % 1.6 < 0.75;
+  };
   return paint(w, h, cx, cy, (x, y, px, py) => {
+    const plant = stalk(x, y, g, seed + 3, 'paddy', stage, sway, inRow);
+    if (plant) return plant;
     // the outer bund: a raised earth rim, lit on the top face
     const gr = g.ground(px, py);
     const au = Math.abs(gr.u), av = Math.abs(gr.v);
@@ -596,15 +634,18 @@ function paddy(seed) {
     if (au > 0.84 || av > 0.84) return dq(C.soil, 0.55 + (gr.u < 0 || gr.v < 0 ? 0.2 : -0.1) + rand(x, y, seed) * 0.15, x, y);
     // inner bunds split it into basins
     if (Math.abs(gr.u) < 0.07 || Math.abs(gr.v) < 0.07) return dq(C.soil, 0.45, x, y);
-    // rice in rows along u, water between
-    const row = ((gr.v + 1) * k * 0.7) % 1.6;
-    if (row < 0.75 && rand(x, y, seed + 3) < 0.7) {
-      const tall = rand(x, y - 1, seed + 3) < 0.7 ? 0.15 : 0; // a blade's dark foot under a lit tip
-      return dq(C.rice, 0.45 + tall + fbm(gr.u * 5, gr.v * 5, seed, 2) * 0.4, x, y);
-    }
-    const glint = rand(x, y, seed + 9) < 0.04 ? 0.5 : 0;
+    const glint = rand(x, y, seed + 9) < (stage === 0 ? 0.08 : 0.04) ? 0.5 : 0; // a bare flooded field mirrors more sky
     return dq(C.paddyWater, 0.45 + fbm(gr.u * 3, gr.v * 3, seed + 5, 2) * 0.3 + glint, x, y);
   });
+}
+
+/** Every crop stage of a farm or paddy: key0..key4, plus key3s and key4s (the tall crop leaning in the wind). */
+function cropSet(name, fn, seed) {
+  const out = {};
+  for (let st = 0; st < CROP_STAGES; st++) out[`${name}${st}`] = fn(seed, st);
+  out[`${name}3s`] = fn(seed, 3, 1);
+  out[`${name}4s`] = fn(seed, 4, 1);
+  return out;
 }
 
 // ---------------------------------------------------------------- animal pens
@@ -1065,8 +1106,10 @@ export function makeBuildings() {
     house2: cottage(41),
     hall: hall(5),
     market: market(9),
-    farm: farm(13),
+    farm: farm(13), // the build preview and render tools: a field in tall crop
     paddy: paddy(17),
+    ...cropSet('farm', farm, 13),
+    ...cropSet('paddy', paddy, 17),
     storehouse: storehouse(29),
     church: church(31),
     wallx: wallPiece('x', 37),

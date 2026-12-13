@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.30 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.31 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -105,6 +105,8 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.31 (2026-12-13):** [building-art](features/building-art/design.md): ไร่และนาข้าวเติบโต 5 ขั้น เอนตามลม เกี่ยวแล้วมีฝุ่นฟาง · [city-panel](features/city-panel/design.md): แผงทุกแท็บเลื่อนได้ (แท็บสัตว์จมบนมือถือ)
+
 **0.30 (2026-12-13):** [city-panel](features/city-panel/design.md): บีบสองนิ้วซูมได้บนมือถือที่ส่ง touch event ก่อน pointer event
 
 **0.29 (2026-12-13):** [multiplayer](features/multiplayer/design.md): เชื่อมต่อใหม่เองเมื่อสายหลุด และเปิดหน้าใหม่กลับเข้าห้องเดิมโดยไม่ต้องใส่รหัส (rule 13)

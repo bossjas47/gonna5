@@ -28,6 +28,10 @@
    - **สะพานท่าเรือ:** พื้นไม้บนเสาบนไทล์น้ำข้างท่าเรือและอู่ (ท่าจอด) มีหลักผูกเรือ วางราบ เรือจอดทับได้
    - **งานก่อสร้าง 3 ขั้น:** ฐานหิน + กองซุง → โครงไม้ → โครงไม้ + ผนังครึ่งหนึ่ง + จันทัน · เปลี่ยนขั้นตามความคืบหน้า (0–33%, 33–66%, 66–100%)
 4. บ้านแต่ละหลังเลือกแบบตามตำแหน่งไทล์ จึงไม่เปลี่ยนแบบเมื่อโหลดใหม่
+5. **พืชในไร่และนาข้าว:** 5 ขั้น (`CROP_STAGES`): ดินเพิ่งไถ (นาข้าว: น้ำขังเปล่า) → ต้นอ่อน → เขียว → สูง → สุกสีทอง · ต้นสูง 0 1 2 4 5 px (นา 0 1 2 3 4) ·
+   วนรอบละ `CROP.days` = 1.5 วันในเกม ขั้น 1–4 เริ่มที่ 12% 30% 55% 75% ของรอบ แต่ละแปลงเหลื่อมกันตามตำแหน่งไทล์ ·
+   ขั้นสูงและสุกเอนตามลมเป็นระลอกข้ามเมือง · สุกแล้วเกี่ยว (กลับเป็นดินไถ) มีฝุ่นฟางสีทองพุ่งขึ้น ·
+   เป็นภาพอย่างเดียว อาหารที่ได้ยังมาจากการเดินเก็บของชาวนา ([village-sim](../village-sim/design.md)) จึงไม่กระทบโลกออนไลน์
 
 ## Numbers
 | Name | Value | Unit | What to watch in playtests |
@@ -48,6 +52,7 @@
 - 2026-12-13: rice paddy (flooded basins, bunds, rice rows), drawn flat like a farm; preview on a river with `RIVER=1 npm run buildings:render`.
 - 2026-12-13: harbor (boathouse), shipyard (crane, slipway, hull frame) and a pier on the dock tile; ships are in `src/art/ships.js` ([navy](../navy/design.md)).
 - 2026-12-13: smelter, smithy, two striped barracks tents and a barracks yard (one sprite per barracks tile; the front corner is the yard).
+- 2026-12-13: farm and paddy crops grow in 5 stages, sway in the wind and throw golden chaff at harvest.
 - 2026-12-13: animal pens in every size from 2×2 to 4×4, with the near fence split per edge tile for depth.
 - 2026-12-13: church, wall (two directions), gate, corner tower and wall site added.
 - 2026-12-13: storehouse added; 4 look rounds (lighter boards, taller walls under the eave, smaller crates, a shingled roof because a thatched one read as a house).
