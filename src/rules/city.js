@@ -6,11 +6,12 @@ import { scratch, astar } from './path.js';
 import { bindFog, stepFog } from './fog.js';
 import { bindKingdom, govern, kingdomEndOfDay, noteTrade, countLoss, countPlunder, diplomacyStats, foreignStats } from './kingdom.js';
 import { townName, personName } from './names.js';
+import { bindColony, colonyEndOfDay, stepUprising, tributeMood, colonyStats } from './colony.js';
 import {
   bindAnimals, spawnWildlife, stepAnimals, animalsEndOfDay, animalScores, findAnimalWork, arriveAtAnimal, workOnAnimal,
   penAnimal, dropAnimal, maybeRide, dismount, huntBear, wantPen, findPenSpot, growPens, animalStats, ANIMAL, SPECIES, penName,
 } from './animals.js';
-import { bindNaval, wantNaval, planNaval, navalScores, shipyardFor, shipwrightWork, stepBoarding, feedAtSea, stepShips, stepNavy, navalEndOfDay, leaveShip, shipUpkeep, navalStats } from './naval.js';
+import { bindNaval, wantNaval, planNaval, dockFor, navalScores, shipyardFor, shipwrightWork, stepBoarding, feedAtSea, stepShips, stepNavy, navalEndOfDay, leaveShip, shipUpkeep, navalStats } from './naval.js';
 import {
   bindMilitary, ARMY, INDUSTRY, upkeepOf, isSoldier, soldiersOf, armyBeds, payUpkeep, armyMood, armyEndOfDay, industryScores, scanVeins, isMineTarget, digOre, silverRite, silverForSale,
   wantIndustry, craft, takeTool, toolLoad, toolSpeed, hitPower, wantBarracks, planBarracks, barracksFor, stepArmy, soldierThink,
@@ -311,7 +312,7 @@ function foundCity(world, x, y, settlers) {
   world.cities.push(city);
   placeBuilding(world, city, 'hall', x, y, true);
   for (let i = 0; i < settlers; i++) spawnVillager(world, city, false);
-  city.leaderId = city.villagers()[0].id;
+  city.leaderId = city.villagers()[0]?.id ?? 0; // a colony's settlers move in afterwards
   logEvent(world, city, 'found', `ก่อตั้ง${LEVELS[0].name} ${city.name}`, x, y);
   return city;
 }
@@ -547,7 +548,8 @@ export function housing(city) {
 }
 
 const countDone = (city, type) => city.buildings.filter((b) => b.done && b.type === type).length;
-const site = (city) => city.buildings.find((b) => !b.done);
+// the player's orders go up first, then the planner's (it waits while any site is open)
+const site = (city) => city.buildings.find((b) => !b.done && b.byPlayer) ?? city.buildings.find((b) => !b.done);
 
 function affordable(city, type) {
   const cost = BUILDINGS[type].cost;
@@ -714,6 +716,7 @@ function tearDownWall(world, city, r) {
 
 function planConstruction(world, city) {
   if (site(city) || city.broke) return; // short of gold for the upkeep: nothing new goes up
+  if (city.autoBuild === false || city.uprising) return; // the player builds this town by hand; nobody builds in a revolt
   const pop = city.villagers().length;
   const cap = housing(city);
   const farms = countDone(city, 'farm') + countDone(city, 'paddy') * (BUILDINGS.paddy.food / BUILDINGS.farm.food);
@@ -745,6 +748,88 @@ function planConstruction(world, city) {
     }
     if (placeWish(world, city, want, extra)) return;
   }
+}
+
+// ---------------------------------------------------------------- the player's build menu
+
+/** What the build menu offers, in its order; ONE: at most one of these per town. */
+export const BUILD_MENU = ['house', 'farm', 'paddy', 'storehouse', 'market', 'church', 'barracks', 'smelter', 'smithy', 'harbor', 'shipyard'];
+const ONE = new Set(['market', 'church', 'smelter', 'smithy', 'harbor', 'shipyard']);
+
+/** Footprint of a building the player places: barracks are ARMY.barracks.size square, the rest one tile. */
+export const footprint = (type) => (type === 'barracks' ? ARMY.barracks.size : 1);
+
+/** Why the player may not order `type` at all in this town right now ('' = may). */
+export function buildBlock(world, city, type) {
+  const def = BUILDINGS[type];
+  if (!def || !BUILD_MENU.includes(type)) return 'สร้างไม่ได้';
+  if ((def.minLevel ?? 0) > city.level) return `ต้องเป็น${LEVELS[def.minLevel].name}ก่อน`;
+  if (ONE.has(type) && city.buildings.some((b) => b.type === type)) return `มี${def.name}แล้ว`;
+  if (type === 'storehouse' && city.buildings.filter((b) => b.type === 'storehouse').length >= maxStorehouses(city)) return `คลังเต็มโควตา (${maxStorehouses(city)})`;
+  if (type === 'barracks' && city.buildings.filter((b) => b.type === 'barracks').length >= (ARMY.barracks.perLevel[city.level] ?? 1)) return 'ค่ายทหารเต็มโควตาของระดับนี้';
+  if (type === 'shipyard' && !city.buildings.some((b) => b.type === 'harbor' && b.done)) return 'ต้องมีท่าเรือก่อน';
+  if (city.uprising) return 'เมืองกำลังมีกบฏ';
+  return '';
+}
+
+/** Where the player may place: the territory (the wall ring and its lane kept free), plus the suburb ring for homes and fields, plus the coast reach for a harbor. */
+function inBuildArea(world, city, type, x, y) {
+  const r = Math.max(Math.abs(x - city.hall.x), Math.abs(y - city.hall.y));
+  const R = LEVELS[city.level].radius;
+  const walled = city.level >= 1;
+  if (r < 2) return false;
+  if (walled && (r === R || r === R + 1)) return false;
+  if (r <= R - (walled ? 1 : 0)) return true;
+  if (type === 'harbor' || type === 'shipyard') return r <= R + NAVAL_REACH;
+  return SUBURB.types.includes(type) && city.level >= 1 && r <= R + SUBURB.depth;
+}
+const NAVAL_REACH = 8; // = NAVAL.harbor.reach
+
+/** Why (x, y) will not do for the player's `type` ('' = it will). Cost is not checked here. */
+export function placeBlock(world, city, type, x, y) {
+  const why = buildBlock(world, city, type);
+  if (why) return why;
+  const n = footprint(type);
+  for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+    if (!inBuildArea(world, city, type, x + k, y + j)) return 'นอกเขตที่สร้างได้';
+    if (!isBuildable(world, x + k, y + j)) return 'ที่ตรงนี้ไม่ว่าง (ต้องเว้นทางเดินรอบอาคาร)';
+    if (!groundFor(world, type, x + k, y + j)) return type === 'paddy' ? 'นาข้าวต้องอยู่ใกล้แม่น้ำ' : 'ไร่ปลูกบนทะเลทรายไม่ได้';
+  }
+  if (world.cities.some((o) => o !== city && Math.max(Math.abs(o.hall.x - x), Math.abs(o.hall.y - y)) <= LEVELS[o.level].radius + 2)) return 'ใกล้เมืองอื่นเกินไป';
+  if ((type === 'harbor' || type === 'shipyard') && !dockFor(world, city, x, y, type)) return type === 'shipyard' ? 'ต้องติดทะเลเดียวกับท่าเรือ' : 'ต้องอยู่ติดทะเล';
+  if (!reachable(world, city, x, y, n, n)) return 'ช่างเดินไปไม่ถึง';
+  return '';
+}
+
+const costOf = (type) => (type === 'barracks' ? ARMY.barracks.cost : BUILDINGS[type].cost);
+
+/** The player orders `type` at (x, y): paid now (buying any shortfall with spare gold), built before the planner's own. Returns '' or why not. */
+export function playerBuild(world, city, type, x, y) {
+  const why = placeBlock(world, city, type, x, y);
+  if (why) return why;
+  const cost = costOf(type);
+  if (!canPay(city, cost)) buyFor(world, city, cost);
+  if (!canPay(city, cost)) {
+    const short = Object.entries(cost).filter(([k, n]) => (city.res[k] ?? 0) < n).map(([k, n]) => `${RES_NAME[k]} ${n - Math.floor(city.res[k] ?? 0)}`);
+    return `ขาด${short.join(' ')}`;
+  }
+  for (const [k, n] of Object.entries(cost)) spend(city, k, n);
+  const n = footprint(type);
+  const extra = type === 'barracks' ? { w: n, h: n } : type === 'harbor' || type === 'shipyard' ? { dock: dockFor(world, city, x, y, type) } : undefined;
+  const b = placeBuilding(world, city, type, x, y, false, undefined, extra);
+  b.byPlayer = true;
+  logEvent(world, city, 'plan', `เริ่มสร้าง${BUILDINGS[type].name} (สั่งเอง)`, x, y);
+  return '';
+}
+
+/** The build menu for one town: each entry's cost and whether it can be ordered now. */
+export function buildMenu(world, city) {
+  return BUILD_MENU.map((type) => ({ type, name: BUILDINGS[type].name, cost: costOf(type), size: footprint(type), block: buildBlock(world, city, type), afford: canPay(city, costOf(type)) }));
+}
+
+/** The player's own orders still waiting, and whether the planner may build too. */
+export function setAutoBuild(city, on) {
+  city.autoBuild = !!on;
 }
 
 /** Put up what the planner chose; false when there is no spot for it. */
@@ -1278,7 +1363,7 @@ function endOfDay(world, city) {
   const fed = city.res.food >= need;
   const markets = countDone(city, 'market');
   city.happiness = Math.round(
-    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city) + rite)),
+    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city) + rite - tributeMood(city))),
   );
 
   for (const v of [...people]) {
@@ -1381,6 +1466,19 @@ bindMilitary({
 export const RES_NAME = { food: 'อาหาร', wood: 'ไม้', stone: 'หิน', gold: 'ทอง', ore: 'แร่เหล็ก', iron: 'เหล็ก', tools: 'เครื่องมือ', arms: 'อาวุธ', silverOre: 'แร่เงิน', silver: 'เงินแท่ง', goldOre: 'แร่ทอง' };
 
 bindFog({ radius: (city) => LEVELS[city.level].radius });
+
+bindColony({
+  landPath: (...a) => landPath(...a),
+  foundCity: (...a) => foundCity(...a),
+  electLeader: (...a) => electLeader(...a),
+  logEvent: (...a) => logEvent(...a),
+  gain: (...a) => gain(...a),
+  spend: (...a) => spend(...a),
+  stopJob: (...a) => stopJob(...a),
+  nearestWalkable: (...a) => nearestWalkable(...a),
+  isChild: (v) => isChild(v),
+  radius: (city) => LEVELS[city.level].radius,
+});
 
 bindKingdom({
   landPath: (...a) => landPath(...a),
@@ -1607,6 +1705,7 @@ function tick(world) {
     if (city.planTimer <= 0) {
       city.planTimer = 2;
       checkStall(world, city, 2);
+      stepUprising(world, city);
       if (world.ai) govern(world, city);
       city.forest = forestNear(world, city);
       scanVeins(world, city);
@@ -1637,6 +1736,7 @@ function tick(world) {
     animalsEndOfDay(world);
     navalEndOfDay(world);
     if (world.ai) kingdomEndOfDay(world);
+    colonyEndOfDay(world);
   }
 }
 
@@ -1796,6 +1896,8 @@ export function cityStats(world, city, viewer = null) {
     log: city.log.slice(0, 20),
     player: city.player ?? 0,
     diplomacy: diplomacyStats(world, viewer, city), // how the viewer's town and this one get on (null for one's own)
+    colony: colonyStats(world, city), // a colony's ties to its capital, or a capital's colonies
+    build: { menu: buildMenu(world, city), auto: city.autoBuild !== false, orders: city.buildings.filter((b) => !b.done && b.byPlayer).length },
     foreign: !viewer || (viewer.player ?? 0) === (city.player ?? 0) ? foreignStats(world, city) : null, // one's own: every town met
   };
 }

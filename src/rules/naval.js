@@ -171,6 +171,12 @@ function findCoastSpot(world, city, region = 0) {
   return null;
 }
 
+/** A player's harbor or shipyard on (x, y): the sea tile beside it for the dock, or null (a shipyard on the harbor's sea). */
+export function dockFor(world, city, x, y, type) {
+  const region = type === 'shipyard' ? harborSea(world, city) : 0;
+  return D4.map(([ex, ey]) => ({ x: x + ex, y: y + ey })).find((p) => inBounds(world.map, p.x, p.y) && (region ? seaRegion(world, p.x, p.y) === region : isSea(world, p.x, p.y))) ?? null;
+}
+
 const hasDone = (city, type) => city.buildings.some((b) => b.type === type && b.done);
 const has = (city, type) => city.buildings.some((b) => b.type === type);
 

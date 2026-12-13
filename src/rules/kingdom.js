@@ -255,7 +255,7 @@ export function kingdomEndOfDay(world) {
   for (let i = 0; i < cities.length; i++) {
     for (let j = i + 1; j < cities.length; j++) {
       const a = cities[i], b = cities[j];
-      if (!known(world, a, b)) continue;
+      if (a.parent || b.parent || !known(world, a, b)) continue; // one relation per pair of players: their capitals keep it
       const rel = relation(world, a, b);
       const d = hallDist(a, b);
       let o = rel.opinion * DIPLO.decay;
@@ -267,7 +267,7 @@ export function kingdomEndOfDay(world) {
       rel.opinion = Math.max(-100, Math.min(100, o));
     }
   }
-  for (const city of cities) if (!isHuman(world, city)) thinkForeign(world, city);
+  for (const city of cities) if (!isHuman(world, city) && !city.parent) thinkForeign(world, city); // a colony follows its capital
 }
 
 /** A sim town's foreign policy for the day: peace when it has had enough, war on a hated weaker town, gifts to a feared one. */

@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.21 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.22 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -12,7 +12,7 @@
 |---|---|
 | Genre and camera | god-sim sandbox + บริหารเมือง + RPG ของยูนิต · isometric 2.5D มุมคงที่ ซูมได้ |
 | Audience | [ASSUMPTION] ผู้เล่นทั่วไปถึงกลาง ชอบ sandbox / colony sim |
-| Platforms and input | เว็บบนเดสก์ท็อป (เมาส์ + คีย์บอร์ด) · มือถือเป็นเป้าหมายภายหลัง |
+| Platforms and input | เว็บบนเดสก์ท็อป (เมาส์ + คีย์บอร์ด) · มือถือแนวตั้งและแนวนอน (แตะ ลาก บีบสองนิ้ว) |
 | Session | 20–60 นาทีต่อเซสชัน · โลกเซฟแล้วเล่นต่อได้ |
 | Engine | Phaser 4 + Vite (มีอยู่แล้ว) · ศิลป์พื้นดินและเอฟเฟกต์จาก pixelfx |
 | Scope | [ASSUMPTION] โปรเจกต์เล็กทำคนเดียว · ส่ง demo บน itch.io ที่ M4 |
@@ -49,13 +49,14 @@
 | Industry and army | implemented | MVP | สายแร่เหล็ก เงิน ทอง (ทองหายาก) · โรงหลอมแร่และโรงตีเหล็ก (เครื่องมือ อาวุธเหล็ก เงินแท่ง) · ค่าบำรุงรายวันเป็นทองทุกอาคาร · ค่ายทหารขยายตามกำลังพล · เกณฑ์หรือรับอาสา · หมู่ 10 กองร้อย 50 กองพัน 200 · สั่งประจำค่าย ลาดตระเวน กระจายกำลัง ล่าสัตว์ เฝ้ากำแพง | [design](features/military/design.md) |
 | Navy | implemented | MVP | ท่าเรือ อู่ต่อเรือ · เรือเล็ก เรือประมง เรือสินค้า เรือรบ · ชาวบ้านเป็นลูกเรือ · หาปลา ค้าขายกับเมืองผู้เล่นอื่น (มีท่าจอดท่า ไม่มีจอดเทียบหาด) · เรือรบขนทหารยกพลขึ้นบกทุกชายฝั่ง เสบียงตามจำนวนคน · กองเรือ สั่งเองหรือให้ AI คุม ปกป้องน่านน้ำ · ปืนใหญ่ยิงเฉพาะผู้เล่นที่ทำสงครามกัน | [design](features/navy/design.md) |
 | City panel | implemented | MVP | แผงรายละเอียดเมือง 8 แท็บ (ภาพรวม ทรัพยากร สัตว์ กองทัพ กองทัพเรือ การทูต ผู้นำ บันทึก) + แถบคำสั่งทหารและเรือ + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
-| Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–5x แบบพิกเซลคม (มินิแมปแยกเป็นแถวด้านล่าง) | — |
+| Camera and map view | implemented | MVP | ลากเพื่อเลื่อน ซูม 0.5x–5x (ล้อเมาส์ทีละขั้น บีบสองนิ้วบนมือถือ) · มือถือแนวนอนเล่นได้ | [city-panel](features/city-panel/design.md) |
 | Minimap | implemented | MVP | แผนที่ย่อมุมขวาบน หมอก 3 ระดับ เมือง ทหาร เรือ กรอบกล้อง · แตะหรือลากเพื่อย้ายกล้อง · ซูม 5 ระดับ | [design](features/minimap/design.md) |
-| Town management | idea | MVP | โซนก่อสร้าง ลำดับงาน คลัง ภาษี และความสุข | — |
+| Town management | in progress | MVP | ผู้เล่นสั่งสร้างอาคารเองจากเมนูสร้าง (ตัววางแผนอัตโนมัติยังทำงานคู่กัน ปิดได้) · ยังไม่มีลำดับงานและภาษี | [village-sim](features/village-sim/design.md) |
 | Heroes (RPG) | idea | MVP | ชาวบ้านบางคนกลายเป็นฮีโร่ มีเลเวล ค่าสถานะ นิสัย และอุปกรณ์ 3 ช่อง | — |
 | Monsters and combat | idea | MVP | สัตว์ประหลาดเกิดในป่าและภูเขา ต่อสู้แบบ real-time อัตโนมัติ | — |
 | Seasons and weather | idea | later | ฤดูกาลเปลี่ยนสีพื้นดินและผลผลิต · ฝนและหิมะจาก pixelfx | — |
 | Kingdom AI and diplomacy | implemented | MVP | เมืองของผู้เล่นอื่นบริหารตัวเอง (ทหาร เรือ ซื้อวัสดุด้วยทอง) · ความสัมพันธ์ขึ้นลงตามพรมแดน นิสัยผู้นำ การค้า และของขวัญ · ประกาศสงคราม ทัพบุกปล้น ขอสงบศึก ค่าปฏิกรรม · แท็บการทูตและคำสั่งบุกเมืองให้ผู้เล่น | [design](features/kingdom-ai/design.md) |
+| Colonies and revolt | implemented | MVP | นครที่มีประชากร 80 แตกหมู่บ้านลูกของผู้เล่นเดียวกัน · ส่งบรรณาการทองและอาหารทุก 3 วัน (ตั้งอัตราได้) · ความภักดีตามความสุข อัตราบรรณาการ และทหารประจำ · ต่ำกว่า 20 ชาวบ้านลุกฮือสู้ทหาร ปราบได้หรือแยกตัวเป็นผู้เล่นใหม่ | [design](features/colonies/design.md) |
 | Save and load | idea | later | เซฟ seed + diff ของพื้นดิน + สถานะ sim ลง IndexedDB | — |
 
 ## Milestones
@@ -85,6 +86,7 @@
 | D-009 | 2026-12-13 | เมืองของผู้เล่นคนอื่นเป็นเมืองที่ sim เล่นเองในโลกเดียวกัน (`createWorld({ cities })`, `city.player`) จนกว่าจะมี multiplayer · ทะเลนอกขอบแผนที่กว้าง 2 ไทล์ให้เรือแล่นอ้อมเกาะได้ | รอ multiplayer ก่อนทำการค้าทางทะเล · ให้เรือแล่นแค่ในผืนน้ำที่ต่อกันบนแผนที่ | ทดสอบการค้าและการยกพลได้ตั้งแต่ตอนนี้ · แผนที่ seed เดียวมีทะเลหลายผืนที่ขาดกันเพราะแผ่นดินแตะขอบ | navy, village-sim |
 | D-010 | 2026-12-13 | โลก 2000×2000 ไทล์เป็นค่าเริ่มต้น: พื้นดิน bake เป็น chunk ตามกล้องเฉพาะที่สำรวจแล้ว (เก็บไม่เกิน 110 chunk) · หมอกแยกต่อเมือง · 7 เมือง เมืองอื่น sim เล่นเอง · ค้นทางด้วย A* บน typed array | แผนที่ 128×128 ตามแผนเดิม · bake ทั้งแผนที่ตอนเริ่ม | ผู้ใช้ขอแผนที่ 2000×2000 พร้อมหมอก · bake ทั้งแผนที่ใช้เวลาหลายนาทีและหน่วยความจำหลาย GB | world-gen, fog-of-war, terrain-art |
 | D-011 | 2026-12-13 | เมือง sim มีผู้ว่าการและการทูตของตัวเอง (`kingdom.js`) ผู้เล่นตอบผ่านแท็บการทูต · สงครามเป็นคู่ต่อคู่ระหว่างผู้เล่น ใช้ `world.wars` ร่วมกับปืนใหญ่ · ทหารสู้กันเฉพาะผู้เล่นที่รบกัน | รอ multiplayer · AI ที่วางแผนทั้งอาณาจักรแบบ utility | ผู้ใช้ขอ AI ที่ฉลาดขึ้นทั้ง 4 ข้อ · กฎสั้น ๆ ที่เทสต์ได้ให้พฤติกรรมที่อ่านออก | kingdom-ai, military, navy, village-sim |
+| D-012 | 2026-12-13 | ผู้เล่นสั่งสร้างเองคู่กับตัววางแผน (ของที่สั่งได้สร้างก่อน ปิดตัววางแผนได้ต่อเมือง) · หมู่บ้านลูกเป็นเมืองของผู้เล่นเดียวกันที่ sim บริหารเอง ผู้เล่นสร้างในนั้นและตั้งบรรณาการได้ · กบฏลุกฮือในหมู่บ้านแล้วสู้กันจริง | สั่งเองอย่างเดียว · หมู่บ้านลูกเป็น AI ทั้งหมด · กบฏแยกตัวทันที | ผู้ใช้เลือกทั้งสามข้อ | village-sim, colonies, military, city-panel |
 | D-008 | 2026-12-13 | กลางวันกลางคืนใช้ ColorMatrix filter บนกล้องหลัก + กล้องแสงอีกตัวที่วาดเฉพาะแสง | วาดภาพมืดซ้อนแบบ multiply · lighting ของ Phaser (normal map) | filter ทำให้เช้าสว่างกว่าภาพเดิมได้ (multiply ทำได้แค่มืดลง) · แสงไม่ถูกทำให้มืดตาม · ไม่ต้องมี normal map | day-night |
 
 ## Open questions
@@ -96,6 +98,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.22 (2026-12-13):** [colonies](features/colonies/design.md): หมู่บ้านลูก บรรณาการ ความภักดี กบฏ (D-012) · [village-sim](features/village-sim/design.md): เมนูสร้างของผู้เล่น · [city-panel](features/city-panel/design.md): แถบสร้าง ซูม 0.5 บีบสองนิ้ว มือถือแนวนอน · [military](features/military/design.md): กบฏ การไล่ตามไม่สั่น
 **0.21 (2026-12-13):** [kingdom-ai](features/kingdom-ai/design.md): ผู้ว่าการเมือง sim ความสัมพันธ์ สงคราม ทัพบุกปล้น สงบศึก แท็บการทูต (D-011) · [village-sim](features/village-sim/design.md): ลุยข้ามแม่น้ำ ตรวจว่าเดินถึงก่อนวาง ยกเลิกงานที่ค้าง ชานเมือง ซื้อวัสดุด้วยทอง · [military](features/military/design.md): ต่อสู้และบุกเมือง · [navy](features/navy/design.md): ระยะเดินเรือค้าขาย ([city-panel](features/city-panel/design.md))
 **0.20 (2026-12-13):** [minimap](features/minimap/design.md): แผนที่ย่อมุมขวาบน หมอก 3 ระดับ เมือง ทหาร เรือ กรอบกล้อง แตะหรือลากเพื่อย้ายกล้อง ซูม 5 ระดับ
 **0.19 (2026-12-13):** [world-gen](features/world-gen/design.md): โลกทวีป 2000×2000 แม่น้ำ ทะเลทราย 10% โอเอซิส 7 เมือง (D-010) · [fog-of-war](features/fog-of-war/design.md): หมอก 3 ระดับ · [village-sim](features/village-sim/design.md): นาข้าวริมแม่น้ำ ([navy](features/navy/design.md), [terrain-art](features/terrain-art/design.md), [building-art](features/building-art/design.md))

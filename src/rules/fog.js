@@ -17,7 +17,7 @@ export const UNSEEN = 0, EXPLORED = 1, VISIBLE = 2;
 export function fogOf(world, city) {
   const m = world.map;
   if (!city.fog) {
-    city.fog = { state: new Uint8Array(m.w * m.h), lit: [], known: new Map(), all: false, ver: 0 };
+    city.fog = { state: new Uint8Array(m.w * m.h), lit: [], known: new Map(), all: false, ver: 0, owner: city.id };
     updateFog(world, city);
   }
   return city.fog;
@@ -88,14 +88,18 @@ export function updateFog(world, city) {
   f.ver += 1; // the scene redraws the fog when this changes
   for (const i of f.lit) f.state[i] = EXPLORED;
   f.lit = [];
-  const R = K.radius(city) + FOG.territory;
-  lightBox(world, f, city.hall.x, city.hall.y, R);
-  for (const b of city.buildings) light(world, f, b.x + (b.w ?? 1) / 2, b.y + (b.h ?? 1) / 2, FOG.building + Math.max(b.w ?? 1, b.h ?? 1) / 2);
+  // a capital shares its fog with its colonies: every town on the same record lights it
+  const mine = world.cities.filter((c) => c === city || c.fog === f);
+  const ids = new Set(mine.map((c) => c.id));
+  for (const c of mine) {
+    lightBox(world, f, c.hall.x, c.hall.y, K.radius(c) + FOG.territory);
+    for (const b of c.buildings) light(world, f, b.x + (b.w ?? 1) / 2, b.y + (b.h ?? 1) / 2, FOG.building + Math.max(b.w ?? 1, b.h ?? 1) / 2);
+  }
   for (const v of world.villagers) {
-    if (v.cityId !== city.id || v.aboard) continue;
+    if (!ids.has(v.cityId) || v.aboard) continue;
     light(world, f, v.x, v.y, v.soldier ? FOG.soldier : FOG.villager);
   }
-  for (const s of world.ships ?? []) if (s.cityId === city.id) light(world, f, s.x, s.y, FOG.ship);
+  for (const s of world.ships ?? []) if (ids.has(s.cityId)) light(world, f, s.x, s.y, FOG.ship);
   // other towns' buildings in sight: remember them as they are; forget those gone from a tile in sight
   const m = world.map;
   for (const o of world.cities) {
@@ -118,8 +122,8 @@ export function stepFog(world, dt) {
   if (world.fogT > 0) return;
   world.fogT = FOG.every;
   for (const city of world.cities) {
-    fogOf(world, city);
-    updateFog(world, city);
+    const f = fogOf(world, city);
+    if ((f.owner ?? city.id) === city.id) updateFog(world, city); // a colony's shared fog is its capital's to update
   }
 }
 

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
 import { T, idx, ORE_KINDS } from '../rules/mapgen.js';
-import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST } from '../rules/city.js';
+import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST, playerBuild, placeBlock, setAutoBuild, footprint, buildMenu } from '../rules/city.js';
+import { setTribute, aidColony } from '../rules/colony.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
 import FogLayer from './FogLayer.js';
@@ -30,6 +31,8 @@ import * as muzzle from 'pixelfx/fx/projectiles/muzzle-pistol';
 import { makeShips, shipKey, SHIP_COLS } from '../art/ships.js';
 import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFleet, disbandFleet } from '../rules/naval.js';
 
+/** Camera zoom steps (wheel, and pinch snaps to the nearest on release); 0.5 shows a wide area. */
+const ZOOMS = [0.5, 1, 2, 3, 4, 5];
 const GROUND_DEPTH = -1e6;
 const WALL_TOP = { wall: 13, tower: 24 }; // px a guard stands above the ground on each piece (buildings.js heights)
 const BANNER_COLORS = [0x3fa7d6, 0xe0564f, 0xe8c547, 0x7bc96f, 0xb57edc, 0xf08a3c];
@@ -67,6 +70,9 @@ export default class PlayScene extends Phaser.Scene {
     this.shipPending = null; // a ship order waiting for map taps: 'move', 'patrol', 'guard', 'land'
     this.shipRoute = [];
     this.selectMode = false; // drag boxes pick soldiers instead of panning
+    this.buildCity = null; // the town the build bar builds in (null: closed)
+    this.buildType = null; // the building being placed
+    this.ghost = null; // { x, y, why } the footprint under the pointer
     this.pending = null; // waiting for map taps: 'patrol' or 'scatter'
     this.route = [];
     this.radius = 5;
@@ -114,7 +120,8 @@ export default class PlayScene extends Phaser.Scene {
       onClearSelection: () => this.pick([]),
       onNavy: (act, a, b) => this.navyAction(act, a, b),
       onShipOrder: (kind, opts) => this.shipOrder(kind, opts),
-      onDiplo: (act, id) => this.diplo(act, id),
+      onDiplo: (act, id, arg) => this.diplo(act, id, arg),
+      onBuild: (act, arg) => this.buildAction(act, arg),
     });
     this.ui.setSeed(this.seed);
 
@@ -663,6 +670,7 @@ export default class PlayScene extends Phaser.Scene {
     const ok = new Set(soldiersOf(this.world, city).map((v) => v.id));
     this.picked = new Set(ids.filter((id) => ok.has(id)));
     if (this.picked.size && this.pickedShips.size) this.pickShips([]);
+    if (this.picked.size && this.buildCity) this.buildAction('close');
     if (!this.picked.size) this.setPending(null);
     this.ui.setSelection(this.picked.size);
   }
@@ -684,7 +692,11 @@ export default class PlayScene extends Phaser.Scene {
       return this.setPending('scatter');
     }
     if (kind === 'attack') {
-      const foes = (cityStats(this.world, this.me).foreign ?? []).filter((d) => d.status === 'war');
+      const st = cityStats(this.world, this.me);
+      const foes = (st.foreign ?? []).filter((d) => d.status === 'war');
+      for (const c of st.colony?.colonies ?? []) { // our own villages in revolt: march there and put it down
+        if (c.uprising) foes.unshift({ id: c.id, name: `${c.name} (กบฏ)`, strength: { mine: soldiersOf(this.world, this.me).length, theirs: c.uprising.rebels } });
+      }
       this.pending = 'attack';
       return this.ui.setPending('attack', 0, foes);
     }
@@ -737,6 +749,7 @@ export default class PlayScene extends Phaser.Scene {
     const own = new Set(this.world.ships.filter((s) => s.cityId === this.world.cities[0].id).map((s) => s.id));
     this.pickedShips = new Set(ids.filter((id) => own.has(id)));
     if (this.pickedShips.size && this.picked.size) this.pick([]); // one kind of selection at a time
+    if (this.pickedShips.size && this.buildCity) this.buildAction('close');
     if (!this.pickedShips.size) this.setShipPending(null);
     this.ui.setShipSelection(this.pickedShips.size);
   }
@@ -778,11 +791,77 @@ export default class PlayScene extends Phaser.Scene {
     if (this.selected) this.ui.updateCity(this.stats(this.selected));
   }
 
+  // ---------------------------------------------------------------- the build menu
+
+  /** Build bar actions: open (in the town shown, if ours, else the home town), pick a type, auto planner, close. */
+  buildAction(act, arg) {
+    if (act === 'open') {
+      const s = this.selected;
+      this.buildCity = s && (s.player ?? 0) === (this.me.player ?? 0) ? s : this.me;
+      this.buildType = null;
+      this.pick([]);
+      this.pickShips([]);
+    } else if (act === 'pick') this.buildType = arg;
+    else if (act === 'auto' && this.buildCity) setAutoBuild(this.buildCity, arg);
+    else if (act === 'close') {
+      this.buildCity = null;
+      this.buildType = null;
+    }
+    this.ghost = null;
+    this.buildKey = null;
+    this.refreshBuild();
+  }
+
+  /** Push the build menu to the bar when it changed (costs, blocks, the orders waiting). */
+  refreshBuild() {
+    const c = this.buildCity;
+    if (c && !this.world.cities.includes(c)) return this.buildAction('close');
+    if (!c) return this.ui.setBuild(null);
+    const info = { town: c.name, menu: buildMenu(this.world, c), auto: c.autoBuild !== false, orders: c.buildings.filter((b) => !b.done && b.byPlayer).length };
+    const key = JSON.stringify(info) + this.buildType;
+    if (key === this.buildKey) return;
+    this.buildKey = key;
+    this.ui.setBuild(info, this.buildType);
+  }
+
+  /** The footprint under the pointer: where it would go and why it can't ('' = it can). */
+  aimBuild(wx, wy, force = false) {
+    if (!this.buildType) return void (this.ghost = null);
+    const { tx, ty } = worldToTile(wx, wy);
+    const x = Math.floor(tx), y = Math.floor(ty);
+    if (!force && this.ghost && this.ghost.x === x && this.ghost.y === y && this.ghost.type === this.buildType) return;
+    this.ghost = { x, y, type: this.buildType, why: placeBlock(this.world, this.buildCity, this.buildType, x, y) };
+  }
+
+  /** A tap while placing: order the building there. */
+  placeBuild(x, y) {
+    const type = this.buildType;
+    const why = playerBuild(this.world, this.buildCity, type, x, y);
+    if (why) this.ui.toast({ type: 'hunger', text: why });
+    else {
+      const p = tileToWorld(x + footprint(type) / 2, y + footprint(type) / 2);
+      this.fx.spawn(poof, { x: p.x, y: p.y, palette: PAL.smoke, light: 0.2 });
+    }
+    this.ghost = null;
+    this.buildKey = null;
+    this.refreshBuild();
+    if (this.selected) this.ui.updateCity(this.stats(this.selected));
+  }
+
   /** Diplomacy buttons: declare war, offer or accept peace, send a gift, or open another town's panel. */
-  diplo(act, id) {
+  diplo(act, id, arg) {
     const other = this.world.cities.find((c) => c.id === id);
-    if (!other || other === this.me) return;
+    if (!other) return;
     let why = '';
+    if (act === 'tribute' || act === 'aid') { // our colonies: the tribute rate, or gold sent to help
+      if (other.parent !== this.me.id) return;
+      if (act === 'tribute') setTribute(this.world, other, Number(arg));
+      else why = aidColony(this.world, other);
+      if (why) this.ui.toast({ type: 'colony', text: why });
+      if (this.selected) this.ui.updateCity(this.stats(this.selected));
+      return;
+    }
+    if (other === this.me) return;
     if (act === 'open') {
       const p = tileToWorld(other.hall.x + 0.5, other.hall.y + 0.5);
       this.cameras.main.centerOn(p.x, p.y);
@@ -846,6 +925,16 @@ export default class PlayScene extends Phaser.Scene {
       g.lineStyle(1, color, 0.9);
       g.strokeEllipse(s.img.x, s.img.y - 1, 26, 10);
     }
+    if (this.ghost) { // the footprint being placed: green where it can go, red where not
+      const { x, y, type, why } = this.ghost;
+      const n = footprint(type);
+      const pts = [tileToWorld(x, y), tileToWorld(x + n, y), tileToWorld(x + n, y + n), tileToWorld(x, y + n)];
+      const col = why ? 0xe0564f : 0x8fcf6f;
+      g.fillStyle(col, 0.3);
+      g.fillPoints(pts, true);
+      g.lineStyle(1, col, 0.95);
+      g.strokePoints(pts, true);
+    }
     const route = this.pending === 'patrol' ? this.route : this.shipPending === 'patrol' ? this.shipRoute : [];
     if (route.length) {
       const pts = route.map(([x, y]) => tileToWorld(x + 0.5, y + 0.5));
@@ -865,16 +954,39 @@ export default class PlayScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const hall = this.world.cities[0].hall;
     const p = tileToWorld(hall.x + 0.5, hall.y + 0.5);
-    cam.setZoom(this.scale.width < 700 ? 2 : 3);
+    cam.setZoom(Math.min(this.scale.width, this.scale.height) < 600 ? 2 : 3); // phones (either way up) start one step wider
     cam.centerOn(p.x, p.y);
 
-    // drag pans the map; in select mode (or with Shift held) it draws a box that picks soldiers
+    // drag pans the map; in select mode (or with Shift held) it draws a box that picks soldiers;
+    // two fingers pinch-zoom (free while pinching, snapped to a ZOOMS step on release)
     let drag = null;
+    let pinch = null;
+    this.input.addPointer(1);
+    const touching = () => [this.input.pointer1, this.input.pointer2].filter((p) => p.isDown);
     this.input.on('pointerdown', (ptr) => {
+      const two = touching();
+      if (two.length === 2) {
+        const [a, b] = two;
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        pinch = { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom: cam.zoom, ...this.screenToWorld(mx, my) };
+        drag = null;
+        this.box.clear();
+        return;
+      }
+      if (pinch) return;
       const boxing = this.selectMode || ptr.event?.shiftKey;
       drag = { x: ptr.x, y: ptr.y, wx: ptr.worldX, wy: ptr.worldY, sx: cam.scrollX, sy: cam.scrollY, moved: false, boxing };
     });
     this.input.on('pointermove', (ptr) => {
+      if (pinch) {
+        const two = touching();
+        if (two.length < 2) return;
+        const [a, b] = two;
+        const z = Phaser.Math.Clamp(pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, ZOOMS[0], ZOOMS[ZOOMS.length - 1]);
+        this.zoomAt(z, pinch.wx, pinch.wy, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        return;
+      }
+      if (this.buildType && !ptr.isDown) this.aimBuild(ptr.worldX, ptr.worldY); // hover shows the footprint
       if (!drag || !ptr.isDown) return;
       const dx = ptr.x - drag.x;
       const dy = ptr.y - drag.y;
@@ -889,6 +1001,15 @@ export default class PlayScene extends Phaser.Scene {
       cam.setScroll(drag.sx - dx / cam.zoom, drag.sy - dy / cam.zoom);
     });
     this.input.on('pointerup', (ptr) => {
+      if (pinch) {
+        if (touching().length) return;
+        pinch = null;
+        const z = ZOOMS.reduce((a, b) => (Math.abs(b - cam.zoom) < Math.abs(a - cam.zoom) ? b : a));
+        const c = this.screenToWorld(cam.width / 2, cam.height / 2);
+        this.zoomAt(z, c.wx, c.wy, cam.width / 2, cam.height / 2);
+        drag = null;
+        return;
+      }
       if (drag && drag.boxing && drag.moved) {
         this.box.clear();
         const r = [Math.min(drag.wx, ptr.worldX), Math.min(drag.wy, ptr.worldY), Math.max(drag.wx, ptr.worldX), Math.max(drag.wy, ptr.worldY)];
@@ -899,16 +1020,35 @@ export default class PlayScene extends Phaser.Scene {
       } else if (drag && !drag.moved) this.clickAt(ptr.worldX, ptr.worldY);
       drag = null;
     });
-    this.input.on('wheel', (_p, _o, _dx, dy) => {
-      const z = Phaser.Math.Clamp(cam.zoom + (dy > 0 ? -1 : 1), 1, 5);
-      cam.setZoom(z);
+    this.input.on('wheel', (ptr, _o, _dx, dy) => { // one ZOOMS step, keeping the point under the cursor still
+      const i = ZOOMS.findIndex((z) => z >= cam.zoom - 0.01);
+      const z = ZOOMS[Phaser.Math.Clamp(i + (dy > 0 ? -1 : 1), 0, ZOOMS.length - 1)];
+      const w = this.screenToWorld(ptr.x, ptr.y);
+      this.zoomAt(z, w.wx, w.wy, ptr.x, ptr.y);
     });
+  }
+
+  /** The world point at screen point (sx, sy), from the camera's scroll and zoom (worldView lags a frame). */
+  screenToWorld(sx, sy) {
+    const cam = this.cameras.main;
+    const v = this.view();
+    return { wx: v.x + sx / cam.zoom, wy: v.y + sy / cam.zoom };
+  }
+
+  /** Zoom to z so that world point (wx, wy) stays under screen point (sx, sy). */
+  zoomAt(z, wx, wy, sx, sy) {
+    const cam = this.cameras.main;
+    cam.setZoom(z);
+    const w = cam.width / z, h = cam.height / z;
+    const vx = wx - sx / z, vy = wy - sy / z; // the view's left/top that keeps the point still
+    cam.setScroll(vx + w / 2 - cam.width / 2, vy + h / 2 - cam.height / 2);
   }
 
   clickAt(wx, wy) {
     const { tx, ty } = worldToTile(wx, wy);
     const x = Math.floor(tx);
     const y = Math.floor(ty);
+    if (this.buildType && this.buildCity) return this.placeBuild(x, y);
     if (this.tapForOrder(x, y)) return;
     const hit = this.soldiersIn(wx - 5, wy - 2, wx + 5, wy + 16)[0]; // tapping a soldier picks them
     if (hit) return this.pick([hit]);
@@ -925,6 +1065,11 @@ export default class PlayScene extends Phaser.Scene {
 
   selectCity(city) {
     this.selected = city;
+    if (this.buildCity && city !== this.buildCity && (city.player ?? 0) === (this.me.player ?? 0)) {
+      this.buildCity = city;
+      this.ghost = null;
+      this.refreshBuild();
+    }
     this.ui.openCity(this.stats(city));
   }
 
@@ -950,7 +1095,7 @@ export default class PlayScene extends Phaser.Scene {
       if (this.terrain.chunkAt(x, y)) this.drawProps(x, y);
     }
     const view = this.view();
-    this.terrain.update(view);
+    this.terrain.update(view, this.cameras.main.zoom < 1 ? 12 : 6); // zoomed out: four times the ground, bake faster
     this.fog.update(view);
     this.minimap.update(delta / 1000, view);
     const ver = fogOf(this.world, this.me).ver;
@@ -1000,6 +1145,10 @@ export default class PlayScene extends Phaser.Scene {
       this.uiTimer = 250;
       const c = clock(this.world);
       this.ui.setDay(this.world.day, c.hour);
+      if (this.buildCity) {
+        this.refreshBuild();
+        if (this.ghost) this.aimBuild(...Object.values(tileToWorld(this.ghost.x + 0.5, this.ghost.y + 0.5)), true);
+      }
       if (this.selected) this.ui.updateCity(this.stats(this.selected));
     }
   }

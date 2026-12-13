@@ -24,6 +24,42 @@ const PAL = {
 };
 
 const MAPS = {
+  church: [ // a stone church with a bell tower and a cross
+    '....h.....',
+    '...hhh....',
+    '....h.....',
+    '...sss....',
+    '...sSs....',
+    '..ssssss..',
+    '.ssssssss.',
+    '.sSSssSSs.',
+    '.sSSswSSs.',
+    '.ssssWsss.',
+  ],
+  paddy: [ // rice shoots standing in water
+    '.e..e..e..',
+    '.E.eE.eE..',
+    'eE.eE.eE.e',
+    'eE.EE.EE.E',
+    '.E..E..E..',
+    'cCcCcCcCcc',
+    'ccCcccCccC',
+    'CcccCcccCc',
+    'cCccccCccc',
+    '..........',
+  ],
+  revolt: [ // a raised pitchfork and a torch
+    '.o.....h.h',
+    'oyo....hhh',
+    '.o......w.',
+    '.W......w.',
+    '.W.....w..',
+    '.W.....w..',
+    '.W....w...',
+    '.W....w...',
+    '.W...w....',
+    '.W...w....',
+  ],
   war: [ // crossed swords
     'a........a',
     'Aa......aA',

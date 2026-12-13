@@ -375,7 +375,8 @@
   flex-direction: column;
   gap: 4px;
 }
-.ani .sub {
+.ani .sub,
+.diplo .sub {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -966,5 +967,131 @@
   }
   .drow .dact button span {
     display: none;
+  }
+}
+
+/* build bar: same dock as the order bar; buttons wrap on narrow screens */
+.bbar .o-main {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100vw - 12px);
+  white-space: normal;
+}
+.bbar .o-sub {
+  max-width: calc(100vw - 12px);
+  white-space: normal;
+}
+.orders button.off {
+  opacity: 0.35;
+}
+.orders button.poor {
+  border-color: #7a3328;
+  box-shadow: inset 1px 1px 0 #a4533f;
+}
+.build-btn {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 4px;
+  background: var(--well);
+  border: 2px solid var(--slate-dark);
+  box-shadow: inset 1px 1px 0 var(--slate-light);
+}
+.build-btn.on {
+  background: #6b5320;
+  box-shadow: inset 1px 1px 0 #a88433;
+}
+
+/* colonies: loyalty bar with the revolt line, tribute rate buttons */
+.lbar {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 6px;
+  background: #050607;
+  border: 1px solid #2c3038;
+}
+.lbar i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--good);
+}
+.lbar i.warn {
+  background: var(--accent);
+}
+.lbar i.bad {
+  background: var(--bad);
+}
+.lbar b {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: #ff9a8f;
+}
+.rates {
+  display: flex;
+  gap: 1px;
+}
+.dact .rates button {
+  padding: 0 4px;
+  font-size: 11px;
+}
+.dact .rates button.on {
+  background: #6b5320;
+  color: #fff3c4;
+}
+.toasts .t-revolt {
+  color: #ff7a6b;
+  border-left-color: var(--bad);
+}
+.toasts .t-colony,
+.toasts .t-tribute {
+  color: var(--accent);
+}
+
+/* landscape phones: little height, so the dock gets short and the bars sit lower */
+@media (max-height: 500px) {
+  .ui {
+    font-size: 12px;
+  }
+  .panel {
+    width: min(620px, 100vw);
+  }
+  .panel .body {
+    height: 84px;
+    padding: 4px;
+    overflow-y: auto;
+  }
+  .tabs button {
+    height: 26px;
+  }
+  .tabs button.on {
+    height: 28px;
+  }
+  .minimap canvas {
+    width: 128px;
+    height: 64px;
+  }
+  .orders.docked {
+    bottom: calc(env(safe-area-inset-bottom) + 122px);
+  }
+  .toasts {
+    max-height: 40vh;
+    overflow: hidden;
+  }
+  .topbar .seed {
+    display: none;
+  }
+  .speed button,
+  .open-city,
+  .map-toggle,
+  .sel-mode,
+  .build-btn {
+    height: 26px;
+    min-width: 26px;
   }
 }

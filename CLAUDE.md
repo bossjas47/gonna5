@@ -48,6 +48,9 @@ Phaser 4.3 changelog before relying on it.
   - `kingdom.js`: AI for other players' towns (army, ships, buying with gold), relations between players, war and peace,
     expeditions that plunder, tribute; the diplomacy tab's data (`diplomacyStats`, `foreignStats`); bound via `bindKingdom()`.
     `createWorld({ ai: false })` turns it off.
+  - `colony.js`: colonies (a capital of level 2 with 80 people founds a village of the same player), tribute, loyalty,
+    uprising (rebels fight loyal soldiers; unchecked, the village breaks away as a new player); bound via `bindColony()`.
+    The player's build menu (`playerBuild`, `placeBlock`, `buildMenu`, `setAutoBuild`) is in city.js.
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
 - `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`, `fastnoise.js` = bit-identical faster copies of the pixelfx noise) and props
   (`props.js`: trees, rocks, ore-vein boulders, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`

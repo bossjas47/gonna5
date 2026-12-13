@@ -84,7 +84,7 @@ const rngOf = (world) => (world.armyRng ??= new Rng(world.seed * 4801 + 29));
 export function armyOf(city) {
   return (city.army ??= { target: 0, mode: 'volunteer', squads: [], unrest: 0, brokeDays: 0 });
 }
-export const soldiersOf = (world, city) => world.villagers.filter((v) => v.cityId === city.id && v.soldier);
+export const soldiersOf = (world, city) => world.villagers.filter((v) => v.cityId === city.id && v.soldier && !v.rebel); // rebels are no one's army
 const barracksOf = (city) => city.buildings.filter((b) => b.type === 'barracks');
 export const barracksCap = (b) => b.w * b.h * ARMY.barracks.perTile;
 /** Beds in finished barracks. */
@@ -689,6 +689,20 @@ export function soldierThink(world, city, v) {
 const byCity = (world, id) => world.cities.find((c) => c.id === id);
 const playerOf = (c) => c?.player ?? 0;
 const hostile = (world, a, b) => atWar(world, playerOf(a), playerOf(b));
+/** Soldier v of town cv against soldier u of town cu: rebels fight the loyal soldiers of their own player; others fight towns at war. */
+const foeOf = (world, v, cv, u, cu) => (v.rebel || u.rebel ? !v.rebel !== !u.rebel && playerOf(cv) === playerOf(cu) : cu !== cv && hostile(world, cv, cu));
+
+/** A villager of a colony in revolt takes up arms: a rebel who holds the village around (x, y). */
+export function rise(world, city, v, x, y, r) {
+  climbDown(world, v);
+  K.stopJob(world, v);
+  v.carry = null;
+  v.soldier = true;
+  v.rebel = city.id;
+  v.job = 'soldier';
+  v.order = { kind: 'scatter', x, y, r };
+  v.post = null;
+}
 
 /** Walk a long way along a shared route: to a point COMBAT.step ahead of the nearest one, or straight to (gx, gy) when close. */
 function follow(world, v, route, gx, gy, wait) {
@@ -705,6 +719,12 @@ function follow(world, v, route, gx, gy, wait) {
 
 function thinkAttack(world, city, v, o) {
   const foe = byCity(world, o.cityId);
+  if (foe && foe.uprising && playerOf(foe) === playerOf(city)) { // put down a revolt: stand by the hall, engage() finds the rebels
+    if (Math.max(Math.abs(Math.floor(v.x) - foe.hall.x), Math.abs(Math.floor(v.y) - foe.hall.y)) <= COMBAT.raid.at + 1) { v.phase = 'idle'; v.waitT = 1; return; }
+    const p = spotNear(world, foe.hall.x, foe.hall.y, 2) ?? [foe.hall.x, foe.hall.y + 1];
+    if (!follow(world, v, o.route, p[0], p[1], 0.5)) { v.phase = 'idle'; v.waitT = 2; }
+    return;
+  }
   if (!foe || !hostile(world, city, foe)) {
     v.order = { kind: 'return', route: o.route ? [...o.route].reverse() : null };
     return thinkReturn(world, city, v, v.order);
@@ -773,10 +793,10 @@ function nearestFoe(world, city, v) {
   const leash = K.radius(city) + COMBAT.defend;
   let best = null, bd = range;
   for (const u of world.villagers) {
-    if (!u.soldier || u.cityId === city.id || u.aboard || u.boarding) continue;
+    if (!u.soldier || u === v || u.aboard || u.boarding) continue;
     const d = Math.hypot(u.x - v.x, u.y - v.y);
     if (d > bd) continue;
-    if (!hostile(world, city, byCity(world, u.cityId))) continue;
+    if (!foeOf(world, v, city, u, u.cityId === city.id ? city : byCity(world, u.cityId))) continue;
     if (home && Math.max(Math.abs(Math.floor(u.x) - city.hall.x), Math.abs(Math.floor(u.y) - city.hall.y)) > leash) continue;
     bd = d;
     best = u;
@@ -790,17 +810,19 @@ function strike(world, city, v, foe) {
   foe.hurtT = 1;
   if (foe.hp > 0) return;
   const them = byCity(world, foe.cityId);
-  K.countLoss?.(world, city, them);
   v.xp = (v.xp ?? 0) + 3;
+  if (foe.rebel) return K.killVillager(world, them, foe, `${foe.name} กบฏของ${them.name} ถูกปราบ`);
+  if (v.rebel) return K.killVillager(world, them, foe, `${foe.name} ทหารของ${them.name} ถูกกบฏสังหาร`);
+  K.countLoss?.(world, city, them);
   K.killVillager(world, them, foe, `${foe.name} ทหารของ${them.name} เสียชีวิตในการรบกับ${city.name}`);
   v.foe = 0;
 }
 
 /** A soldier of a town at war fights an enemy soldier in sight. Returns true while it is fighting. */
 function engage(world, city, v, dt) {
-  if (!world.wars?.length || v.aboard || v.boarding || v.phase === 'sleep' || v.phase === 'toBed') return false;
+  if (v.aboard || v.boarding || v.phase === 'sleep' || v.phase === 'toBed') return false;
   const me = playerOf(city);
-  if (!world.wars.some(([p, q]) => p === me || q === me)) return false;
+  if (!world.unrest && !world.wars?.some(([p, q]) => p === me || q === me)) return false; // no war, no revolt: nothing to fight
   let foe = v.foe ? world.villagers.find((u) => u.id === v.foe) : null;
   if (foe && (foe.aboard || foe.hp <= 0)) foe = null;
   v.scanT = (v.scanT ?? 0) - dt;
@@ -821,9 +843,11 @@ function engage(world, city, v, dt) {
   if (v.phase !== 'fight') { K.release(world, v); v.phase = 'fight'; v.path = []; }
   if (d > COMBAT.reach) {
     v.repathT = (v.repathT ?? 0) - dt;
-    if (v.repathT <= 0 || !v.path.length) {
+    const tx = Math.floor(foe.x), ty = Math.floor(foe.y);
+    const moved = !v.chase || Math.max(Math.abs(v.chase[0] - tx), Math.abs(v.chase[1] - ty)) > 1;
+    if (!v.path.length || (v.repathT <= 0 && moved)) { // keep the route while the foe stays put: re-pathing every step jitters between equal routes
       v.repathT = 0.5;
-      const tx = Math.floor(foe.x), ty = Math.floor(foe.y);
+      v.chase = [tx, ty];
       const found = K.bfs(world, Math.floor(v.x), Math.floor(v.y), (x, y) => x === tx && y === ty, 14);
       v.path = found ? found.path.slice(1) : [];
       if (found && K.isWalkable(world, tx, ty)) v.path.push([tx, ty]);

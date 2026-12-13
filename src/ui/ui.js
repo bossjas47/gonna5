@@ -8,8 +8,9 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace', 'colony', 'tribute', 'revolt']);
+const BUILD_ICON = { house: 'house', farm: 'farm', paddy: 'paddy', storehouse: 'crate', market: 'market', church: 'church', barracks: 'barracks', smelter: 'smelter', smithy: 'smithy', harbor: 'harbor', shipyard: 'shipyard' };
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
@@ -45,7 +46,7 @@ const TABS = [
   ['animals', 'pen', 'สัตว์'],
   ['army', 'soldier', 'กองทัพ'],
   ['navy', 'anchor', 'กองทัพเรือ'],
-  ['diplo', 'peace', 'การทูต'],
+  ['diplo', 'peace', 'การทูตและหมู่บ้านลูก'],
   ['leader', 'crown', 'ผู้นำ'],
   ['log', 'scroll', 'บันทึก'],
 ];
@@ -319,6 +320,35 @@ const temperWord = (t) => (t >= 70 ? 'ดุดัน' : t >= 45 ? 'กล้า
 /** Opinion -100..100 as a bar centred on 0. */
 const opinionBar = (o) => `<div class="obar"><i style="${o >= 0 ? `left:50%;width:${o / 2}%` : `left:${50 + o / 2}%;width:${-o / 2}%`}" class="${o >= 0 ? 'good' : 'bad'}"></i></div>`;
 
+
+/** Loyalty 0..100 with the revolt line marked. */
+const loyaltyBar = (l, line) => `<div class="lbar"><i class="${l < line + 10 ? 'bad' : l < 50 ? 'warn' : ''}" style="width:${l}%"></i><b style="left:${line}%"></b></div>`;
+const rateButtons = (c, rates) => `<span class="rates">${rates.map((r) => `<button data-act="tribute:${c.id}:${r}" class="${r === c.tribute ? 'on' : ''}" data-tip="บรรณาการ ${Math.round(r * 100)}% ของทองและอาหารที่เหลือ ทุก ๆ ไม่กี่วัน · ยิ่งสูง ชาวบ้านยิ่งไม่พอใจ">${Math.round(r * 100)}%</button>`).join('')}</span>`;
+
+function colonyCard(C) {
+  const c = C.me;
+  const up = c.uprising
+    ? `<div class="kv bad">${ico('revolt')}<span>กบฏ ${c.uprising.rebels} คน! เลือกทหารแล้วกด "บุกเมือง" ไปปราบ ภายใน ${c.uprising.daysLeft} วัน</span></div>`
+    : '';
+  return `
+  <div class="dcard">
+    <div class="dhead">${ico('flag')}<b>หมู่บ้านลูกของ ${esc(C.capital.name)}</b></div>
+    ${up}
+    <div class="kv" data-tip="ความภักดี ${c.loyalty}/100 · ต่ำกว่า ${C.revolt} ชาวบ้านจะลุกฮือ · ขึ้นเมื่อชาวบ้านมีความสุข มีทหารประจำ · ลดเมื่อเก็บบรรณาการสูง">${ico('crown')}${loyaltyBar(c.loyalty, C.revolt)}<b>${c.loyalty}</b></div>
+    <div class="kv" data-tip="ความสุขของหมู่บ้าน">${ico(c.happiness >= 60 ? 'happy' : c.happiness >= 40 ? 'neutral' : 'angry')}<span>ความสุข</span><b>${c.happiness}</b></div>
+    <div class="kv" data-tip="ทองที่ส่งไปเมืองหลวงทั้งหมด · ส่งครั้งต่อไปอีก ${c.nextTribute} วัน">${ico('gold')}<span>ส่งแล้ว</span><b>${c.paid}</b></div>
+    <div class="dact">${rateButtons(c, C.rates)}<button data-act="aid:${c.id}" data-tip="ส่งทอง ${C.aid} จากเมืองหลวงมาช่วย: ความภักดีเพิ่มขึ้น">${ico('gift')}<span>${C.aid}</span></button></div>
+  </div>`;
+}
+
+function colonyRows(C) {
+  return C.colonies.map((c) => `<div class="drow ${c.uprising ? 'bad' : ''}">
+    <button class="dname" data-act="open:${c.id}" data-tip="เปิดแผงของหมู่บ้านนี้">${ico(c.uprising ? 'revolt' : 'flag')}<b>${esc(c.name)}</b></button>
+    <span class="dstat" data-tip="ความภักดี ${c.loyalty} · ประชากร ${c.pop}${c.uprising ? ` · กบฏ ${c.uprising.rebels} คน เหลือเวลา ${c.uprising.daysLeft} วัน` : ''}">${loyaltyBar(c.loyalty, C.revolt)}<b>${c.loyalty}</b></span>
+    <span class="dact">${rateButtons(c, C.rates)}<button data-act="aid:${c.id}" data-tip="ส่งทอง ${C.aid} ไปช่วย: ความภักดีเพิ่มขึ้น">${ico('gift')}</button></span>
+  </div>`).join('');
+}
+
 /** The buttons for one town: war or peace, and a gift. */
 function diploActions(d, id) {
   const out = [];
@@ -353,9 +383,12 @@ function diploCard(d, id, name) {
 
 function diplo(s) {
   if (s.diplomacy) return `<div class="diplo">${diploCard(s.diplomacy, s.id, s.name)}</div>`;
+  const C = s.colony;
+  const mine = C?.me ? colonyCard(C) : C?.colonies.length ? `<div class="sub">${ico('flag')}<span>หมู่บ้านลูก</span></div>${colonyRows(C)}` : '';
   const F = s.foreign ?? [];
-  if (!F.length) return '<p class="hint">ยังไม่พบเมืองอื่น · ส่งคนสำรวจหรือเรือออกไปให้เห็นศาลากลางของเมืองอื่นก่อน</p>';
-  return `<div class="diplo">${F.map((d) => {
+  const head = F.length && mine ? `<div class="sub">${ico('peace')}<span>เมืองอื่น</span></div>` : '';
+  if (!F.length) return `<div class="diplo">${mine}<p class="hint">ยังไม่พบเมืองอื่น · ส่งคนสำรวจหรือเรือออกไปให้เห็นศาลากลางของเมืองอื่นก่อน${C?.me || C?.colonies.length ? '' : ' · เมื่อเป็นนครและมีประชากร 80 คน จะแตกหมู่บ้านลูกออกไปเอง'}</p></div>`;
+  return `<div class="diplo">${mine}${head}${F.map((d) => {
     const [i, word, cls] = STATUS[d.status];
     return `<div class="drow ${cls}">
       <button class="dname" data-act="open:${d.id}" data-tip="เปิดแผงของเมืองนี้">${ico(i)}<b>${esc(d.name)}</b></button>
@@ -368,7 +401,7 @@ function diplo(s) {
 
 const RENDER = { overview, resources, animals, army, navy, diplo, leader, log };
 
-export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo }) {
+export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo, onBuild }) {
   installIcons();
   const root = document.createElement('div');
   root.className = 'ui';
@@ -381,6 +414,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
         ${[0, 1, 2, 5].map((s) => `<button data-speed="${s}" class="${s === 1 ? 'on' : ''}" data-tip="${s === 0 ? 'หยุด' : `ความเร็ว ${s}x`}">${s === 0 ? ico('pause') : `${s}x`}</button>`).join('')}
       </div>
       <button class="sel-mode" data-tip="ลากกรอบเลือกทหาร (หรือกด Shift ค้างแล้วลาก)">${ico('select')}</button>
+      <button class="build-btn" data-tip="สร้างอาคารเอง (B)">${ico('build')}</button>
       <button class="open-city" data-tip="ดูเมือง">${ico('castle')}</button>
       <button class="map-toggle on" data-tip="แผนที่ย่อ (M): แตะหรือลากบนแผนที่เพื่อย้ายกล้อง">${ico('map')}</button>
     </div>
@@ -401,6 +435,10 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
           .map(([k, i, t]) => `<button data-sorder="${k}" data-tip="${t}">${ico(i)}</button>`).join('')}
         <button data-sorder="clear" data-tip="ยกเลิกการเลือก">${ico('close')}</button>
       </div>
+      <div class="o-sub" hidden></div>
+    </div>
+    <div class="orders bbar" hidden>
+      <div class="o-main"></div>
       <div class="o-sub" hidden></div>
     </div>
     <ul class="toasts"></ul>
@@ -427,7 +465,8 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
   const sub = orders.querySelector('.o-sub');
   const sorders = $('.sorders');
   const ssub = sorders.querySelector('.o-sub');
-  for (const el of [panel, $('.topbar'), orders, sorders, $('.minimap')]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const bbar = $('.bbar');
+  for (const el of [panel, $('.topbar'), orders, sorders, bbar, $('.minimap')]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
   let spending = null; // ship order waiting for taps: 'move', 'patrol', 'guard', 'land' or 'trade' (choosing a town)
   sorders.addEventListener('click', (e) => {
     const el = e.target.closest('[data-sorder], [data-sgo], [data-city]');
@@ -463,6 +502,8 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
     else if (act === 'all') onPickUnit('all', 0);
     else if (act === 'diplo') onDiplo(a, Number(b));
     else if (act === 'open') onDiplo('open', Number(a));
+    else if (act === 'tribute') onDiplo('tribute', Number(a), Number(b));
+    else if (act === 'aid') onDiplo('aid', Number(a));
     else if (['build', 'cancel', 'troops', 'supply', 'ship', 'fleet', 'disband', 'mkfleet'].includes(act)) onNavy(act, a, b);
   });
   orders.addEventListener('click', (e) => {
@@ -494,7 +535,37 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
   const placeOrders = () => {
     orders.classList.toggle('docked', !panel.hidden);
     sorders.classList.toggle('docked', !panel.hidden);
+    bbar.classList.toggle('docked', !panel.hidden);
   };
+
+  // build bar: the town's build menu; pick one, then tap the map to place it (the scene draws the footprint)
+  let build = null; // { town, menu, auto, orders } from cityStats().build, plus the type being placed
+  let building = null;
+  const renderBuild = () => {
+    bbar.hidden = !build;
+    $('.build-btn').classList.toggle('on', !!build);
+    if (!build) return;
+    const main = bbar.querySelector('.o-main'), bsub = bbar.querySelector('.o-sub');
+    main.innerHTML = `<span class="o-n" data-tip="สร้างใน ${esc(build.town)}${build.orders ? ` · รอสร้าง ${build.orders}` : ''}">${ico('build')}<b>${build.orders || ''}</b></span>${build.menu
+      .map((m) => `<button data-build="${m.type}" class="${m.type === building ? 'on' : ''} ${m.block ? 'off' : m.afford ? '' : 'poor'}" data-tip="${esc(`${m.name} · ${costText(m.cost)}${m.size > 1 ? ` · ${m.size}×${m.size} ไทล์` : ''}${m.block ? ` · ${m.block}` : m.afford ? '' : ' · วัสดุไม่พอ (ซื้อด้วยทองถ้ามี)'}`)}">${ico(BUILD_ICON[m.type] ?? 'house')}</button>`)
+      .join('')}<button data-bauto class="${build.auto ? 'on' : ''}" data-tip="${build.auto ? 'เมืองวางแผนสร้างเองด้วย (กดเพื่อปิด: สร้างเฉพาะที่สั่ง)' : 'ปิดการวางแผนอัตโนมัติอยู่ (กดเพื่อเปิด)'}">${ico('plan')}</button><button data-bclose data-tip="ปิด">${ico('close')}</button>`;
+    const m = build.menu.find((o) => o.type === building);
+    bsub.hidden = !m;
+    if (m) bsub.innerHTML = `${ico(BUILD_ICON[m.type])}<span>แตะแผนที่เพื่อวาง${esc(m.name)} · ${esc(costText(m.cost))}</span><button data-bdone>เสร็จ</button>`;
+  };
+  bbar.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-build], [data-bauto], [data-bclose], [data-bdone]');
+    if (!el) return;
+    if (el.dataset.build) {
+      const m = build?.menu.find((o) => o.type === el.dataset.build);
+      if (m?.block) return showTip(el);
+      return onBuild('pick', el.dataset.build === building ? null : el.dataset.build);
+    }
+    if (el.dataset.bauto !== undefined) return onBuild('auto', !build.auto);
+    if (el.dataset.bdone !== undefined) return onBuild('pick', null);
+    onBuild('close');
+  });
+  $('.build-btn').addEventListener('click', () => onBuild(build ? 'close' : 'open'));
   $('.sel-mode').addEventListener('click', (e) => {
     const on = !e.currentTarget.classList.contains('on');
     e.currentTarget.classList.toggle('on', on);
@@ -556,9 +627,10 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
   showMap(mapPref !== '0');
   mapBtn.addEventListener('click', () => showMap(mini.hidden));
   const onKey = (e) => {
-    if (e.key !== 'm' && e.key !== 'M') return;
     if (e.target.closest?.('input, textarea')) return;
-    showMap(mini.hidden);
+    if (e.key === 'm' || e.key === 'M') showMap(mini.hidden);
+    else if (e.key === 'b' || e.key === 'B') onBuild(build ? 'close' : 'open');
+    else if (e.key === 'Escape' && build) onBuild(building ? 'pick' : 'close', null);
   };
   window.addEventListener('keydown', onKey);
 
@@ -582,6 +654,13 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       $('[data-sel]').textContent = n;
       placeOrders();
       if (!n) { pending = null; renderSub(); }
+    },
+    /** The build bar: null hides it; else { town, menu, auto, orders } and the type being placed (or null). */
+    setBuild(info, type = null) {
+      build = info;
+      building = type;
+      renderBuild();
+      placeOrders();
     },
     /** Ships picked: show the ship order bar (hidden when none). */
     setShipSelection(n) {
