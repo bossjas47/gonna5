@@ -8,29 +8,38 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert']);
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
   ['stone', 'หิน'],
   ['gold', 'ทอง'],
+  ['ore', 'แร่ (ตอนนี้ได้มากับหินที่ขุด ชั่วคราวจนกว่าจะมีสายแร่บนแผนที่)'],
+  ['iron', 'เหล็ก (โรงหลอมแร่: แร่ 2 + ไม้ 2 → เหล็ก 1)'],
+  ['tools', 'เครื่องมือ (โรงตีเหล็ก: เหล็ก 1 → 1 ชิ้น · ทำงานเร็วขึ้น แบกได้มากขึ้น)'],
+  ['arms', 'อาวุธ (โรงตีเหล็ก: เหล็ก 1 → 1 ชุด · ให้ทหาร)'],
 ];
+const ORDER_ICON = { guard: 'guard', patrol: 'patrol', scatter: 'scatter', hunt: 'hunt', wall: 'wallduty', mixed: 'squad' };
+const ORDER_NAME = { guard: 'ประจำค่าย', patrol: 'ลาดตระเวนตามเส้นทาง', scatter: 'กระจายกำลัง', hunt: 'ล่าสัตว์', wall: 'เฝ้ากำแพง', mixed: 'หลายคำสั่ง' };
 const JOB_ROWS = [
   ['wood', 'axe', 'ตัดไม้'],
   ['stone', 'pick', 'ขุดหิน'],
   ['food', 'basket', 'หาอาหาร'],
   ['build', 'build', 'ก่อสร้าง'],
-  ['plant', 'sapling', 'ปลูกป่า'],
-  ['herd', 'herd', 'ต้อนสัตว์'],
+  ['plant', 'sapling', 'ปลูกป่า', 'wide'],
+  ['herd', 'herd', 'ต้อนสัตว์', 'wide'],
   ['hunt', 'hunt', 'ล่าสัตว์'],
+  ['craft', 'smithy', 'หลอมแร่และตีเหล็ก'],
+  ['soldier', 'soldier', 'ทหาร'],
   ['idle', 'idle', 'ว่าง'],
 ];
-const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', plant: 'sapling', herd: 'herd', hunt: 'hunt', idle: 'idle' };
+const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', plant: 'sapling', herd: 'herd', hunt: 'hunt', smelt: 'smelter', smith: 'smithy', soldier: 'soldier', idle: 'idle' };
 const TABS = [
   ['overview', 'castle', 'ภาพรวม'],
   ['resources', 'crate', 'ทรัพยากร'],
   ['animals', 'pen', 'สัตว์'],
+  ['army', 'soldier', 'กองทัพ'],
   ['leader', 'crown', 'ผู้นำ'],
   ['log', 'scroll', 'บันทึก'],
 ];
@@ -101,21 +110,28 @@ function overview(s) {
         ${cell('build', s.site ? `${s.site.pct}%` : '—', s.site ? `กำลังสร้าง${s.site.name}` : 'ไม่มีงานก่อสร้าง')}
       </div>
     </div>
-    <div class="ov-side grid g2">
-      ${JOB_ROWS.map(([k, i, l]) =>
-        k === 'idle' && s.sleeping ? cell('sleep', s.sleeping, 'นอนหลับ') : cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], k === 'plant' ? `${l} · ต้นไม้รอบเมือง ${s.forest} (เป้า ${s.forestTarget}) · ต้นกล้า ${s.saplings}` : l),
-      ).join('')}
+    <div class="ov-side grid g3">
+      ${JOB_ROWS.map(([k, i, l, cls = '']) => {
+        if (k === 'idle' && s.sleeping) return cell('sleep', s.sleeping, 'นอนหลับ', cls);
+        if (k === 'craft') return cell(i, s.jobs.smelt + s.jobs.smith, `หลอมแร่ ${s.jobs.smelt} · ตีเหล็ก ${s.jobs.smith}${s.smelter ? '' : ' · ยังไม่มีโรงหลอมแร่'}`, cls);
+        if (k === 'soldier') return cell(i, s.jobs.soldier, `ทหาร ${s.army.soldiers}/${s.army.target} · ดูแท็บกองทัพ`, cls);
+        const tip = k === 'plant' ? `${l} · ต้นไม้รอบเมือง ${s.forest} (เป้า ${s.forestTarget}) · ต้นกล้า ${s.saplings}` : l;
+        return cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], tip, cls);
+      }).join('')}
     </div>
   </div>`;
 }
 
 function resources(s) {
+  const store = `คลังสินค้า ${s.storehouses}/${s.maxStorehouses} (+100 ที่เก็บต่อชนิด)`;
+  const up = s.army.upkeep;
   const col = ([k, l]) => {
     const g = s.yesterday.gain[k] ?? 0;
     const p = s.yesterday.spend[k] ?? 0;
     const capped = k !== 'gold';
+    const extra = k === 'gold' ? ` · ค่าบำรุงวันละ ${up.total} (อาคาร ${up.buildings} ค่าจ้างทหาร ${up.wages})${s.army.broke ? ' · ทองไม่พอจ่าย! หยุดสร้างอาคารใหม่' : ''}` : '';
     return `
-    <div class="rcol" data-tip="${esc(l)}${capped ? ` · เก็บได้สูงสุด ${s.cap}` : ' · ไม่จำกัด'} · เมื่อวาน +${g} −${p}">
+    <div class="rcol ${k === 'gold' && s.army.broke ? 'bad' : ''}" data-tip="${esc(l)}${capped ? ` · เก็บได้สูงสุด ${s.cap} · ${store}` : ' · ไม่จำกัด'}${esc(extra)} · เมื่อวาน +${g} −${p}">
       <div class="rtop">${ico(k)}<b>${esc(s.res[k])}</b></div>
       ${capped ? bar(s.res[k], s.cap, k) : '<div class="bar none"></div>'}
       <div class="delta"><span class="up">+${g}</span><span class="down">−${p}</span></div>
@@ -124,11 +140,36 @@ function resources(s) {
   return `
   <div class="res">
     <div class="rcols">${RES.map(col).join('')}</div>
-    <div class="grid g4">
-      ${cell('house', s.houses, 'บ้าน')}${cell('farm', s.farms, 'ไร่ (ให้อาหารทุกวัน)')}${cell('market', s.markets, 'ตลาด (ให้ทองทุกวัน)')}${cell('crate', `${s.storehouses}/${s.maxStorehouses}`, `คลังสินค้า (+100 ที่เก็บต่อชนิด) · เมืองสร้างเองเมื่อคลังใกล้เต็ม · อาคารทั้งหมด ${s.buildings}`)}
-    </div>
   </div>`;
 }
+
+function army(s) {
+  const A = s.army;
+  const seg = (mode, icon, label, tip) => `<button data-act="mode:${mode}" class="${A.mode === mode ? 'on' : ''}" data-tip="${esc(tip)}">${ico(icon)}<span>${label}</span></button>`;
+  const step = (n) => `<button data-act="target:${n}" data-tip="${n > 0 ? 'เพิ่ม' : 'ลด'}เป้าหมาย ${Math.abs(n)} นาย">${n > 0 ? '+' : '−'}${Math.abs(n)}</button>`;
+  const why = A.target > A.limit
+    ? A.beds < A.target ? 'ค่ายยังมีเตียงไม่พอ เมืองกำลังสร้าง/ขยายค่าย' : `เกณฑ์ได้ไม่เกินครึ่งของผู้ใหญ่ (${A.shareLimit} นาย)`
+    : '';
+  const unit = (level, i, u, label) =>
+    `<button class="unit" data-act="unit:${level}:${i}" data-tip="${esc(`${label} ${u.n} · ${u.size} นาย${u.armed !== undefined ? ` · มีอาวุธ ${u.armed}` : ''} · คำสั่ง: ${ORDER_NAME[u.order]} · แตะเพื่อเลือก`)}">${ico(ORDER_ICON[u.order])}<span>${u.n}</span><b>${u.size}</b></button>`;
+  const rows = [];
+  if (A.squads.length > ARMY_SQUADS_PER.battalion) rows.push(['กองพัน', A.battalions.map((u, i) => unit('battalion', i, u, 'กองพัน')).join('')]);
+  if (A.squads.length > 1) rows.push(['กองร้อย', A.companies.map((u, i) => unit('company', i, u, 'กองร้อย')).join('')]);
+  rows.push(['หมู่', A.squads.map((u, i) => unit('squad', i, u, 'หมู่')).join('') || '<span class="hint">ยังไม่มีทหาร</span>']);
+  return `
+  <div class="army">
+    <div class="arow">
+      <div class="segm">${seg('volunteer', 'volunteer', 'อาสา', 'รับอาสาสมัคร: ทยอยมาเองตามความสุขของเมือง ไม่มีใครไม่พอใจ')}${seg('draft', 'draft', 'เกณฑ์', 'เกณฑ์ทันทีตามเป้า: ได้เร็ว แต่ชาวเมืองไม่พอใจ (ความสุขลดชั่วคราว)')}</div>
+      <div class="stepper">${step(-10)}${step(-1)}<b data-tip="${esc(`ทหารตอนนี้ / เป้าหมาย${why ? ` · ${why}` : ''}`)}" class="${why ? 'warn' : ''}">${A.soldiers}/${A.target}</b>${step(1)}${step(10)}</div>
+      ${cell('barracks', `${A.beds}`, `เตียงในค่ายทหาร ${A.beds} (กำลังสร้างรวม ${A.plannedBeds}) · ค่าย ${A.barracks.length}/${A.maxBarracks} · ${A.barracks.map((b) => b.size).join(' ')} · ค่ายขยายเองเมื่อเป้าหมายเกินจำนวนเตียง`)}
+      ${cell('arms', `${A.armed}/${A.soldiers}`, `มีอาวุธ ${A.armed} นาย · คลังอาวุธ ${s.res.arms} · โรงตีเหล็ก${s.smithy ? 'ตีอาวุธให้ทหารที่ยังไม่มี' : ' (ยังไม่มี)'}`)}
+      ${cell('upkeep', `${A.upkeep.total}`, `ค่าบำรุงต่อวัน ${A.upkeep.total} ทอง: อาคาร ${A.upkeep.buildings} + ค่าจ้างทหาร ${A.wages} (นายละ 2) · ทหารกินอาหารวันละ 3`, A.broke ? 'bad' : '')}
+      <button class="unit all" data-act="all" data-tip="เลือกทหารทั้งหมด">${ico('squad')}<span>ทั้งหมด</span></button>
+    </div>
+    ${rows.map(([l, html]) => `<div class="urow"><span class="ul">${l}</span>${html}</div>`).join('')}
+  </div>`;
+}
+const ARMY_SQUADS_PER = { company: 5, battalion: 20 };
 
 const portraits = new Map();
 function portraitUrl(jobKey, elder) {
@@ -206,9 +247,9 @@ function log(s) {
     .join('')}</ul>`;
 }
 
-const RENDER = { overview, resources, animals, leader, log };
+const RENDER = { overview, resources, animals, army, leader, log };
 
-export function createUi({ onSpeed, onClose, onOpenCity }) {
+export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection }) {
   installIcons();
   const root = document.createElement('div');
   root.className = 'ui';
@@ -220,7 +261,17 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
       <div class="speed">
         ${[0, 1, 2, 5].map((s) => `<button data-speed="${s}" class="${s === 1 ? 'on' : ''}" data-tip="${s === 0 ? 'หยุด' : `ความเร็ว ${s}x`}">${s === 0 ? ico('pause') : `${s}x`}</button>`).join('')}
       </div>
+      <button class="sel-mode" data-tip="ลากกรอบเลือกทหาร (หรือกด Shift ค้างแล้วลาก)">${ico('select')}</button>
       <button class="open-city" data-tip="ดูเมือง">${ico('castle')}</button>
+    </div>
+    <div class="orders" hidden>
+      <div class="o-main">
+        <span class="o-n" data-tip="ทหารที่เลือก">${ico('squad')}<b data-sel>0</b></span>
+        ${[['guard', 'guard', 'ประจำค่าย: ยืนเวรรอบค่ายทหาร'], ['patrol', 'patrol', 'ลาดตระเวนตามเส้นทาง: แตะแผนที่วางจุด 2–8 จุด แล้วกดเริ่ม'], ['scatter', 'scatter', 'กระจายกำลัง: เลือกรัศมี แล้วแตะจุดศูนย์กลาง'], ['hunt', 'hunt', 'ล่าสัตว์ป่าใกล้เมืองเอาเนื้อกลับมา'], ['wall', 'wallduty', 'ขึ้นเฝ้ากำแพง: ยืนบนหอคอยและกำแพงทั้งวันทั้งคืน แจ้งเมื่อเห็นหมีหรือคนแปลกหน้า']]
+          .map(([k, i, t]) => `<button data-order="${k}" data-tip="${t}">${ico(i)}</button>`).join('')}
+        <button data-order="clear" data-tip="ยกเลิกการเลือก">${ico('close')}</button>
+      </div>
+      <div class="o-sub" hidden></div>
     </div>
     <ul class="toasts"></ul>
     <section class="panel" hidden>
@@ -242,7 +293,52 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
   let tipTimer = 0;
 
   // the panel and bars swallow pointer events so clicks there don't drag the map
-  for (const el of [panel, $('.topbar')]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const orders = $('.orders');
+  const sub = $('.o-sub');
+  for (const el of [panel, $('.topbar'), orders]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  let pending = null; // 'patrol' (placing points) or 'scatter' (choosing a centre)
+  let radius = 5;
+
+  // panel actions (the body is redrawn 4 times a second, so act on pointerup over whatever is there now)
+  body.addEventListener('pointerup', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el || !last) return;
+    const [act, a, b] = el.dataset.act.split(':');
+    const A = last.army;
+    if (act === 'mode') onDraft({ mode: a });
+    else if (act === 'target') onDraft({ target: Math.max(0, A.target + Number(a)) });
+    else if (act === 'unit') onPickUnit(a, Number(b));
+    else if (act === 'all') onPickUnit('all', 0);
+  });
+  orders.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-order], [data-r], [data-go]');
+    if (!el) return;
+    if (el.dataset.r) {
+      radius = Number(el.dataset.r);
+      renderSub();
+      onOrder('scatter-radius', { r: radius });
+      return;
+    }
+    if (el.dataset.go === 'start') return onOrder('patrol-start');
+    if (el.dataset.go === 'cancel') return onOrder('cancel');
+    const k = el.dataset.order;
+    if (k === 'clear') return onClearSelection();
+    onOrder(k, { r: radius });
+  });
+  const renderSub = (points = 0) => {
+    sub.hidden = !pending;
+    if (pending === 'patrol') {
+      sub.innerHTML = `${ico('patrol')}<span>แตะแผนที่วางจุดลาดตระเวน (${points}/8)</span><button data-go="start" ${points < 2 ? 'disabled' : ''}>เริ่ม</button><button data-go="cancel">ยกเลิก</button>`;
+    } else if (pending === 'scatter') {
+      sub.innerHTML = `${ico('scatter')}<span>รัศมี</span>${[3, 5, 8].map((r) => `<button data-r="${r}" class="${r === radius ? 'on' : ''}">${r}</button>`).join('')}<span>แตะจุดศูนย์กลาง</span><button data-go="cancel">ยกเลิก</button>`;
+    }
+  };
+  const placeOrders = () => orders.classList.toggle('docked', !panel.hidden);
+  $('.sel-mode').addEventListener('click', (e) => {
+    const on = !e.currentTarget.classList.contains('on');
+    e.currentTarget.classList.toggle('on', on);
+    onSelectMode(on);
+  });
 
   // tooltips: tap or hover anything with data-tip
   const showTip = (el) => {
@@ -283,6 +379,7 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
   $('.close').addEventListener('click', () => {
     panel.hidden = true;
     tipEl.hidden = true;
+    placeOrders();
     onClose();
   });
   $('.open-city').addEventListener('click', onOpenCity);
@@ -298,7 +395,27 @@ export function createUi({ onSpeed, onClose, onOpenCity }) {
     openCity(stats) {
       last = stats;
       panel.hidden = false;
+      placeOrders();
       render();
+    },
+    /** Soldiers picked on the map or in the menu: show the order bar (hidden when none). */
+    setSelection(n) {
+      orders.hidden = n === 0;
+      $('[data-sel]').textContent = n;
+      placeOrders();
+      if (!n) { pending = null; renderSub(); }
+    },
+    /** The scene is waiting for map taps: 'patrol' (with points placed so far), 'scatter', or null. */
+    setPending(mode, points = 0) {
+      pending = mode;
+      renderSub(points);
+      root.querySelectorAll('[data-order]').forEach((b) => b.classList.toggle('on', b.dataset.order === mode));
+    },
+    setSelectMode(on) {
+      $('.sel-mode').classList.toggle('on', on);
+    },
+    get radius() {
+      return radius;
     },
     updateCity(stats) {
       last = stats;

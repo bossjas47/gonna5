@@ -10,6 +10,7 @@ import { makeProps, VARIANTS } from '../terrain/props.js';
 import { makeBuildings, makePens, penKey, HOUSE_VARIANTS } from '../art/buildings.js';
 import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
 import { isYoungAnimal } from '../rules/animals.js';
+import { setDraft, orderSoldiers, unitMembers, soldiersOf } from '../rules/military.js';
 import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, MERCHANT, MULE, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
@@ -21,6 +22,7 @@ import * as soulRise from 'pixelfx/fx/spawn/soul-rise';
 import * as coinDrop from 'pixelfx/fx/spawn/coin-drop';
 
 const GROUND_DEPTH = -1e6;
+const WALL_TOP = { wall: 13, tower: 24 }; // px a guard stands above the ground on each piece (buildings.js heights)
 const BANNER_COLORS = [0x3fa7d6, 0xe0564f, 0xe8c547, 0x7bc96f, 0xb57edc, 0xf08a3c];
 // effects toned for the dark scene: smoke-grey dust instead of white puffs, dimmer glows
 const EVENT_FX = {
@@ -42,6 +44,11 @@ export default class PlayScene extends Phaser.Scene {
     this.world = createWorld({ seed: this.seed });
     this.speed = 1;
     this.selected = null;
+    this.picked = new Set(); // soldier ids picked for orders
+    this.selectMode = false; // drag boxes pick soldiers instead of panning
+    this.pending = null; // waiting for map taps: 'patrol' or 'scatter'
+    this.route = [];
+    this.radius = 5;
   }
 
   create() {
@@ -67,10 +74,20 @@ export default class PlayScene extends Phaser.Scene {
     this.fx = new FxLayer(this, undefined, undefined, (view) => this.dayNight.light(view)); // effects glow at night
     this.nightBits = new Map(); // building id -> lit windows, halos and torches
 
+    this.marks = this.add.graphics().setDepth(GROUND_DEPTH + 3e5); // selection rings and patrol points, on the ground
+    this.box = this.add.graphics().setDepth(1e7); // the drag box, over everything
     this.ui = createUi({
       onSpeed: (s) => (this.speed = s),
       onClose: () => (this.selected = null),
       onOpenCity: () => this.selectCity(this.world.cities[0]),
+      onDraft: (d) => setDraft(this.world, this.world.cities[0], d),
+      onPickUnit: (level, i) => {
+        const city = this.world.cities[0];
+        this.pick(level === 'all' ? soldiersOf(this.world, city).map((v) => v.id) : unitMembers(city, level, i));
+      },
+      onOrder: (kind, opts) => this.order(kind, opts),
+      onSelectMode: (on) => (this.selectMode = on),
+      onClearSelection: () => this.pick([]),
     });
     this.ui.setSeed(this.seed);
 
@@ -151,13 +168,36 @@ export default class PlayScene extends Phaser.Scene {
   buildingKey(b) {
     const def = BUILDINGS[b.type];
     if (b.type === 'pen') return `b-${penKey(b.w, b.h, !b.done, 'back')}`;
+    if (b.type === 'barracks') return `barracks-${b.x},${b.y},${b.w}x${b.h}-${b.done ? 'done' : this.siteStage(b)}`;
     if (def.wall) {
       if (!b.done) return `b-wallsite${b.dir ?? 'x'}`;
       return b.type === 'tower' ? 'b-tower' : `b-${b.type}${b.dir ?? 'x'}`;
     }
-    if (!b.done) return `b-site${Math.min(2, Math.floor((b.progress / BUILDINGS[b.type].buildTime) * 3))}`;
+    if (!b.done) return `b-site${this.siteStage(b)}`;
     if (b.type === 'house') return `b-house${((b.x * 31 + b.y * 17) >>> 0) % HOUSE_VARIANTS}`;
     return `b-${b.type}`;
+  }
+
+  siteStage(b) {
+    return Math.min(2, Math.floor((b.progress / BUILDINGS[b.type].buildTime) * 3));
+  }
+
+  /** A barracks: one sprite per tile (tents, and the yard with the flag on the front tile), each at its own depth. */
+  barracksSprites(b, tag) {
+    const list = [];
+    for (let j = 0; j < b.h; j++) {
+      for (let i = 0; i < b.w; i++) {
+        const x = b.x + i, y = b.y + j;
+        const key = !b.done ? `b-site${this.siteStage(b)}` : i === b.w - 1 && j === b.h - 1 ? 'b-yard' : `b-tent${(x + y) % 2}`;
+        const p = tileToWorld(x + 0.5, y + 0.5);
+        const [ox, oy] = this.artOrigin[key];
+        list.push(this.add.image(p.x, p.y, key).setOrigin(ox, oy).setDepth(isoDepth(x + 0.5, y + 0.5)));
+      }
+    }
+    const first = list.shift();
+    first.fronts = list;
+    first.tag = tag;
+    return first;
   }
 
   /** Trees, rocks and berry bushes standing on tile (x, y). Forest tiles get one or two trees. */
@@ -231,13 +271,17 @@ export default class PlayScene extends Phaser.Scene {
         alive.add(b.id);
         const key = this.buildingKey(b);
         let s = this.buildingSprites.get(b.id);
-        if (s && s.texture.key === key) continue;
+        if (s && (s.tag ?? s.texture.key) === key) continue;
         if (s) {
           s.destroy();
           for (const f of s.fronts ?? []) f.destroy();
         }
         if (b.type === 'pen') {
           this.buildingSprites.set(b.id, this.penSprites(b, key));
+          continue;
+        }
+        if (b.type === 'barracks') {
+          this.buildingSprites.set(b.id, this.barracksSprites(b, key));
           continue;
         }
         const p = tileToWorld(b.x + 0.5, b.y + 0.5);
@@ -457,7 +501,7 @@ export default class PlayScene extends Phaser.Scene {
 
       const carry = v.carry?.kind;
       const child = isChild(v);
-      const job = child ? CHILD : v.job === 'hunt' ? 'hunt' : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
+      const job = child ? CHILD : v.soldier ? (v.arms ? 'soldier' : 'recruit') : v.job === 'hunt' ? 'hunt' : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
       const variant = leaders.has(v.id) && !child ? LEADER : v.id % PERSON_VARIANTS;
       let col = COLS.idle;
       if (v.phase === 'working' && job !== 'idle' && !child) col = COLS.work + (Math.floor(s.t / 0.3) % 2);
@@ -468,6 +512,7 @@ export default class PlayScene extends Phaser.Scene {
       if (v.horse) col = COLS.idle; // seated
       const p = tileToWorld(v.x, v.y);
       if (v.horse) p.y -= 5; // up in the saddle
+      if (v.onWall) p.y -= this.wallTop(v); // up on the wall walk
       s.body
         .setTexture(sheetKey(job, variant, !child && isElder(v)), `${s.view}-${col}`)
         .setFlipX(s.flip)
@@ -482,6 +527,104 @@ export default class PlayScene extends Phaser.Scene {
     }
   }
 
+  /** Height of the wall piece a guard stands on. */
+  wallTop(v) {
+    const { map } = this.world;
+    const id = this.world.occ[idx(map, Math.floor(v.x), Math.floor(v.y))];
+    for (const c of this.world.cities) {
+      const b = c.buildings.find((o) => o.id === id);
+      if (b) return WALL_TOP[b.type] ?? 0;
+    }
+    return 0;
+  }
+
+  // ---------------------------------------------------------------- soldiers: picking and orders
+
+  /** Pick soldiers (ids); the order bar shows while any are picked. */
+  pick(ids) {
+    const city = this.world.cities[0];
+    const ok = new Set(soldiersOf(this.world, city).map((v) => v.id));
+    this.picked = new Set(ids.filter((id) => ok.has(id)));
+    if (!this.picked.size) this.setPending(null);
+    this.ui.setSelection(this.picked.size);
+  }
+
+  setPending(mode) {
+    this.pending = mode;
+    this.route = [];
+    this.ui.setPending(mode, 0);
+  }
+
+  order(kind, opts = {}) {
+    const city = this.world.cities[0];
+    const ids = [...this.picked];
+    if (kind === 'cancel') return this.setPending(null);
+    if (kind === 'scatter-radius') return void (this.radius = opts.r);
+    if (kind === 'patrol') return this.setPending('patrol');
+    if (kind === 'scatter') {
+      this.radius = opts.r ?? this.radius;
+      return this.setPending('scatter');
+    }
+    if (kind === 'patrol-start') {
+      orderSoldiers(this.world, city, ids, { kind: 'patrol', route: this.route.map((p) => [...p]) });
+      this.lastRoute = this.route;
+      return this.setPending(null);
+    }
+    this.setPending(null);
+    orderSoldiers(this.world, city, ids, { kind });
+  }
+
+  /** A tap on the map while an order waits for one. Returns true if it was used. */
+  tapForOrder(x, y) {
+    if (!this.pending) return false;
+    const city = this.world.cities[0];
+    if (this.pending === 'patrol') {
+      if (this.route.length < 8) this.route.push([x, y]);
+      this.ui.setPending('patrol', this.route.length);
+      return true;
+    }
+    orderSoldiers(this.world, city, [...this.picked], { kind: 'scatter', x, y, r: this.radius });
+    this.setPending(null);
+    return true;
+  }
+
+  /** Soldiers whose sprite stands inside a world-space rectangle (or, for a click, the nearest one under it). */
+  soldiersIn(x0, y0, x1, y1) {
+    const city = this.world.cities[0];
+    const out = [];
+    for (const v of soldiersOf(this.world, city)) {
+      const s = this.people.get(v.id);
+      if (!s || !s.body.visible) continue;
+      const { x, y } = s.body;
+      if (x >= x0 && x <= x1 && y - 14 <= y1 && y >= y0) out.push(v.id);
+    }
+    return out;
+  }
+
+  /** Rings under picked soldiers; the patrol points being placed (and lines between them). */
+  drawMarks() {
+    const g = this.marks;
+    g.clear();
+    const color = 0xe8c25a;
+    for (const id of this.picked) {
+      const s = this.people.get(id);
+      if (!s || !s.body.visible) continue;
+      g.lineStyle(1, color, 0.9);
+      g.strokeEllipse(s.body.x, s.body.y, 12, 6);
+    }
+    const route = this.pending === 'patrol' ? this.route : [];
+    if (route.length) {
+      const pts = route.map(([x, y]) => tileToWorld(x + 0.5, y + 0.5));
+      g.lineStyle(1, color, 0.6);
+      for (let i = 1; i < pts.length; i++) g.lineBetween(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+      if (pts.length > 2) g.lineBetween(pts[pts.length - 1].x, pts[pts.length - 1].y, pts[0].x, pts[0].y);
+      pts.forEach((p, i) => {
+        g.fillStyle(i === 0 ? 0xe0564f : color, 0.95);
+        g.fillRect(p.x - 2, p.y - 2, 4, 4);
+      });
+    }
+  }
+
   // ---------------------------------------------------------------- camera and input
 
   setupCamera() {
@@ -491,19 +634,32 @@ export default class PlayScene extends Phaser.Scene {
     cam.setZoom(this.scale.width < 700 ? 2 : 3);
     cam.centerOn(p.x, p.y);
 
+    // drag pans the map; in select mode (or with Shift held) it draws a box that picks soldiers
     let drag = null;
     this.input.on('pointerdown', (ptr) => {
-      drag = { x: ptr.x, y: ptr.y, sx: cam.scrollX, sy: cam.scrollY, moved: false };
+      const boxing = this.selectMode || ptr.event?.shiftKey;
+      drag = { x: ptr.x, y: ptr.y, wx: ptr.worldX, wy: ptr.worldY, sx: cam.scrollX, sy: cam.scrollY, moved: false, boxing };
     });
     this.input.on('pointermove', (ptr) => {
       if (!drag || !ptr.isDown) return;
       const dx = ptr.x - drag.x;
       const dy = ptr.y - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
+      if (drag.boxing) {
+        this.box.clear().lineStyle(1, 0xe8c25a, 1).fillStyle(0xe8c25a, 0.12);
+        const x0 = Math.min(drag.wx, ptr.worldX), y0 = Math.min(drag.wy, ptr.worldY);
+        const w = Math.abs(ptr.worldX - drag.wx), h = Math.abs(ptr.worldY - drag.wy);
+        this.box.fillRect(x0, y0, w, h).strokeRect(x0, y0, w, h);
+        return;
+      }
       cam.setScroll(drag.sx - dx / cam.zoom, drag.sy - dy / cam.zoom);
     });
     this.input.on('pointerup', (ptr) => {
-      if (drag && !drag.moved) this.clickAt(ptr.worldX, ptr.worldY);
+      if (drag && drag.boxing && drag.moved) {
+        this.box.clear();
+        const ids = this.soldiersIn(Math.min(drag.wx, ptr.worldX), Math.min(drag.wy, ptr.worldY), Math.max(drag.wx, ptr.worldX), Math.max(drag.wy, ptr.worldY));
+        this.pick(ptr.event?.shiftKey && !this.selectMode ? [...this.picked, ...ids] : ids);
+      } else if (drag && !drag.moved) this.clickAt(ptr.worldX, ptr.worldY);
       drag = null;
     });
     this.input.on('wheel', (_p, _o, _dx, dy) => {
@@ -516,6 +672,10 @@ export default class PlayScene extends Phaser.Scene {
     const { tx, ty } = worldToTile(wx, wy);
     const x = Math.floor(tx);
     const y = Math.floor(ty);
+    if (this.tapForOrder(x, y)) return;
+    const hit = this.soldiersIn(wx - 5, wy - 2, wx + 5, wy + 16)[0]; // tapping a soldier picks them
+    if (hit) return this.pick([hit]);
+    if (this.selectMode && this.picked.size) return this.pick([]);
     for (const city of this.world.cities) {
       const inside = territory(this.world, city).some((t) => t.x === x && t.y === y);
       if (inside) return this.selectCity(city);
@@ -543,6 +703,11 @@ export default class PlayScene extends Phaser.Scene {
     this.syncCaravans((delta / 1000) * this.speed);
     this.syncAnimals((delta / 1000) * this.speed);
     this.seeThroughTrees(delta / 1000);
+    if (this.picked.size) { // the dead and the discharged drop out
+      const alive = new Set(soldiersOf(this.world, this.world.cities[0]).map((v) => v.id));
+      if ([...this.picked].some((id) => !alive.has(id))) this.pick([...this.picked]);
+    }
+    this.drawMarks();
     this.dayNight.update(clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // buildings hide lights behind them
 
     for (const e of drainEvents(this.world)) {

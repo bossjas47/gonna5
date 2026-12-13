@@ -85,7 +85,8 @@
   gap: 2px;
 }
 .speed button,
-.open-city {
+.open-city,
+.sel-mode {
   display: grid;
   place-items: center;
   min-width: 30px;
@@ -96,6 +97,7 @@
   border: 2px solid var(--slate-dark);
   box-shadow: inset 1px 1px 0 var(--slate-light);
 }
+.sel-mode.on,
 .speed button.on {
   background: #6b5320;
   color: #fff3c4;
@@ -194,6 +196,9 @@
 }
 .g2 {
   grid-template-columns: repeat(2, 1fr);
+}
+.g3 {
+  grid-template-columns: repeat(3, 1fr);
 }
 .g4 {
   grid-template-columns: repeat(4, 1fr);
@@ -348,7 +353,11 @@
   flex: 1;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(2, 1fr);
   gap: 3px;
+}
+.rcol.bad b {
+  color: var(--bad);
 }
 .rcol {
   display: flex;
@@ -364,7 +373,10 @@
   align-items: center;
   justify-content: space-between;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
+}
+.rcol {
+  gap: 1px;
 }
 .bar {
   flex: 1;
@@ -458,6 +470,134 @@
   align-content: start;
 }
 
+/* army: recruiting controls, then the units (battalions, companies, squads) as buttons that select them */
+.panel .body:has(.army) {
+  overflow-y: auto;
+}
+.army {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.arow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+}
+.arow .cell {
+  min-width: 64px;
+}
+.segm,
+.stepper {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+}
+.army button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 5px 0 2px;
+  background: var(--well);
+  border: 1px solid var(--slate-dark);
+  box-shadow: inset 1px 1px 0 var(--slate-light);
+  font-weight: 700;
+}
+.army .stepper button {
+  padding: 0 5px;
+  min-width: 30px;
+  justify-content: center;
+}
+.army button.on {
+  background: #6b5320;
+  color: #fff3c4;
+}
+.stepper b {
+  min-width: 52px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.stepper b.warn {
+  color: var(--accent);
+}
+.urow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+}
+.urow .ul {
+  width: 52px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.unit b {
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 2px;
+}
+.unit.all {
+  margin-left: auto;
+}
+
+/* order bar: what the picked soldiers should do; it sits above the dock when the panel is open */
+.orders {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+}
+.orders.docked {
+  bottom: calc(env(safe-area-inset-bottom) + 158px);
+}
+.o-main,
+.o-sub {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 3px 4px;
+  background: var(--slate);
+  border: 2px solid var(--slate-dark);
+  box-shadow: inset 2px 2px 0 var(--slate-light), inset -2px -2px 0 #1f2228;
+  white-space: nowrap;
+}
+.orders button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 4px;
+  font-weight: 700;
+  background: var(--well);
+  border: 2px solid var(--slate-dark);
+  box-shadow: inset 1px 1px 0 var(--slate-light);
+}
+.orders button.on {
+  background: #6b5320;
+  color: #fff3c4;
+}
+.orders button:disabled {
+  opacity: 0.4;
+}
+.o-n {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  font-weight: 700;
+}
+.o-sub span {
+  font-size: 12px;
+  font-weight: 600;
+}
+
 /* log */
 .panel .body:has(.log) {
   overflow-y: auto;
@@ -519,6 +659,18 @@
   }
   .g6 {
     grid-template-columns: repeat(3, 1fr);
+  }
+  .ov-side.g3 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ov-side .wide {
+    display: none;
+  }
+  .rtop {
+    font-size: 12px;
+  }
+  .orders.docked {
+    bottom: calc(env(safe-area-inset-bottom) + 150px);
   }
   .toasts {
     top: calc(max(6px, env(safe-area-inset-top)) + 44px);
