@@ -86,7 +86,8 @@ export function upkeepOf(world, city) {
   for (const b of city.buildings) if (b.done) buildings += K.BUILDINGS[b.type].upkeep ?? 0;
   buildings = Math.round(buildings);
   const wages = soldiersOf(world, city).length * ARMY.wage;
-  return { buildings, wages, total: buildings + wages };
+  const ships = K.shipUpkeep ? K.shipUpkeep(world, city) : 0;
+  return { buildings, wages, ships, total: buildings + wages + ships };
 }
 
 /** Pay the day's upkeep. Short of gold: pay what there is, the city is broke (no new building, unhappy). */
@@ -458,7 +459,7 @@ export function leaveArmy(world, city, v) {
 /** Who may be called up: grown, not old, not the leader, not hurt, not already serving. */
 function eligible(world, city) {
   return adultsOf(world, city)
-    .filter((v) => !v.soldier && !K.isElder(v) && v.id !== city.leaderId && v.hp >= v.maxHp * 0.6 && !v.posse)
+    .filter((v) => !v.soldier && !K.isElder(v) && v.id !== city.leaderId && v.hp >= v.maxHp * 0.6 && !v.posse && !v.aboard && !v.boarding)
     .sort((p, q) => (p.job === 'idle' ? 0 : 1) - (q.job === 'idle' ? 0 : 1) || p.ageDays - q.ageDays || p.id - q.id);
 }
 
@@ -468,7 +469,8 @@ export function stepArmy(world, city, dt) {
   if (!city.broke) growBarracks(world, city);
   let s = soldiersOf(world, city);
   while (s.length > A.target) {
-    const v = s[s.length - 1];
+    const v = [...s].reverse().find((o) => !o.aboard && !o.boarding) ?? s[s.length - 1]; // those at sea last
+    if (v.aboard || v.boarding) break; // the rest come home first
     discharge(world, city, v);
     s = soldiersOf(world, city);
   }
@@ -542,7 +544,7 @@ export function orderSoldiers(world, city, ids, order) {
   const want = new Set(ids);
   let n = 0;
   for (const v of soldiersOf(world, city)) {
-    if (!want.has(v.id)) continue;
+    if (!want.has(v.id) || v.aboard || v.boarding) continue; // aboard a ship: the ship's orders hold
     climbDown(world, v);
     K.stopJob(world, v);
     v.job = 'soldier';

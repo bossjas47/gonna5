@@ -149,6 +149,7 @@ test('a villager with a long way to go rides a horse from the stable, faster, an
   for (let t = 0; t < DAY && rode.v.horse; t += TICK) stepWorld(w, TICK);
   assert.equal(rode.v.horse, 0, 'got off again');
   assert.equal(rode.h.penId, horsePen.id);
+  const letGo = rode.h.state; // 'returning', or already home when the ride ended at the stable
   // let go, it walks home on its own: never a jump, and it ends up in the pen
   let jump = 0, steps = 0, last = [rode.h.x, rode.h.y];
   for (let t = 0; t < DAY && rode.h.state === 'returning'; t += TICK) {
@@ -165,7 +166,7 @@ test('a villager with a long way to go rides a horse from the stable, faster, an
     const p = horsePen;
     assert.ok(rode.h.x >= p.x && rode.h.x <= p.x + p.w && rode.h.y >= p.y && rode.h.y <= p.y + p.h);
   }
-  assert.ok(steps > 0, 'it walked for a while');
+  if (letGo === 'returning') assert.ok(steps > 0, 'it walked for a while');
 });
 
 test('cityStats reports pens and wild animals nearby', () => {
