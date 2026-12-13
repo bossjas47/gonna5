@@ -263,6 +263,18 @@ const MAPS = {
     '.MMMMMMMM.',
     '.M......M.',
   ],
+  child: [
+    '..........',
+    '...ffff...',
+    '..ffffff..',
+    '..fkffkf..',
+    '..ffffff..',
+    '...ffff...',
+    '..mmmmmm..',
+    '.fmmmmmMf.',
+    '...mmmM...',
+    '...k..k...',
+  ],
   died: [
     '...ssss...',
     '..sssssS..',

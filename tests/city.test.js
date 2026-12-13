@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, cityStats, storageCap, LEVELS, bfs, clock, isWalkable, HOURS } from '../src/rules/city.js';
+import { createWorld, stepWorld, drainEvents, cityStats, storageCap, LEVELS, bfs, clock, isWalkable, isChild, HOURS, DAY, TICK } from '../src/rules/city.js';
 import { T } from '../src/rules/mapgen.js';
 
 const run = (seed, minutes) => {
@@ -90,4 +90,51 @@ test('people walk under the trees, not through boulders', () => {
     }
   }
   assert.ok(underTrees > 0);
+});
+
+test('children play until they grow up, then work', () => {
+  const w = createWorld({ seed: 3 });
+  const c = w.cities[0];
+  const seen = new Map(); // id -> worked as a child?
+  let grown = 0;
+  for (let t = 0; t < DAY * 8; t += TICK) {
+    stepWorld(w, TICK);
+    for (const v of w.villagers) {
+      if (isChild(v)) {
+        assert.equal(v.job, 'idle', `${v.name} works at ${v.ageDays} days`);
+        seen.set(v.id, false);
+      } else if (seen.has(v.id) && v.job !== 'idle') seen.set(v.id, true);
+    }
+    grown += drainEvents(w).filter((e) => e.type === 'grown').length;
+    assert.ok(!isChild(w.villagers.find((v) => v.id === c.leaderId)) || w.villagers.every(isChild));
+  }
+  assert.ok(seen.size > 0, 'someone was born');
+  assert.ok(grown > 0, 'someone grew up');
+  assert.ok([...seen.values()].some(Boolean), 'a grown child took a job');
+  assert.equal(cityStats(w, c).children, w.villagers.filter(isChild).length);
+});
+
+test('traits steer job choice', () => {
+  const picks = {};
+  for (const seed of [1, 2, 3]) {
+    const w = createWorld({ seed });
+    const prev = new Map();
+    for (let t = 0; t < DAY * 10; t += TICK) {
+      stepWorld(w, TICK);
+      for (const v of w.villagers) {
+        if (v.phase === 'toWork' && prev.get(v.id) !== 'toWork') {
+          const a = (picks[v.trait] ??= { wood: 0, stone: 0, food: 0, build: 0, n: 0 });
+          a[v.job] += 1;
+          a.n += 1;
+        }
+        prev.set(v.id, v.phase);
+      }
+    }
+  }
+  const share = (trait, job) => picks[trait][job] / picks[trait].n;
+  const others = (job, trait) => Object.keys(picks).filter((k) => k !== trait).map((k) => share(k, job));
+  assert.ok(share('ใจดี', 'food') > Math.max(...others('food', 'ใจดี')), 'kind people gather the most food');
+  assert.ok(share('กล้าหาญ', 'stone') > Math.max(...others('stone', 'กล้าหาญ')), 'brave people dig the most stone');
+  assert.ok(share('ตระหนี่', 'wood') > Math.max(...others('wood', 'ตระหนี่')), 'frugal people cut the most wood');
+  assert.ok(share('ฉลาด', 'build') > Math.max(...others('build', 'ฉลาด')), 'clever people build the most');
 });

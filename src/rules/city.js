@@ -13,6 +13,7 @@ export const HOURS = { workStart: 6, workEnd: 19, bed: 21, wake: 5 };
 export const CARRY = 5;
 export const SEARCH_RADIUS = 24; // BFS steps a villager will walk for work
 export const BIRTH_TIME = 40; // seconds between births at 50% happiness
+export const CHILD_DAYS = 3; // days a newborn plays before it grows up and starts working
 
 /** Max stock per resource: the hall's storage grows with the city level. */
 export const storageCap = (city) => 100 + city.level * 150;
@@ -48,7 +49,23 @@ export function clock(world) {
 const isWorkTime = (h) => h >= HOURS.workStart && h < HOURS.workEnd;
 const isBedTime = (h) => h >= HOURS.bed || h < HOURS.wake;
 
-const TRAITS = ['ขยัน', 'ใจดี', 'ฉลาด', 'กล้าหาญ', 'ตระหนี่', 'มีเสน่ห์'];
+/**
+ * Traits steer a villager's own choices. `like` is added to the city's need for a job when that need is above 0
+ * (a full store or no site still means no), so a favourite job wins unless something else is urgent.
+ * `speed` scales gathering and building, `buildSpeed` building only, `carry` adds to each load,
+ * `charm` weighs XP when a new leader is chosen.
+ */
+export const TRAITS = {
+  ขยัน: { like: {}, speed: 1.25, desc: 'ทำงานทุกอย่างเร็วขึ้น 25%' },
+  ใจดี: { like: { food: 1.2 }, desc: 'ชอบหาอาหารเลี้ยงคนอื่น' },
+  ฉลาด: { like: { build: 1 }, buildSpeed: 1.3, desc: 'ชอบก่อสร้าง สร้างเร็วขึ้น 30%' },
+  กล้าหาญ: { like: { stone: 1.2, wood: 0.4 }, desc: 'ชอบขุดหินและตัดไม้' },
+  ตระหนี่: { like: { wood: 0.8 }, carry: 2, desc: 'แบกของกลับได้ทีละ 7 แทน 5' },
+  มีเสน่ห์: { like: {}, charm: 1.5, desc: 'คนอยากเลือกเป็นผู้นำ' },
+};
+const TRAIT_KEYS = Object.keys(TRAITS);
+const traitOf = (v) => TRAITS[v.trait] ?? { like: {} };
+export const isChild = (v) => v.ageDays < CHILD_DAYS;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // ---------------------------------------------------------------- world
@@ -229,7 +246,7 @@ function spawnVillager(world, city, born) {
     maxHp: 10,
     xp: 0,
     ageDays: born ? 0 : rng.int(16, 40),
-    trait: rng.pick(TRAITS),
+    trait: rng.pick(TRAIT_KEYS),
   };
   world.villagers.push(v);
   return v;
@@ -398,10 +415,11 @@ const isFarmOf = (city, id) => city.buildings.some((b) => b.id === id && b.type 
 function chooseJob(world, city, v) {
   const { hour } = clock(world);
   if (isBedTime(hour)) return goToBed(world, city, v);
-  if (!isWorkTime(hour)) return stroll(world, city, v);
+  if (!isWorkTime(hour) || isChild(v)) return stroll(world, city, v); // children play by the hall all day
   const scores = jobScores(world, city);
+  const like = traitOf(v).like;
   const order = Object.entries(scores)
-    .map(([job, s]) => [job, s * (0.7 + world.rng.next() * 0.6)])
+    .map(([job, s]) => [job, (s + (like[job] ?? 0)) * (0.7 + world.rng.next() * 0.6)])
     .filter(([, s]) => s > 0)
     .sort((a, b) => b[1] - a[1]);
   for (const [job] of order) {
@@ -459,14 +477,15 @@ function harvest(world, city, v) {
   const i = idx(m, x, y);
   let kind = v.job;
   let got = 0;
+  const load = CARRY + (traitOf(v).carry ?? 0);
   if (v.job === 'food') {
     if (m.berries[i] > 0) {
-      got = Math.min(CARRY, m.berries[i]);
+      got = Math.min(load, m.berries[i]);
       m.berries[i] -= got;
       if (!m.berries[i]) world.tileChanges.push({ x, y });
-    } else got = CARRY; // farm field
+    } else got = load; // farm field
   } else if (m.amount[i] > 0) {
-    got = Math.min(CARRY, m.amount[i]);
+    got = Math.min(load, m.amount[i]);
     m.amount[i] -= got;
     if (!m.amount[i]) {
       m.tile[i] = T.GRASS; // cleared land: the tree or rock is gone
@@ -531,7 +550,7 @@ function stepVillager(world, city, v, dt) {
     case 'toWork':
       if (walk(world, v, dt)) {
         v.phase = 'working';
-        v.workT = JOBS[v.job].time;
+        v.workT = JOBS[v.job].time / (traitOf(v).speed ?? 1);
       }
       break;
     case 'working':
@@ -548,7 +567,7 @@ function stepVillager(world, city, v, dt) {
           v.job = 'idle';
           break;
         }
-        s.progress += dt;
+        s.progress += dt * (traitOf(v).speed ?? 1) * (traitOf(v).buildSpeed ?? 1);
         if (s.progress >= BUILDINGS[s.type].buildTime) finishBuilding(world, city, s);
         break;
       }
@@ -633,7 +652,10 @@ function endOfDay(world, city) {
     Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 - city.taxRate * 100 + (housing(city) > pop ? 5 : -5))),
   );
 
-  for (const v of people) v.ageDays += 1;
+  for (const v of people) {
+    v.ageDays += 1;
+    if (v.ageDays === CHILD_DAYS) logEvent(world, city, 'grown', `${v.name} โตเป็นผู้ใหญ่ เริ่มทำงานได้แล้ว`, Math.floor(v.x), Math.floor(v.y));
+  }
   const leader = world.villagers.find((v) => v.id === city.leaderId);
   if (leader) leader.xp += 3;
   else electLeader(world, city);
@@ -651,9 +673,12 @@ function removeVillager(world, city, v) {
 }
 
 function electLeader(world, city) {
-  const people = city.villagers();
+  const all = city.villagers();
+  const adults = all.filter((v) => !isChild(v));
+  const people = adults.length ? adults : all;
   if (!people.length) return;
-  const best = people.reduce((a, b) => (b.xp > a.xp ? b : a));
+  const weight = (v) => v.xp * (traitOf(v).charm ?? 1) + v.ageDays * 0.01; // ties go to the elder
+  const best = people.reduce((a, b) => (weight(b) > weight(a) ? b : a));
   city.leaderId = best.id;
   logEvent(world, city, 'leader', `${best.name} ได้เป็นผู้นำคนใหม่`, city.hall.x, city.hall.y);
 }
@@ -740,7 +765,11 @@ export function leaderLevel(xp) {
 export function cityStats(world, city) {
   const people = city.villagers();
   const jobs = { wood: 0, stone: 0, food: 0, build: 0, idle: 0 };
-  for (const v of people) jobs[v.job] += 1;
+  let children = 0;
+  for (const v of people) {
+    if (isChild(v)) children += 1;
+    else jobs[v.job] += 1;
+  }
   const s = site(city);
   const leader = people.find((v) => v.id === city.leaderId) ?? null;
   const next = LEVELS[city.level + 1] ?? null;
@@ -767,10 +796,12 @@ export function cityStats(world, city) {
     ageDays: world.day - city.foundedDay,
     territory: territory(world, city).length,
     jobs,
-    sleeping: people.filter((v) => v.phase === 'sleep').length,
+    sleeping: people.filter((v) => v.phase === 'sleep' && !isChild(v)).length,
+    children,
     leader: leader && {
       name: leader.name,
       trait: leader.trait,
+      traitDesc: TRAITS[leader.trait]?.desc ?? '',
       xp: leader.xp,
       level: leaderLevel(leader.xp),
       hp: leader.hp,

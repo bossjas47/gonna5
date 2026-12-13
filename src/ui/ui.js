@@ -8,8 +8,8 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', hunger: 'hunger', levelup: 'star', leader: 'crown' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'death', 'hunger', 'levelup', 'leader']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader']);
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
@@ -76,7 +76,7 @@ function overview(s) {
         <span class="who" data-tip="ผู้นำ ${esc(s.leader?.name ?? '—')}">${ico('crown')}</span>
       </div>
       <div class="grid g4">
-        ${cell('pop', s.pop, `ประชากร ${s.pop} · ที่อยู่ ${s.housing}`)}
+        ${cell('pop', s.pop, `ประชากร ${s.pop} (เด็ก ${s.children}) · ที่อยู่ ${s.housing}`)}
         ${cell('house', s.houses, 'บ้าน')}
         ${cell('farm', s.farms, 'ไร่')}
         ${cell('market', s.markets, 'ตลาด')}
@@ -94,7 +94,7 @@ function overview(s) {
       ${JOB_ROWS.map(([k, i, l]) =>
         k === 'idle' && s.sleeping ? cell('sleep', s.sleeping, 'นอนหลับ') : cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], l),
       ).join('')}
-      ${cell('day', s.ageDays, 'อายุเมือง (วัน)')}
+      ${cell('child', s.children, 'เด็ก (เล่นอยู่รอบศาลากลาง ยังไม่ทำงาน)')}
       ${cell('born', s.born, 'เกิด')}
       ${cell('died', s.died, 'ตาย')}
     </div>
@@ -149,7 +149,7 @@ function leader(s) {
       <div class="kv" data-tip="เลเวล ${L.level} · XP ${L.xp}">${ico('star')}${bar(L.xp - lo, hi - lo, 'xp')}<b>Lv ${L.level}</b></div>
     </div>
     <div class="leader-side grid g1">
-      ${cell('trait', L.trait, 'นิสัย')}${cell('day', L.ageDays, 'อายุ (วัน)')}${cell('castle', s.name, 'เมือง')}
+      ${cell('trait', L.trait, `นิสัย: ${L.traitDesc}`)}${cell('day', L.ageDays, 'อายุ (วัน)')}${cell('castle', s.name, 'เมือง')}
     </div>
   </div>`;
 }

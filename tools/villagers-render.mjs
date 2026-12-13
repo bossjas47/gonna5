@@ -1,11 +1,11 @@
 // Villager sheets preview on real terrain: node tools/villagers-render.mjs -> records/terrain/villagers.png
-// VARIANTS='0,3' picks the outfit variants (3 = leader); ZOOM (default 4).
+// VARIANTS='0,3' picks the outfit variants (3 = leader), JOBS='idle,child' the jobs; ZOOM (default 4).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodePNG } from '../node_modules/pixelfx/tools/lib/png.mjs';
 import { generateMap, T } from '../src/rules/mapgen.js';
 import { prepare } from '../src/terrain/shader.js';
 import { bakeRect } from '../src/terrain/bake.js';
-import { makeVillagers, sheetKey, JOB_KEYS, FW, FH, NCOLS } from '../src/art/villagers.js';
+import { makeVillagers, sheetKey, JOB_KEYS, CHILD, FW, FH, NCOLS } from '../src/art/villagers.js';
 
 const map = generateMap({ seed: 4 });
 for (let i = 0; i < map.tile.length; i++) map.tile[i] = T.GRASS;
@@ -13,10 +13,12 @@ const ctx = prepare(map);
 const sheets = makeVillagers();
 const variants = (process.env.VARIANTS ?? '0,1,2,3').split(',').map(Number);
 const gap = 4;
-const rect = { x: -100, y: 150, w: FW * NCOLS + gap * 2, h: (FH * 2 + gap) * JOB_KEYS.length * variants.length + gap };
+const jobs = (process.env.JOBS ?? [...JOB_KEYS, CHILD].join(',')).split(',');
+const rows = variants.flatMap((variant) => jobs.filter((job) => sheets[sheetKey(job, variant)]).map((job) => [job, variant]));
+const rect = { x: -100, y: 150, w: FW * NCOLS + gap * 2, h: (FH * 2 + gap) * rows.length + gap };
 const rgba = bakeRect(ctx, rect);
 let row = 0;
-for (const variant of variants) for (const job of JOB_KEYS) {
+for (const [job, variant] of rows) {
   const s = sheets[sheetKey(job, variant)];
   const ox = gap, oy = gap + row++ * (FH * 2 + gap);
   for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {

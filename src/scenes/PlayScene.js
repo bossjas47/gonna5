@@ -1,14 +1,14 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
 import { T, idx } from '../rules/mapgen.js';
-import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, BUILDINGS } from '../rules/city.js';
+import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, BUILDINGS } from '../rules/city.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
 import DayNight from './DayNight.js';
 import { torchSpots } from '../art/torches.js';
 import { makeProps, VARIANTS } from '../terrain/props.js';
 import { makeBuildings, HOUSE_VARIANTS } from '../art/buildings.js';
-import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
+import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
 import { PAL } from 'pixelfx';
@@ -288,10 +288,11 @@ export default class PlayScene extends Phaser.Scene {
       s.t += dt;
 
       const carry = v.carry?.kind;
-      const job = carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
-      const variant = leaders.has(v.id) ? LEADER : v.id % PERSON_VARIANTS;
+      const child = isChild(v);
+      const job = child ? CHILD : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
+      const variant = leaders.has(v.id) && !child ? LEADER : v.id % PERSON_VARIANTS;
       let col = COLS.idle;
-      if (v.phase === 'working' && job !== 'idle') col = COLS.work + (Math.floor(s.t / 0.3) % 2);
+      if (v.phase === 'working' && job !== 'idle' && !child) col = COLS.work + (Math.floor(s.t / 0.3) % 2);
       else if (moved > 1e-4 || (v.path.length && v.phase !== 'idle')) {
         const step = Math.floor(s.dist / 0.2) % 4; // a stride of 4 frames every 0.8 tiles
         col = (carry ? COLS.carry : COLS.walk) + step;

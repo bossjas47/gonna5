@@ -13,6 +13,7 @@ export const FOOT = [8, 18]; // feet inside a frame, the sprite origin
 export const COLS = { idle: 0, walk: 1, work: 5, carry: 7 };
 export const NCOLS = 11;
 export const JOB_KEYS = ['wood', 'stone', 'food', 'build', 'idle'];
+export const CHILD = 'child'; // a smaller body with a big head; sheets for variants 0..2 only
 export const VARIANTS = 3; // plus variant 3 = the leader
 export const LEADER = 3;
 
@@ -35,6 +36,7 @@ const P = {
     food: ramp(['#0f130b', '#2e371f', '#3d4729', '#4e5a33']),
     build: ramp(['#101216', '#2c3139', '#3b414b', '#4b525d']),
     idle: ramp(['#111418', '#343a45', '#434a56', '#545c69']),
+    child: ramp(['#14100a', '#4a3c1c', '#615026', '#7b6732']),
   },
   apron: ramp(['#140d07', '#4a321c', '#5f4226', '#765433']),
   straw: ramp(['#1f190e', '#5e5030', '#776640', '#917d50']),
@@ -132,6 +134,11 @@ function pose(job, col) {
 // ---------------------------------------------------------------- the figure
 
 function figure(job, variant, view, col) {
+  const child = job === CHILD;
+  // a child is about 2/3 as tall with narrower shoulders; the head shrinks less
+  const kx = child ? 0.85 : 1, ky = child ? 0.62 : 1;
+  const X = (x) => FOOT[0] + x * kx;
+  const Y = (h) => FOOT[1] - h * ky;
   const r = rand(job.length * 97 + variant * 13 + 5);
   const leader = variant === LEADER;
   const look = variant % 3;
@@ -145,7 +152,7 @@ function figure(job, variant, view, col) {
   const hip = 5 - bend * 0.5;
   const sh = 9.3 - bend; // shoulder height
   const lean = bend * 0.9; // the bent body leans forward
-  const head = [X(0.5 + lean * 1.2), Y(11.7 - bend * 1.2) + up];
+  const head = [X(0.5 + lean * 1.2), Y(11.7 - bend * 1.2) + up - (child ? 0.8 : 0)]; // a child's big head sits higher on its short body
   const shoulders = [[X(-2 + lean), Y(sh) + up], [X(2.2 + lean), Y(sh) + up]];
   const hands = (pz.hands ?? [[-2.2, 5.6], [2.2, 5.6]]).map(([x, h]) => [X(x + lean * 0.4), Y(h) + up]);
   if (pz.carry) {
@@ -228,7 +235,7 @@ function figure(job, variant, view, col) {
   // --- front-to-back order
   if (!back) parts.push(...toolParts, ...loadParts);
   // near arm (screen-right side in front view, the far side when walking away)
-  const armR = 0.85;
+  const armR = child ? 0.75 : 0.85;
   const sleeve = leader ? P.cloak : tunic;
   const nearArm = [cap(shoulders[1], hands[1], armR, sleeve), disc(hands[1], 0.85, 0.85, skin, 0.3)];
   const farArm = [cap(shoulders[0], hands[0], armR, sleeve, -0.4), disc(hands[0], 0.8, 0.8, skin, -0.2)];
@@ -236,7 +243,7 @@ function figure(job, variant, view, col) {
   else parts.push(...farArm.reverse());
 
   // head: face toward the camera in front view; hair, hood or hat
-  const hr = 2.3;
+  const hr = 2.3; // the same head on a child's small body reads as young
   const headgear = [];
   if (job === 'food' && !leader) {
     // a wide straw hat
@@ -289,7 +296,7 @@ function figure(job, variant, view, col) {
     if (y < top || y > bottom) return null;
     const t = (y - top) / (bottom - top);
     const cx = X(0.1 + lean * (1 - t));
-    const half = 2.35 + t * 0.9 - (t < 0.12 ? (0.12 - t) * 6 : 0);
+    const half = (2.35 + t * 0.9 - (t < 0.12 ? (0.12 - t) * 6 : 0)) * kx;
     const u = (x - cx) / half;
     if (Math.abs(u) > 1) return null;
     if (t > 0.42 && t < 0.5) return 1; // belt
@@ -390,20 +397,21 @@ export const sheetKey = (job, variant) => `vil-${job}-${variant}`;
  */
 export function makeVillagers() {
   const out = {};
-  for (const job of JOB_KEYS) {
-    for (let variant = 0; variant <= LEADER; variant++) {
-      const w = FW * NCOLS, h = FH * 2;
-      const rgba = new Uint8ClampedArray(w * h * 4);
-      for (let view = 0; view < 2; view++) {
-        for (let col = 0; col < NCOLS; col++) {
-          const f = paintFrame(job, variant, view, col);
-          for (let y = 0; y < FH; y++) rgba.set(f.subarray(y * FW * 4, (y + 1) * FW * 4), ((view * FH + y) * w + col * FW) * 4);
-        }
-      }
-      out[sheetKey(job, variant)] = { w, h, rgba };
+  for (const job of JOB_KEYS) for (let variant = 0; variant <= LEADER; variant++) out[sheetKey(job, variant)] = sheet(job, variant);
+  for (let variant = 0; variant < VARIANTS; variant++) out[sheetKey(CHILD, variant)] = sheet(CHILD, variant);
+  return out;
+}
+
+function sheet(job, variant) {
+  const w = FW * NCOLS, h = FH * 2;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let view = 0; view < 2; view++) {
+    for (let col = 0; col < NCOLS; col++) {
+      const f = paintFrame(job, variant, view, col);
+      for (let y = 0; y < FH; y++) rgba.set(f.subarray(y * FW * 4, (y + 1) * FW * 4), ((view * FH + y) * w + col * FW) * 4);
     }
   }
-  return out;
+  return { w, h, rgba };
 }
 
 /** Upper-body bob of a frame, in px (walk passing frames rise by one). */
