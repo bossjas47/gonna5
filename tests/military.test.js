@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { barracksMax } from '../src/rules/military.js';
+import { penMax } from '../src/rules/animals.js';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld, cityStats, clock, DAY, TICK, BUILDINGS, LEVELS } from '../src/rules/city.js';
 import { ARMY, INDUSTRY, setDraft, orderSoldiers, soldiersOf, unitMembers, upkeepOf, armyOf, draftLimit } from '../src/rules/military.js';
@@ -174,4 +176,10 @@ test('a guard on the wall spots a bear and soldiers at the barracks go after it'
   assert.match(alert.text, /ทหาร \d+ นาย/, 'soldiers sally out');
   const gone = !w.animals.includes(bear);
   assert.ok(gone || soldiersOf(w, c).some((v) => v.posse && v.animal === bear.id), 'they are after it, or it is down already');
+});
+
+test('pens and barracks may grow bigger as the town grows', () => {
+  const sizes = (f) => [0, 1, 2, 3, 4].map((level) => f({ level }));
+  assert.deepEqual(sizes(barracksMax), [3, 4, 5, 6, 6]);
+  assert.deepEqual(sizes(penMax), [3, 4, 5, 6, 6]);
 });

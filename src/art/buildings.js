@@ -656,17 +656,21 @@ function cropSet(name, fn, seed) {
 // (the two near fences and the gate) drawn just in front of the pen's animals. site: posts only, no rails yet.
 const PEN = { k: 8, post: 5 };
 
-function penLayer(tw, th, layer, site, seed) {
-  const { k, post } = PEN;
+/** Fence heights per style: a pen's rails, a camp's palisade of stakes, a fort's stone wall (merlons above). */
+const FENCE = { pen: 5, palisade: 11, stone: 8 };
+
+function penLayer(tw, th, layer, site, seed, style = 'pen') {
+  const { k } = PEN;
+  const post = FENCE[style] + (style === 'stone' ? 2.5 : 0);
   const U = tw, V = th; // u in [-U, U], v in [-V, V]: two units per tile
-  const w = (tw + th) * 16 + 4, h = (tw + th) * 8 + post + 6;
+  const w = (tw + th) * 16 + 4, h = Math.ceil((tw + th) * 8 + post + 6);
   const cx = 2 + th * 16, cy = post + 3 + (tw + th) * 4;
   const g = Geo(cx, cy, k);
   const rail = (a, z) => !site && (Math.abs(z - 2) < 0.55 || Math.abs(z - 4.2) < 0.55);
   const isPost = (a) => ((a + 64) % 6) < 1.05;
   const gateAt = (u) => Math.abs(u) < 0.9; // a gate in the middle of the front-left fence
   // one fence run: plane, coordinate along it, range, light
-  const fence = (f, a, lo, hi, lit, gate) => {
+  const penFence = (f, a, lo, hi, lit, gate) => {
     if (a < lo - 0.05 || a > hi + 0.05 || f.z < 0 || f.z > post + 0.6) return 0;
     const pa = a * k;
     const end = a < lo + 0.1 || a > hi - 0.1;
@@ -674,6 +678,37 @@ function penLayer(tw, th, layer, site, seed) {
     if (gate && gateAt(a)) return !site && f.z > 0.6 && f.z < 4.8 && (Math.abs(f.z - 1.2) < 0.6 || Math.abs(f.z - 4.2) < 0.6 || Math.abs(pa - f.z * 1.6) % 7 < 0.9) ? dq(C.board, 0.6 + lit, Math.floor(pa), Math.floor(f.z)) : 0;
     return rail(pa, f.z) ? dq(C.board, 0.45 + lit, Math.floor(pa), Math.floor(f.z)) : 0;
   };
+  // a palisade: sharpened stakes side by side, bound by a rail, a gap for the gate between two taller posts
+  const palisade = (f, a, lo, hi, lit, gate) => {
+    const H = FENCE.palisade;
+    if (a < lo - 0.05 || a > hi + 0.05 || f.z < 0) return 0;
+    const pa = a * k + 64;
+    if (gate && Math.abs(a) < 0.75) return 0; // the open gate
+    const gatePost = gate && Math.abs(a) < 1.05;
+    const si = Math.floor(pa / 1.7), sp = (pa % 1.7) / 1.7;
+    const top = (gatePost ? H + 2 : H - 1 + rand(si, 1, seed) * 1.6) - Math.abs(sp - 0.5) * 2.4; // the point
+    if (f.z > top) return 0;
+    let v = 0.42 + lit + (sp < 0.22 ? -0.22 : sp > 0.7 ? 0.08 : 0) + noise2(si, f.z * 0.3, seed) * 0.12;
+    if (Math.abs(f.z - H * 0.62) < 0.5 || Math.abs(f.z - 2) < 0.45) v -= 0.25; // the binding
+    return dq(gatePost ? C.timber : C.board, v, Math.floor(pa), Math.floor(f.z));
+  };
+  // a stone curtain wall with merlons, a dark arched gate
+  const curtain = (f, a, lo, hi, lit, gate) => {
+    const H = FENCE.stone;
+    if (a < lo - 0.05 || a > hi + 0.05 || f.z < 0) return 0;
+    const pa = a * k;
+    if (f.z > H) {
+      if (f.z > H + 2.5 || Math.floor((pa + 64) / 3) % 2) return 0;
+      return ashlar(f.z | 0, pa | 0, a / 2, f.z, k, seed, lit + 0.12);
+    }
+    if (gate && Math.abs(a) < 0.7) {
+      const arch = 5.2 - (a * a) / 0.49 * 1.6;
+      if (f.z < arch) return f.z < 0.6 ? dq(C.soil, 0.3, pa | 0, 0) : dq(C.timber, 0.25 + (Math.abs((pa + 64) % 2.2) < 0.4 ? -0.2 : 0), pa | 0, f.z | 0);
+      if (f.z < arch + 1) return dq(C.stone, 0.75 + lit, pa | 0, f.z | 0); // voussoirs
+    }
+    return ashlar(f.z | 0, pa | 0, a / 2, f.z, k, seed, lit - (f.z > H - 0.8 ? -0.1 : 0));
+  };
+  const fence = style === 'palisade' ? palisade : style === 'stone' ? curtain : penFence;
   return paint(w, h, cx, cy, (x, y, px, py) => {
     if (layer === 'front') {
       const fl = g.onV(px, py, V); // front-left run
@@ -688,12 +723,19 @@ function penLayer(tw, th, layer, site, seed) {
     const br = g.onU(px, py, -U);
     const b2 = fence(br, -br.v, -V, V, 0.05, false);
     if (b2) return b2;
+    const gr = g.ground(px, py);
+    if (style !== 'pen') { // a camp: trodden earth and gravel, a worn track from the gate
+      if (Math.abs(gr.u) > U || Math.abs(gr.v) > V) return 0;
+      const n = fbm(gr.u * 1.6, gr.v * 1.6, seed, 3);
+      if (rand(x, y, seed + 7) < 0.08) return dq(C.stone, 0.4 + rand(x, y, seed + 8) * 0.3, x, y);
+      const track = Math.abs(gr.u) < 0.7 && gr.v > 0;
+      return dq(style === 'stone' && (Math.floor(gr.u * 2) + Math.floor(gr.v * 2)) % 2 === 0 && n > 0.35 ? C.stone : C.soil, 0.36 + n * 0.4 + (track ? 0.12 : 0), x, y);
+    }
     // a trough against the back-right fence
     const tr = g.ground(px, py, 1.5);
     if (!site && tr.u > U - 2.2 && tr.u < U - 0.6 && tr.v > -V + 0.35 && tr.v < -V + 1.05) return Math.abs(tr.v - (-V + 0.7)) < 0.2 ? dq(C.slate, 0.5, x, y) : dq(C.board, 0.65, x, y);
     const ts = g.onV(px, py, -V + 1.05);
     if (!site && ts.u > U - 2.2 && ts.u < U - 0.6 && ts.z >= 0 && ts.z <= 1.5) return dq(C.board, 0.35, x, y);
-    const gr = g.ground(px, py);
     if (Math.abs(gr.u) > U || Math.abs(gr.v) > V) return 0;
     // trodden mud with straw scattered over it, darker near the fences and the gate
     const n = fbm(gr.u * 1.3, gr.v * 1.3, seed, 3);
@@ -703,16 +745,23 @@ function penLayer(tw, th, layer, site, seed) {
   });
 }
 
-/** Pen textures for every size: { 'pen-WxH-back': art, 'pen-WxH-front': art, 'pen-WxH-site-back', ... }. */
+/** Pen textures for every size: { 'pen-WxH-back': art, 'pen-WxH-front': art, 'pen-WxH-site-back', ... }; and the
+ *  walls of a barracks camp, palisade (tier 1) and stone (tier 2): 'camp-WxH-palisade-back', ... */
 export function makePens() {
   const out = {};
-  for (let tw = 2; tw <= 4; tw++) for (let th = 2; th <= 4; th++) {
+  for (let tw = 2; tw <= PEN_MAX; tw++) for (let th = 2; th <= PEN_MAX; th++) {
     for (const site of [false, true]) {
       for (const layer of ['back', 'front']) out[penKey(tw, th, site, layer)] = penLayer(tw, th, layer, site, 61 + tw * 7 + th);
+    }
+    for (const style of ['palisade', 'stone']) {
+      for (const layer of ['back', 'front']) out[campKey(tw, th, style, layer)] = penLayer(tw, th, layer, false, 67 + tw * 5 + th, style);
     }
   }
   return out;
 }
+/** The largest pen or barracks drawn (ANIMAL.pen and ARMY.barracks maxByLevel). */
+export const PEN_MAX = 6;
+export const campKey = (tw, th, style, layer) => `camp-${tw}x${th}-${style}-${layer}`;
 export const penKey = (tw, th, site, layer) => `pen-${tw}x${th}${site ? '-site' : ''}-${layer}`;
 
 /** Construction site in three stages: 0 foundation and logs, 1 timber frame, 2 frame with half the walls. */

@@ -46,6 +46,7 @@
 | hall k / wall / roof / tower (level 1) | 8.5 / 11 / 9 / +10 | px | — |
 | hall tiers top (to the flag) | 29 / 45 / 58 / 73 / 101 | px | levels 0–4 |
 | art tier by town level | 0 (levels 0–1) / 1 (level 2) / 2 (levels 3–4) | tier | บ้าน ตลาด คลังสินค้า โบสถ์ เปลี่ยนแบบพร้อมกันทั้งเมือง ดูออกไหมว่าเมืองโตขึ้น |
+| camp wall height: palisade / stone (+ merlons) | 11 / 8 (+2.5) | px | บังทหารในป้อมมากไปไหม |
 | wall k / height / gate height | 8 / 13 / 17 | px | กำแพงบังชาวบ้านที่เดินอยู่ข้างหลังมากไปไหม |
 | pen k / post height | 8 / 5 | px | รั้วบังสัตว์ในคอกมากไปไหม |
 | outline darken | 0.55 | × | — |
@@ -56,6 +57,7 @@
 - ธงศาลากลางยังไม่เปลี่ยนตามสีประจำเมือง
 
 ## History
+- 2026-12-13: barracks by town tier: tents (village, town); a palisade of sharpened stakes with timber barrack huts (city); a crenellated stone wall with an arched gate, two-storey stone barracks and a drill yard with a pell and an archery butt (capital, kingdom). Barracks line the back and side walls, the parade ground inside the gate stays open. Fences come from the pen painter (`FENCE` styles pen, palisade, stone); pens and camps are drawn up to 6×6.
 - 2026-12-13: houses, market, storehouse and church get finer designs as the town grows (tiers.js, by town level, no cost): tier 1 timber-framed houses with a jettied upper floor and clay tiles, a timber market hall, a barn with a hoist; tier 2 three-storey houses with slate and dormers, a stone arcade market with a cupola, a buttressed warehouse, a church with pinnacles and a rose window. A dust poof marks each rebuild.
 - 2026-12-13: rice paddy (flooded basins, bunds, rice rows), drawn flat like a farm; preview on a river with `RIVER=1 npm run buildings:render`.
 - 2026-12-13: harbor (boathouse), shipyard (crane, slipway, hull frame) and a pier on the dock tile; ships are in `src/art/ships.js` ([navy](../navy/design.md)).

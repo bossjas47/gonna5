@@ -18,7 +18,7 @@ import { seasonOf, weatherToday, seasonStats } from '../rules/seasons.js';
 import { lookKey } from '../terrain/shader.js';
 import { torchSpots } from '../art/torches.js';
 import { makeProps, VARIANTS, snowCap } from '../terrain/props.js';
-import { makeBuildings, makePens, penKey, HOUSE_VARIANTS, CROP_STAGES } from '../art/buildings.js';
+import { makeBuildings, makePens, penKey, campKey, HOUSE_VARIANTS, CROP_STAGES } from '../art/buildings.js';
 import { tierOf, TIERED } from '../art/tiers.js';
 import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
 import { isYoungAnimal } from '../rules/animals.js';
@@ -310,17 +310,22 @@ export default class PlayScene extends Phaser.Scene {
     }
   }
 
+  /** The art tier of the town that owns building b (the player's own have no cityId). */
+  tierOfOwner(b) {
+    return tierOf((b.cityId != null ? this.world.cities.find((c) => c.id === b.cityId) : this.me)?.level ?? 0);
+  }
+
   /** Texture key for a building: a house picks one of its variants, a site shows its build stage. */
   buildingKey(b) {
     const def = BUILDINGS[b.type];
     if (b.type === 'pen') return `b-${penKey(b.w, b.h, !b.done, 'back')}`;
-    if (b.type === 'barracks') return `barracks-${b.x},${b.y},${b.w}x${b.h}-${b.done ? 'done' : this.siteStage(b)}`;
+    if (b.type === 'barracks') return `barracks-${b.x},${b.y},${b.w}x${b.h}-${b.done ? 'done' : this.siteStage(b)}-t${this.tierOfOwner(b)}`; // tents, a palisade, a stone fort
     if (def.wall) {
       if (!b.done) return `b-wallsite${b.dir ?? 'x'}`;
       return b.type === 'tower' ? 'b-tower' : `b-${b.type}${b.dir ?? 'x'}`;
     }
     if (!b.done) return `b-site${this.siteStage(b)}`;
-    const tier = TIERED.has(b.type) ? tierOf((b.cityId != null ? this.world.cities.find((c) => c.id === b.cityId) : this.me)?.level ?? 0) : 0; // finer with the town's level
+    const tier = TIERED.has(b.type) ? this.tierOfOwner(b) : 0; // finer with the town's level
     if (b.type === 'house') return `b-house${((b.x * 31 + b.y * 17) >>> 0) % HOUSE_VARIANTS}${tier ? `-${tier}` : ''}`;
     if (tier) return `b-${b.type}-${tier}`;
     if (b.type === 'farm' || b.type === 'paddy') return `b-${b.type}${this.cropStage(b)}`;
@@ -363,20 +368,33 @@ export default class PlayScene extends Phaser.Scene {
 
   /** A barracks: one sprite per tile (tents, and the yard with the flag on the front tile), each at its own depth. */
   barracksSprites(b, tag) {
+    const tier = +tag.at(-1);
+    const style = b.done && tier ? ['', 'palisade', 'stone'][tier] : '';
+    const first = style ? this.fenceSprites(b, `b-${campKey(b.w, b.h, style, 'back')}`) : null; // the camp wall
     const list = [];
     for (let j = 0; j < b.h; j++) {
       for (let i = 0; i < b.w; i++) {
         const x = b.x + i, y = b.y + j;
-        const key = !b.done ? `b-site${this.siteStage(b)}` : i === b.w - 1 && j === b.h - 1 ? 'b-yard' : `b-tent${(x + y) % 2}`;
+        let key;
+        if (!b.done) key = `b-site${this.siteStage(b)}`;
+        else if (!tier) key = i === b.w - 1 && j === b.h - 1 ? 'b-yard' : `b-tent${(x + y) % 2}`;
+        else { // a fort: barracks along the back and side walls, an open parade ground inside the gate, the drill yard in its middle
+          const mid = i === Math.floor(b.w / 2) && j === Math.floor(b.h / 2);
+          const wall = j === 0 || i === 0 || i === b.w - 1;
+          if (mid) key = tier === 2 ? 'b-drill' : 'b-yard';
+          else if (wall && j < b.h - 1) key = `b-${tier === 1 ? 'hut' : 'keep'}${(x + y) % 2}`;
+          else if (tier === 2 && i === b.w - 1 && j === b.h - 1) key = 'b-yard'; // the rack and the banner by the gate
+          else continue;
+        }
         const p = tileToWorld(x + 0.5, y + 0.5);
         const [ox, oy] = this.artOrigin[key];
         list.push(this.add.image(p.x, p.y, key).setOrigin(ox, oy).setDepth(isoDepth(x + 0.5, y + 0.5)));
       }
     }
-    const first = list.shift();
-    first.fronts = list;
-    first.tag = tag;
-    return first;
+    const head = first ?? list.shift();
+    head.fronts = [...(head.fronts ?? []), ...list];
+    head.tag = tag;
+    return head;
   }
 
   /** Trees, rocks and berry bushes standing on tile (x, y). Forest tiles get one or two trees. */
@@ -527,6 +545,11 @@ export default class PlayScene extends Phaser.Scene {
    * each drawn at that tile's depth so animals inside stand behind it and people outside in front of it.
    */
   penSprites(b, key) {
+    return this.fenceSprites(b, key);
+  }
+
+  /** A fenced w x h area: the back layer flat under everything, the front fence cut into one strip per edge tile for depth. */
+  fenceSprites(b, key) {
     const c = tileToWorld(b.x + b.w / 2, b.y + b.h / 2);
     const [ox, oy] = this.artOrigin[key];
     const back = this.add.image(c.x, c.y, key).setOrigin(ox, oy).setDepth(GROUND_DEPTH + 2e5);

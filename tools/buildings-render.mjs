@@ -8,7 +8,7 @@ import { generateMap, T, idx } from '../src/rules/mapgen.js';
 import { tileToWorld } from '../src/rules/iso.js';
 import { prepare } from '../src/terrain/shader.js';
 import { bakeRect } from '../src/terrain/bake.js';
-import { makeBuildings } from '../src/art/buildings.js';
+import { makeBuildings, makePens, campKey } from '../src/art/buildings.js';
 
 const seed = Number(process.argv[2] ?? 4);
 const map = generateMap({ seed });
@@ -22,7 +22,7 @@ if (process.env.NAVY) {
   for (let y = 0; y < map.h; y++) map.tile[idx(map, 12, y)] = T.SAND;
 }
 const ctx = prepare(map);
-const b = makeBuildings();
+const b = { ...makeBuildings(), ...(process.env.CAMP ? makePens() : {}) };
 const layout = [['hall1', 10, 10], ['house0', 8, 12], ['house1', 12, 8], ['house2', 13, 11], ['market', 10, 13], ['farm', 7, 9], ['storehouse', 12, 15], ['farm', 8, 8], ['site0', 13, 14], ['site1', 14, 13], ['site2', 15, 12]];
 if (process.env.WALL) {
   // WALL=1: a small walled yard with a church: towers on the corners, a gate on each side, two sites
@@ -63,6 +63,24 @@ if (process.env.TIERS) {
   const kinds = ['house0', 'house1', 'house2', 'market', 'storehouse', 'church'];
   for (let t = 0; t < 3; t++) kinds.forEach((kd, i) => layout.push([t ? `${kd}-${t}` : kd, 5 + i * 2 + t * 3, 15 - i * 2 + t * 3]));
 }
+if (process.env.CAMP) {
+  // CAMP=1: a 4x4 barracks at each art tier: tents; a palisade with timber huts; a stone wall with stone barracks and a drill yard
+  layout.length = 0;
+  [[4, 15, 0], [9, 10, 1], [14, 5, 2]].forEach(([bx, by, t]) => {
+    const n = 4, style = ['', 'palisade', 'stone'][t];
+    if (t) layout.push([campKey(n, n, style, 'back'), bx + n / 2 - 0.5, by + n / 2 - 0.5, -1e3]);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = bx + i, y = by + j;
+      if (!t) { layout.push([i === n - 1 && j === n - 1 ? 'yard' : `tent${(x + y) % 2}`, x, y]); continue; }
+      // as PlayScene.barracksSprites: barracks along the back and side walls, the parade ground open, the drill yard in the middle
+      const mid = i === Math.floor(n / 2) && j === Math.floor(n / 2);
+      if (mid) layout.push([t === 2 ? 'drill' : 'yard', x, y]);
+      else if ((j === 0 || i === 0 || i === n - 1) && j < n - 1) layout.push([`${t === 1 ? 'hut' : 'keep'}${(x + y) % 2}`, x, y]);
+      else if (t === 2 && i === n - 1 && j === n - 1) layout.push(['yard', x, y]);
+    }
+    if (t) layout.push([campKey(n, n, style, 'front'), bx + n / 2 - 0.5, by + n / 2 - 0.5, 1e3]);
+  });
+}
 if (process.env.RIVER) {
   layout.length = 0;
   layout.push(['paddy', 12, 8], ['paddy', 12, 10], ['paddy', 11, 9], ['farm', 9, 9], ['house0', 10, 11], ['paddy', 15, 12]);
@@ -70,7 +88,7 @@ if (process.env.RIVER) {
 const rect = process.env.CROP ? JSON.parse(process.env.CROP) : { x: -150, y: 110, w: 300, h: 190 };
 const rgba = bakeRect(ctx, rect);
 // draw back-to-front by tile depth (ties: left to right)
-layout.sort((a, c) => a[1] + a[2] - (c[1] + c[2]) || a[1] - c[1]);
+layout.sort((a, c) => (a[3] ?? a[1] + a[2]) - (c[3] ?? c[1] + c[2]) || a[1] - c[1]);
 for (const [key, tx, ty] of layout) {
   const s = b[key];
   const p = tileToWorld(tx + 0.5, ty + 0.5);

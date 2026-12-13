@@ -24,7 +24,7 @@ export const ANIMAL = {
   wildRange: 60, // on a continent map, herds start within this many tiles of a town
   returnChance: 0.15, // a day's chance that a kind gone from the wild wanders back in as one new herd
   // pens are pastures outside the city's widest wall ring, PEN_RING tiles from the hall, so they never take house land
-  pen: { size: 2, max: 4, perTile: 2, cost: { wood: 30 }, buildTime: 10, growCost: 6, minPop: 8, reach: 22, ring: [12, 18] },
+  pen: { size: 2, max: 4, maxByLevel: [3, 4, 5, 6, 6], perTile: 2, cost: { wood: 30 }, buildTime: 10, growCost: 6, minPop: 8, reach: 22, ring: [12, 18] },
   herders: 12, // at most 1 + pop / 12 herders, and as many hunters per HUNTERS
   hunters: 15,
   huntKeep: 3, // hunters leave the last few of each wild kind
@@ -482,17 +482,21 @@ export function findPenSpot(world, city) {
   return null;
 }
 
+/** The widest a pen may grow in this town: bigger as the town grows. */
+export const penMax = (city) => ANIMAL.pen.maxByLevel[city.level] ?? ANIMAL.pen.max;
+
 /** A pen that is nearly full grows by a row or a column (east, south, west, north), paid in wood. */
 export function growPens(world, city) {
+  const max = penMax(city);
   for (const b of pensOf(city)) {
     if (!b.done) continue;
     if (penned(world, b).length < penCap(b) - 1) continue;
     const options = [];
-    if (b.w < ANIMAL.pen.max) {
+    if (b.w < max) {
       options.push({ x: b.x, w: b.w + 1, tiles: Array.from({ length: b.h }, (_, j) => [b.x + b.w, b.y + j]) });
       options.push({ x: b.x - 1, w: b.w + 1, tiles: Array.from({ length: b.h }, (_, j) => [b.x - 1, b.y + j]) });
     }
-    if (b.h < ANIMAL.pen.max) {
+    if (b.h < max) {
       options.push({ y: b.y, h: b.h + 1, tiles: Array.from({ length: b.w }, (_, i) => [b.x + i, b.y + b.h]) });
       options.push({ y: b.y - 1, h: b.h + 1, tiles: Array.from({ length: b.w }, (_, i) => [b.x + i, b.y - 1]) });
     }

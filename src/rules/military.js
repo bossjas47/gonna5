@@ -40,7 +40,7 @@ export const ARMY = {
   unrest: 3, // happiness lost per conscript, halving every day
   broke: 15, // happiness lost on a day the upkeep could not be paid in full
   desertAfter: 2, // unpaid days before soldiers start to desert (one a day)
-  barracks: { size: 2, max: 4, perTile: 3, cost: { wood: 40, stone: 20, gold: 20 }, buildTime: 18, growCost: { wood: 8, stone: 4 }, perLevel: [1, 2, 4, 6, 8], ring: [12, 16], ringOut: [2, 6] }, // RING: tiles from the hall; a town wider than that, RINGOUT past its radius
+  barracks: { size: 2, max: 4, maxByLevel: [3, 4, 5, 6, 6], perTile: 3, cost: { wood: 40, stone: 20, gold: 20 }, buildTime: 18, growCost: { wood: 8, stone: 4 }, perLevel: [1, 2, 4, 6, 8], ring: [12, 16], ringOut: [2, 6] }, // RING: tiles from the hall; a town wider than that, RINGOUT past its radius
   guardSpread: 2, // soldiers holding the barracks stand within this many tiles of it
   scatter: [3, 5, 8], // radius choices for a scattered patrol (tiles)
   wait: [2, 5], // seconds a soldier holds a spot before the next
@@ -351,14 +351,16 @@ function findBarracksSpot(world, city) {
 
 /** Beds the city will have once every barracks (built or going up) is done. */
 const plannedBeds = (city) => barracksOf(city).reduce((n, b) => n + barracksCap(b), 0);
-const canGrow = (b) => b.done && !b.full && (b.w < ARMY.barracks.max || b.h < ARMY.barracks.max);
+/** The widest a barracks may grow in this town: a camp of tents becomes a fort as the town grows. */
+export const barracksMax = (city) => ARMY.barracks.maxByLevel[city.level] ?? ARMY.barracks.max;
+const canGrow = (city, b) => b.done && !b.full && (b.w < barracksMax(city) || b.h < barracksMax(city));
 
 /** The army wants more beds than there will be, and no barracks can grow: plan a new one. */
 export function wantBarracks(world, city) {
   const A = armyOf(city);
   if (A.target <= plannedBeds(city)) return false;
   const all = barracksOf(city);
-  if (all.some((b) => !b.done || canGrow(b))) return false;
+  if (all.some((b) => !b.done || canGrow(city, b))) return false;
   return all.length < maxBarracks(city);
 }
 
@@ -378,13 +380,14 @@ export function growBarracks(world, city) {
   if (A.target <= plannedBeds(city)) return;
   const G = ARMY.barracks.growCost;
   for (const b of barracksOf(city)) {
-    if (!canGrow(b)) continue;
+    if (!canGrow(city, b)) continue;
+    const max = barracksMax(city);
     const options = [];
-    if (b.w < ARMY.barracks.max) {
+    if (b.w < max) {
       options.push({ x: b.x, w: b.w + 1, tiles: Array.from({ length: b.h }, (_, j) => [b.x + b.w, b.y + j]) });
       options.push({ x: b.x - 1, w: b.w + 1, tiles: Array.from({ length: b.h }, (_, j) => [b.x - 1, b.y + j]) });
     }
-    if (b.h < ARMY.barracks.max) {
+    if (b.h < max) {
       options.push({ y: b.y, h: b.h + 1, tiles: Array.from({ length: b.w }, (_, i) => [b.x + i, b.y + b.h]) });
       options.push({ y: b.y - 1, h: b.h + 1, tiles: Array.from({ length: b.w }, (_, i) => [b.x + i, b.y - 1]) });
     }

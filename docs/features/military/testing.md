@@ -2,6 +2,7 @@
 
 **Updated:** 2026-12-13 · [Design](design.md) · [Implementation](implementation.md)
 
+- [x] ค่ายทหารและคอกขยายได้ใหญ่ขึ้นตามขั้นเมือง 3/4/5/6/6 (`tests/military.test.js` "pens and barracks may grow bigger as the town grows": ตรวจตาราง; หน้าตาป้อมตรวจจากภาพ Playwright seed 3 ระดับ 2 และ 4)
 - [x] ตารางค่าบำรุงรวมค่าจ้างทหาร (rule 7) (`tests/military.test.js` "every building has a daily gold upkeep; soldiers draw wages")
 - [x] ทองไม่พอจ่ายแล้วเมืองขาดทุนและไม่วางอาคารใหม่ (rule 7) (`tests/military.test.js` "short of gold for the upkeep…"; ความสุขลดถูกตรวจแบบหลวม ๆ)
 - [x] seed 2 สร้างโรงหลอมแร่และโรงตีเหล็ก และมีเครื่องมือภายในวันที่ 14 (rule 3–5) (`tests/military.test.js` "miners dig ore from the veins…")

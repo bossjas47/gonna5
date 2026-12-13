@@ -66,7 +66,7 @@ Phaser 4.3 changelog before relying on it.
   (PNGs in `records/terrain/`), then look and refine before touching the game.
 - `src/art/buildings.js` — buildings painted with pixelfx as iso pixel shaders (faces mapped back to u/v/z,
   per-face textures); the town hall per town level (5 tiers, each taller) is `src/art/castle.js`. Houses, market, storehouse and church get finer art with town level (`src/art/tiers.js`, `tierOf`; shared ray-traced parts in `src/art/solids.js`).
-  Preview on terrain: `npm run buildings:render` (`HALLS=1` for the hall tiers; `TIERS=1` for the building tiers; `ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
+  Preview on terrain: `npm run buildings:render` (`HALLS=1` for the hall tiers; `TIERS=1` for the building tiers; `CAMP=1` for the barracks tiers (tents, palisade fort, stone fort); `ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
 - `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
   Sheets of 2 views x 15 frames (idle, walk x4, work x2, carry x4, swim x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
   (`VARIANTS='0,3' ZOOM=8`; `KINGS=1` for the 7 race kings: `makeKings`, `kingPortrait`).

@@ -279,6 +279,68 @@ export function makeTiers(kit) {
     return render(60, top + 26, cx, cy, k, parts, [cross(k, cx, cy, big ? 0.71 : 0.71, 0, top, 6)]);
   }
 
+  // ------------------------------------------------------------ barracks (one tile each, inside the camp wall)
+
+  function hut(seed, alongV) { // tier 1: a timber barrack hut on a stone footing, shingled, a shuttered window
+    const k = 7, F = 2, W = 7, R = 7, e = 0.62, L = 0.82;
+    const wall = dressed(k, seed, [
+      { face: 'l', kind: 'plank', t: alongV ? 4.2 : 6.5, z: -F, w: 2.8, h: 6 },
+      { face: alongV ? 'r' : 'l', kind: 'square', t: alongV ? 6 : 2.6, z: 3.2, w: 1.8, h: 2, shutters: C.board },
+      { face: 'r', kind: 'square', t: 2.8, z: 3.2, w: 1.8, h: 2, shutters: C.board },
+    ], boards(seed));
+    const [u0, u1, v0, v1] = alongV ? [-e, e, -L, L] : [-L, L, -e, e];
+    const parts = [
+      box(k, { u0, u1, v0, v1, z1: F, wall: stone(k, seed + 1) }),
+      box(k, { u0, u1, v0, v1, z0: F, z1: F + W, wall, top: timberTop }),
+      alongV
+        ? gable(k, { axis: 'v', v0: v0 - 0.1, v1: v1 + 0.1, uc: 0, ue: e + 0.14, H: F + W - 0.5, R, tex: shingle(k, seed + 2), vEnd: v1, wu: e, end: (x, y, t, z) => boards(seed + 3)(x, y, t, z, -0.3) })
+        : gable(k, { u0: u0 - 0.1, u1: u1 + 0.1, vc: 0, ve: e + 0.14, H: F + W - 0.5, R, tex: shingle(k, seed + 2), uEnd: u1, wv: e, end: (x, y, t, z) => boards(seed + 3)(x, y, t, z, -0.3) }),
+      cyl(k, { uc: alongV ? 0.8 : 0.35, vc: alongV ? 0.35 : 0.8, r: 0.12, z1: 2.6, wall: (x, y, t, z, lit) => (Math.abs(z - 0.7) < 0.35 || Math.abs(z - 2) < 0.35 ? C.iron[1] : dq(C.timber, 0.55 + lit, x, y)) }), // a water butt
+    ];
+    const top = F + W + R;
+    return render(40, top + 16, 19, top + 5, k, parts);
+  }
+
+  function keep(seed, alongV) { // tier 2: a two-storey stone barrack, slit windows, a slate roof, a lit door
+    const k = 7, W = 13, R = 7, e = 0.64, L = 0.84;
+    const wall = stone(k, seed, [
+      { face: 'l', kind: 'door', t: alongV ? 4.4 : 7, z: 0, w: 3, h: 4.8 },
+      { face: 'l', kind: 'slit', t: alongV ? 2 : 3, z: 8, h: 2.6 },
+      { face: 'l', kind: 'slit', t: alongV ? 7 : 10.5, z: 8, h: 2.6 },
+      { face: 'r', kind: 'slit', t: alongV ? 6 : 4.4, z: 8, h: 2.6 },
+      { face: 'r', kind: 'window', t: alongV ? 6 : 4.4, z: 2.6, w: 1.8, h: 2.6 },
+      { face: 'l', kind: 'beam', z: 6.2, h: 0.7 },
+      { face: 'r', kind: 'beam', z: 6.2, h: 0.7 },
+    ], 0.02);
+    const [u0, u1, v0, v1] = alongV ? [-e, e, -L, L] : [-L, L, -e, e];
+    const end = (x, y, t, z) => kit.ashlar(x, y, t / k - 1, z, k, seed, -0.35);
+    const parts = [
+      box(k, { u0, u1, v0, v1, z1: W, wall }),
+      alongV
+        ? gable(k, { axis: 'v', v0: v0 - 0.08, v1: v1 + 0.08, uc: 0, ue: e + 0.12, H: W - 0.5, R, tex: slates(k, seed + 2), vEnd: v1, wu: e, end })
+        : gable(k, { u0: u0 - 0.08, u1: u1 + 0.08, vc: 0, ve: e + 0.12, H: W - 0.5, R, tex: slates(k, seed + 2), uEnd: u1, wv: e, end }),
+    ];
+    const top = W + R;
+    return render(40, top + 16, 19, top + 5, k, parts);
+  }
+
+  /** The drill yard of a fort: a straw-man pell and an archery butt beside the flag. */
+  function drill(seed) {
+    const k = 7;
+    const post = (u, v, h) => box(k, { u0: u - 0.06, u1: u + 0.06, v0: v - 0.06, v1: v + 0.06, z1: h, wall: (x, y, t, z, lit) => dq(C.timber, 0.45 + lit * 0.5, x, y) });
+    const straw = (x, y, t, z, lit) => dq(C.thatch, 0.55 + lit * 0.4 + noise2(t, z * 2, seed) * 0.2, x, y);
+    const parts = [
+      post(0.35, -0.3, 6), box(k, { u0: 0.22, u1: 0.48, v0: -0.4, v1: -0.2, z0: 3, z1: 6.5, wall: straw }), // a pell
+      box(k, { u0: 0.12, u1: 0.58, v0: -0.33, v1: -0.27, z0: 5, z1: 5.6, wall: straw }),
+      cyl(k, { uc: -0.3, vc: 0.45, r: 0.3, z0: 0, z1: 0.5, wall: (x, y, t, z) => dq(C.board, 0.4, x, y) }),
+      box(k, { u0: -0.5, u1: -0.1, v0: 0.35, v1: 0.5, z1: 5, wall: (x, y, t, z, lit) => { // an archery butt
+        const d = Math.hypot(t - 1.4, z - 3);
+        return d < 0.7 ? dq(C.cloth, 0.8, x, y) : d < 1.4 ? dq(C.daub, 0.8, x, y) : d < 2 ? dq(C.cloth, 0.55, x, y) : straw(x, y, t, z, lit);
+      } }),
+    ];
+    return render(40, 36, 19, 26, k, parts, [flag(k, 19, 26, -0.4, -0.4, 0, 19, C.cloth, true)]);
+  }
+
   const out = {};
   for (let v = 0; v < 3; v++) for (const t of [1, 2]) out[`house${v}-${t}`] = house([3, 17, 41][v] + t * 101, t);
   out['market-1'] = marketHall(9);
@@ -287,6 +349,11 @@ export function makeTiers(kit) {
   out['storehouse-2'] = warehouse(29);
   out['church-1'] = church(31, 1);
   out['church-2'] = church(31, 2);
+  for (const v of [0, 1]) {
+    out[`hut${v}`] = hut(53 + v * 5, !!v);
+    out[`keep${v}`] = keep(59 + v * 5, !!v);
+  }
+  out.drill = drill(71);
   return out;
 }
 
