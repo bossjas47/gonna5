@@ -16,6 +16,7 @@
 - [x] คลังเต็มแล้วเมืองวางแผนและสร้างคลังสินค้าเสร็จภายใน 2 วัน และ cap เพิ่ม 100 ต่อหลัง (rule 5, 8) (`tests/city.test.js` "a full store makes the city build a storehouse…")
 - [x] จำนวนคลังสินค้าไม่เกินสูงสุดของระดับ ตลอด 20 วัน (rule 8) (`tests/city.test.js` "storehouses stop at the per-level limit")
 - [x] กำแพงเมือง seed 1: วงเมืองสร้างครบ มีประตู 4 บาน หอคอยเฉพาะที่มุม ไม่มีใครยืนในกำแพงตลอด 30 วัน เลื่อนเป็นนครแล้ววงเก่าหายไป วงใหม่ที่รัศมี 10 มีเฉพาะประตูที่เดินผ่านได้ (rule 12) (`tests/city.test.js` "the town walls itself in…")
+- [x] กำแพงไม่ขังใคร: seed 5 (มีช่องระหว่างหินกับวงกำแพง) 20 วัน ทุกคนเดินกลับศาลากลางได้ (rule 12) (`tests/city.test.js` "the wall never shuts people off…")
 - [x] ประตูและอาคารที่เดินผ่านได้: เทสต์ "buildings are solid…" ยอมให้ยืนบนประตูเท่านั้น (rule 3) (`tests/city.test.js` "buildings are solid…")
 - [x] โบสถ์หินสร้างแค่ 1 แห่งภายในวันที่ 16 (rule 13) (`tests/city.test.js` "a stone church goes up…")
 - [ ] ผลความสุข +10 ของโบสถ์ — ยังไม่มีเทสต์แยก

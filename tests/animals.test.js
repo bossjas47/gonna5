@@ -73,7 +73,9 @@ test('at day end grown animals in a pen give milk or wool, and pairs have young'
   const others = w.animals.filter((a) => a.penId === pen.id).length;
   w.animalRng.next = () => 0; // every pair breeds
   animalsEndOfDay(w);
-  assert.equal(c.today.gain[kind], per * adults, `${kind} from ${adults} grown ${pen.species}`);
+  const market = c.buildings.some((b) => b.type === 'market' && b.done);
+  const want = kind === 'gold' && !market ? 0 : per * adults; // wool only sells at a market
+  assert.equal(c.today.gain[kind], want, `${kind} from ${adults} grown ${pen.species}`);
   const now = inPen(w, pen);
   assert.ok(now.length <= penCap(pen));
   if (others < penCap(pen) - 1) assert.ok(now.some((a) => a.ageDays === 0), 'young born');
@@ -146,8 +148,24 @@ test('a villager with a long way to go rides a horse from the stable, faster, an
   assert.ok(moved > 2 * 1.2, `rode ${moved.toFixed(2)} tiles in a second`);
   for (let t = 0; t < DAY && rode.v.horse; t += TICK) stepWorld(w, TICK);
   assert.equal(rode.v.horse, 0, 'got off again');
-  assert.ok(['penned', 'ridden'].includes(rode.h.state));
   assert.equal(rode.h.penId, horsePen.id);
+  // let go, it walks home on its own: never a jump, and it ends up in the pen
+  let jump = 0, steps = 0, last = [rode.h.x, rode.h.y];
+  for (let t = 0; t < DAY && rode.h.state === 'returning'; t += TICK) {
+    stepWorld(w, TICK);
+    if (rode.h.state === 'returning') {
+      jump = Math.max(jump, Math.hypot(rode.h.x - last[0], rode.h.y - last[1]));
+      steps++;
+    }
+    last = [rode.h.x, rode.h.y];
+  }
+  assert.ok(jump <= ANIMAL.ride.back * TICK + 1e-6, `walked, no jumps (${jump.toFixed(2)})`);
+  assert.ok(['penned', 'ridden'].includes(rode.h.state), `back: ${rode.h.state}`);
+  if (rode.h.state === 'penned') {
+    const p = horsePen;
+    assert.ok(rode.h.x >= p.x && rode.h.x <= p.x + p.w && rode.h.y >= p.y && rode.h.y <= p.y + p.h);
+  }
+  assert.ok(steps > 0, 'it walked for a while');
 });
 
 test('cityStats reports pens and wild animals nearby', () => {

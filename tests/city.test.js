@@ -324,3 +324,18 @@ test('foresters plant just outside the territory when the trees nearby run low',
     assert.ok(d > r + 1 && d <= r + FOREST.plantBand, `planted at ring ${d}`);
   }
 });
+
+test('the wall never shuts people off from the hall (seed 5 has a pocket between rocks and the ring)', () => {
+  const w = createWorld({ seed: 5 });
+  const c = w.cities[0];
+  const h = c.hall;
+  for (let d = 1; d <= 20; d++) {
+    for (let t = 0; t < DAY; t += TICK) stepWorld(w, TICK);
+    for (const v of w.villagers) {
+      if (v.phase === 'sleep') continue;
+      const home = bfs(w, Math.floor(v.x), Math.floor(v.y), (x, y) => Math.abs(x - h.x) <= 1 && Math.abs(y - h.y) <= 1, 400);
+      assert.ok(home, `day ${d}: ${v.name} at ${Math.floor(v.x) - h.x},${Math.floor(v.y) - h.y} cannot get back to the hall`);
+    }
+  }
+  assert.ok(c.level >= 1 && c.buildings.some((b) => b.type === 'wall'), 'the wall went up');
+});

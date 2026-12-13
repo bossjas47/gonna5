@@ -166,7 +166,7 @@ function leader(s) {
 const KINDS = [
   ['cow', 'วัว', 'ให้นมเป็นอาหารทุกวัน'],
   ['horse', 'ม้า', 'ให้ชาวบ้านขี่ไปทำงานไกล'],
-  ['sheep', 'แกะ', 'ให้ขนแกะขายเป็นทองทุกวัน'],
+  ['sheep', 'แกะ', 'ให้ขนแกะ ขายที่ตลาดได้ทองทุกวัน'],
   ['goat', 'แพะ', 'ให้นมเป็นอาหารทุกวัน'],
   ['pig', 'หมู', 'ออกลูกครอกละ 2 ตัว'],
   ['bear', 'หมี', 'ดุร้าย ทำร้ายคนที่เข้าใกล้'],
@@ -182,7 +182,7 @@ function animals(s) {
             p.species,
             p.done ? `${p.adults + p.young}/${p.cap}` : '—',
             p.done
-              ? `${p.name} ${p.size} · โต ${p.adults} · ลูก ${p.young}${p.ridden ? ` · ถูกขี่ออกไป ${p.ridden}` : ''} · ${KIND[p.species].d}`
+              ? `${p.name} ${p.size} · โต ${p.adults} · ลูก ${p.young}${p.ridden ? ` · ออกไปข้างนอก ${p.ridden}` : ''} · ${KIND[p.species].d}`
               : `${p.name} (กำลังสร้าง)`,
           ),
         )

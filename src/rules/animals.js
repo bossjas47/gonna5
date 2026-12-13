@@ -7,7 +7,7 @@ import { Rng } from './rng.js';
 export const SPECIES = {
   cow: { name: 'วัว', young: 'ลูกวัว', tame: true, hp: 8, speed: 0.55, meat: 20, product: { food: 3 }, breed: 0.3, litter: 1, herds: 2, herdSize: 3, habitat: 'grass' },
   horse: { name: 'ม้า', young: 'ลูกม้า', tame: true, ride: true, hp: 8, speed: 0.9, meat: 15, product: {}, breed: 0.25, litter: 1, herds: 1, herdSize: 4, habitat: 'grass' },
-  sheep: { name: 'แกะ', young: 'ลูกแกะ', tame: true, hp: 5, speed: 0.5, meat: 10, product: { gold: 3 }, breed: 0.4, litter: 1, herds: 2, herdSize: 4, habitat: 'grass' },
+  sheep: { name: 'แกะ', young: 'ลูกแกะ', tame: true, hp: 5, speed: 0.5, meat: 10, product: { gold: 1 }, breed: 0.4, litter: 1, herds: 2, herdSize: 4, habitat: 'grass' },
   goat: { name: 'แพะ', young: 'ลูกแพะ', tame: true, hp: 5, speed: 0.6, meat: 10, product: { food: 2 }, breed: 0.4, litter: 1, herds: 2, herdSize: 3, habitat: 'rock' },
   pig: { name: 'หมู', young: 'ลูกหมู', tame: true, hp: 6, speed: 0.5, meat: 15, product: {}, breed: 0.5, litter: 2, herds: 2, herdSize: 3, habitat: 'forest' },
   bear: { name: 'หมี', young: 'ลูกหมี', tame: false, hostile: true, hp: 16, speed: 0.5, chase: 1.6, meat: 30, product: {}, breed: 0.15, litter: 1, herds: 2, herdSize: 1, habitat: 'forest' },
@@ -26,7 +26,7 @@ export const ANIMAL = {
   huntKeep: 3, // hunters leave the last few of each wild kind
   hit: 4, // a hunter's spear, every HIT_EVERY seconds
   hitEvery: 1,
-  ride: { minPath: 12, speed: 1.8 },
+  ride: { minPath: 12, speed: 1.8, back: 1.2, reach: 200, wait: 2, tries: 10 }, // a horse let go trots home at BACK tiles/s
   bear: { sense: 3, hit: 2, every: 1.5, giveUp: 10, leash: 8, threat: 4, posse: 3, retreat: 3 }, // hunters back off at RETREAT hp
   regen: 10, // seconds per hit point a villager heals
 };
@@ -45,7 +45,8 @@ export const penCap = (b) => b.w * b.h * ANIMAL.pen.perTile;
 export const penName = (species) => `คอก${SPECIES[species].name}`;
 const inRect = (b, x, y) => x >= b.x && y >= b.y && x < b.x + (b.w ?? 1) && y < b.y + (b.h ?? 1);
 const pensOf = (city) => city.buildings.filter((b) => b.type === 'pen');
-const penned = (world, b) => world.animals.filter((a) => a.penId === b.id && (a.state === 'penned' || a.state === 'ridden'));
+const OUT = new Set(['penned', 'ridden', 'returning']); // a pen's own animals, in it or out on loan
+const penned = (world, b) => world.animals.filter((a) => a.penId === b.id && OUT.has(a.state));
 
 // ---------------------------------------------------------------- world setup
 
@@ -362,6 +363,16 @@ export function stepAnimals(world, dt) {
       if (!v || v.horse !== a.id) { returnHorse(world, a); continue; }
       a.x = v.x;
       a.y = v.y;
+    } else if (a.state === 'returning') {
+      const pen = findPen(world, a.penId);
+      if (!pen) { goWild(a); continue; }
+      if (a.path.length && !K.isWalkable(world, ...a.path[0])) a.path = []; // something was built in the way
+      if (a.path.length) { walkPath(a, ANIMAL.ride.back, dt); continue; }
+      a.waitT -= dt;
+      if (a.waitT > 0) continue; // boxed in (a wall going up): wait and look again
+      const r = pathHome(world, a, pen);
+      if (r === 'near' || (r === 'none' && a.tries >= ANIMAL.ride.tries)) putInPen(world, a, pen); // home, or let in at last
+      else if (r === 'none') a.waitT = ANIMAL.ride.wait;
     } else if (a.state === 'penned') {
       const pen = findPen(world, a.penId);
       if (!pen) { goWild(a); continue; }
@@ -590,7 +601,7 @@ export function workOnAnimal(world, city, v, dt, speed) {
   if (v.workT > 0) return null;
   if (v.job === 'herd') {
     const pen = findPen(world, v.pen);
-    const found = pen && K.bfs(world, Math.floor(v.x), Math.floor(v.y), (x, y) => inRect(pen, x, y), 80);
+    const found = pen && K.bfs(world, Math.floor(v.x), Math.floor(v.y), (x, y) => inRect(pen, x, y), ANIMAL.ride.reach); // round the wall to a gate can be long
     if (!found) return 'lost';
     a.state = 'led';
     a.leaderId = v.id;
@@ -644,10 +655,28 @@ export function maybeRide(world, city, v) {
   v.horse = h.id;
 }
 
+/** A horse let go walks back to its pen on its own; it counts as the pen's and nobody can ride it meanwhile. */
 function returnHorse(world, h) {
   const pen = findPen(world, h.penId);
-  if (pen) putInPen(world, h, pen);
-  else goWild(h);
+  if (!pen) return goWild(h);
+  h.state = 'returning';
+  h.leaderId = 0;
+  h.path = [];
+  h.tries = 0;
+  h.waitT = 0;
+  if (pathHome(world, h, pen) === 'near') putInPen(world, h, pen);
+  else if (!h.path.length) h.waitT = ANIMAL.ride.wait;
+}
+
+/** Path to the tile beside the pen: 'near' (it is there), 'path' (set), or 'none' (no way right now). */
+function pathHome(world, h, pen) {
+  const [sx, sy] = tileOf(h);
+  if (Math.max(pen.x - sx, sx - (pen.x + pen.w - 1), pen.y - sy, sy - (pen.y + pen.h - 1)) <= 1) return 'near';
+  h.tries = (h.tries ?? 0) + 1;
+  const found = K.bfs(world, sx, sy, (x, y) => inRect(pen, x, y), ANIMAL.ride.reach);
+  if (!found) return 'none';
+  h.path = found.path.slice(1);
+  return h.path.length ? 'path' : 'near';
 }
 
 export function dismount(world, v) {
@@ -668,7 +697,11 @@ export function animalsEndOfDay(world) {
       const S = SPECIES[pen.species];
       const inPen = penned(world, pen);
       const adults = inPen.filter((a) => !isYoung(a));
-      for (const [k, n] of Object.entries(S.product)) if (adults.length) K.gain(city, k, n * adults.length);
+      for (const [k, n] of Object.entries(S.product)) {
+        if (!adults.length) continue;
+        if (k === 'gold' && !city.buildings.some((b) => b.type === 'market' && b.done)) continue; // wool sells at the market
+        K.gain(city, k, n * adults.length);
+      }
       // full (it grows first when it can): the oldest goes to the table
       if (inPen.length >= penCap(pen)) {
         const old = adults.filter((a) => a.state === 'penned').sort((p, q) => q.ageDays - p.ageDays)[0];
@@ -722,7 +755,7 @@ export function animalStats(world, city) {
       done: b.done,
       adults: inPen.filter((a) => !isYoung(a)).length,
       young: inPen.filter(isYoung).length,
-      ridden: inPen.filter((a) => a.state === 'ridden').length,
+      ridden: inPen.filter((a) => a.state === 'ridden' || a.state === 'returning').length,
       cap: penCap(b),
       size: `${b.w}×${b.h}`,
     };

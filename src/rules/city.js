@@ -457,13 +457,57 @@ export function wallRing(world, city, r = LEVELS[city.level].radius) {
   return pieces.sort((a, b) => order[a.type] - order[b.type]);
 }
 
-/** The next ring piece still to plan: its tile holds no building and nobody stands on it. */
+/** Tiles reachable on foot from beside the hall, with tile `block` (an index, or -1) treated as solid. */
+function reachFromHall(world, city, block = -1) {
+  const m = world.map;
+  const seen = new Uint8Array(m.w * m.h);
+  const stack = [];
+  for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+    const x = city.hall.x + dx, y = city.hall.y + dy;
+    if (!isWalkable(world, x, y) || idx(m, x, y) === block) continue;
+    seen[idx(m, x, y)] = 1;
+    stack.push(idx(m, x, y));
+  }
+  while (stack.length) {
+    const i = stack.pop();
+    const x = i % m.w, y = (i / m.w) | 0;
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (!isWalkable(world, nx, ny)) continue;
+      const ni = idx(m, nx, ny);
+      if (ni === block || seen[ni]) continue;
+      seen[ni] = 1;
+      stack.push(ni);
+    }
+  }
+  return seen;
+}
+
+/** A wall piece here would shut off land people can walk to now (a pocket between the ring and rocks or water). */
+function wouldSealPocket(world, city, x, y, before) {
+  const m = world.map;
+  const after = reachFromHall(world, city, idx(m, x, y));
+  return DIRS.some(([dx, dy]) => {
+    const nx = x + dx, ny = y + dy;
+    return inBounds(m, nx, ny) && before[idx(m, nx, ny)] && !after[idx(m, nx, ny)];
+  });
+}
+
+/**
+ * The next ring piece still to plan: its tile holds no building, nobody stands on it, and it does not seal off
+ * a pocket of land (that tile is left open: a gap people walk through, never built).
+ */
 function nextWallPiece(world, city) {
   const m = world.map;
+  let before = null;
   for (const p of wallRing(world, city)) {
     const i = idx(m, p.x, p.y);
     if (world.occ[i]) continue;
     if (world.villagers.some((v) => (Math.floor(v.x) === p.x && Math.floor(v.y) === p.y) || (v.path[0] && v.path[0][0] === p.x && v.path[0][1] === p.y))) continue;
+    if (p.type !== 'gate') {
+      before ??= reachFromHall(world, city);
+      if (wouldSealPocket(world, city, p.x, p.y, before)) continue;
+    }
     return p;
   }
   return null;
@@ -792,6 +836,7 @@ function stepVillager(world, city, v, dt) {
             break;
           }
         }
+        dismount(world, v); // off the horse at the work site: it walks itself home
         v.phase = 'working';
         v.workT = JOBS[v.job].time / (traitOf(v).speed ?? 1);
       }
