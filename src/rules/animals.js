@@ -1,7 +1,7 @@
 // Animals: wild herds that graze and breed, pens a city builds and enlarges, herders who lead wild animals
 // home, hunters who bring meat back, bears that attack people (and the townsfolk who band together to drive
 // them off), and horses people ride on long trips. No Phaser here; city.js binds the helpers it shares.
-import { T, idx, inBounds } from './mapgen.js';
+import { T, idx, inBounds, WORLD } from './mapgen.js';
 import { Rng } from './rng.js';
 
 export const SPECIES = {
@@ -18,6 +18,7 @@ export const ANIMAL = {
   youngDays: 3, // days before a young animal is grown: it can breed, give milk or wool, or be ridden
   wildAway: 9, // wild herds start at least this many tiles from a hall (bears 4 more)
   wildCap: 1.5, // wild herds breed back up to this many times their starting number
+  wildRange: 60, // on a continent map, herds start within this many tiles of a town
   returnChance: 0.15, // a day's chance that a kind gone from the wild wanders back in as one new herd
   // pens are pastures outside the city's widest wall ring, PEN_RING tiles from the hall, so they never take house land
   pen: { size: 2, max: 4, perTile: 2, cost: { wood: 30 }, buildTime: 10, growCost: 6, minPop: 8, reach: 22, ring: [12, 18] },
@@ -98,11 +99,13 @@ export function newAnimal(world, species, x, y, ageDays) {
 }
 
 /** One herd of a kind on its habitat, away from the towns; false if no spot was found. */
-function spawnHerd(world, species) {
+function spawnHerd(world, species, near = null) {
   const rng = world.animalRng;
   const m = world.map;
+  const R = ANIMAL.wildRange;
   for (let tries = 0; tries < 300; tries++) {
-    const x = rng.int(1, m.w - 2), y = rng.int(1, m.h - 2);
+    const x = near ? rng.int(Math.max(1, near.x - R), Math.min(m.w - 2, near.x + R)) : rng.int(1, m.w - 2);
+    const y = near ? rng.int(Math.max(1, near.y - R), Math.min(m.h - 2, near.y + R)) : rng.int(1, m.h - 2);
     if (!habitatOk(world, species, x, y) || !farFromTowns(world, species, x, y)) continue;
     for (let n = 0; n < SPECIES[species].herdSize; n++) {
       let px = x, py = y;
@@ -122,7 +125,10 @@ export function spawnWildlife(world) {
   world.animals = [];
   world.animalRng = new Rng(world.seed * 7333 + 91);
   world.posseT = 0;
-  for (const species of SPECIES_KEYS) for (let h = 0; h < SPECIES[species].herds; h++) spawnHerd(world, species);
+  // a continent map gets each species' herds around every town (the wild far from anyone is left empty)
+  const big = Math.max(world.map.w, world.map.h) >= WORLD.big;
+  const homes = big ? world.cities.map((c) => c.hall) : [null];
+  for (const near of homes) for (const species of SPECIES_KEYS) for (let h = 0; h < SPECIES[species].herds; h++) spawnHerd(world, species, near);
   world.wildCap = {};
   for (const species of SPECIES_KEYS) {
     const n = world.animals.filter((a) => a.species === species).length;
@@ -429,7 +435,7 @@ function penTileOk(world, city, x, y, pen) {
   if (!inBounds(m, x, y)) return false;
   const i = idx(m, x, y);
   if (world.occ[i] || m.berries[i] || world.saplings.has(i)) return false;
-  if (m.tile[i] !== T.GRASS && m.tile[i] !== T.SAND) return false;
+  if (m.tile[i] !== T.GRASS && m.tile[i] !== T.SAND && m.tile[i] !== T.DESERT) return false;
   const d = ringDist(city.hall, x, y);
   if (d < ANIMAL.pen.ring[0] || d > ANIMAL.pen.ring[1]) return false;
   if (world.cities.some((c) => c !== city && ringDist(c.hall, x, y) <= K.radius(c) + 2)) return false;

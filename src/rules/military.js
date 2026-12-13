@@ -42,6 +42,7 @@ export const ARMY = {
   scatter: [3, 5, 8], // radius choices for a scattered patrol (tiles)
   wait: [2, 5], // seconds a soldier holds a spot before the next
   march: 200, // BFS steps for a march order
+  far: 40, // tiles: a march farther than this is found with A* (landPath), any length
   hunt: 40, // BFS steps a soldier looks for game
   sight: 9, // tiles a wall guard sees
   sally: 4, // soldiers holding the barracks sent after a bear a guard spots
@@ -292,7 +293,7 @@ function barracksTileOk(world, city, x, y, b) {
   if (!inBounds(m, x, y)) return false;
   const i = idx(m, x, y);
   if (world.occ[i] || m.berries[i] || world.saplings.has(i)) return false;
-  if (m.tile[i] !== T.GRASS && m.tile[i] !== T.SAND) return false;
+  if (m.tile[i] !== T.GRASS && m.tile[i] !== T.SAND && m.tile[i] !== T.DESERT) return false;
   const d = ringDist(city.hall, x, y);
   const r = K.radius(city);
   const [R0, R1] = ARMY.barracks.ring;
@@ -572,10 +573,17 @@ function march(world, v, gx, gy, wait) {
     v.waitT = wait;
     return true;
   }
-  const found = K.bfs(world, sx, sy, (x, y) => x === gx && y === gy, ARMY.march);
-  if (!found) return false;
-  v.path = found.path.slice(1);
-  if (K.isWalkable(world, gx, gy)) v.path.push([gx, gy]);
+  if (Math.max(Math.abs(gx - sx), Math.abs(gy - sy)) > ARMY.far) {
+    // a long march (across the map, exploring): A* instead of the flood
+    const far = K.landPath(world, sx, sy, gx, gy);
+    if (!far) return false;
+    v.path = far.path.slice(1);
+  } else {
+    const found = K.bfs(world, sx, sy, (x, y) => x === gx && y === gy, ARMY.march);
+    if (!found) return false;
+    v.path = found.path.slice(1);
+    if (K.isWalkable(world, gx, gy)) v.path.push([gx, gy]);
+  }
   v.phase = 'march';
   return true;
 }

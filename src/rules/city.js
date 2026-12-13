@@ -1,7 +1,9 @@
 // City development sim: villagers gather, build and grow their city on their own.
 // Plain module, no Phaser: the scene reads this state, draws it and calls stepWorld().
 import { Rng } from './rng.js';
-import { generateMap, T, idx, inBounds, NODE_AMOUNT } from './mapgen.js';
+import { generateMap, T, idx, inBounds, NODE_AMOUNT, WORLD } from './mapgen.js';
+import { scratch, astar } from './path.js';
+import { bindFog, stepFog } from './fog.js';
 import { townName, personName } from './names.js';
 import {
   bindAnimals, spawnWildlife, stepAnimals, animalsEndOfDay, animalScores, findAnimalWork, arriveAtAnimal, workOnAnimal,
@@ -16,6 +18,7 @@ import {
 
 export const TICK = 0.1; // seconds per sim step (10 Hz)
 const CITY_GAP = 22; // tiles between town halls when a world has several towns
+export const WORLD_TOWNS = 7; // the most player towns on one map; a continent map spaces sites for this many
 export const DAY = 120; // seconds per in-game day (a day starts at 06:00)
 export const WALK_SPEED_FOREST = 0.65; // speed factor under the trees
 export const WALK_SPEED = 2; // tiles per second
@@ -46,6 +49,8 @@ export const BUILDINGS = {
   hall: { name: 'ศาลากลาง', cost: {}, buildTime: 0, housing: 4, upkeep: 0 },
   house: { name: 'บ้าน', cost: { wood: 30 }, buildTime: 12, housing: 4, upkeep: 1 },
   farm: { name: 'ไร่', cost: { wood: 20 }, buildTime: 8, food: 24, upkeep: 1 },
+  // a rice paddy: only within WORLD.paddyReach tiles of a river; harvests PADDY.speed times as fast as a farm
+  paddy: { name: 'นาข้าว', cost: { wood: 25 }, buildTime: 10, food: 36, upkeep: 1 },
   market: { name: 'ตลาด', cost: { wood: 30, stone: 20 }, buildTime: 15, gold: 20, minLevel: 1, upkeep: 2 },
   storehouse: { name: 'คลังสินค้า', cost: { wood: 40, stone: 10 }, buildTime: 14, storage: 100, upkeep: 1 },
   church: { name: 'โบสถ์หิน', cost: { stone: 120, wood: 40, gold: 60 }, buildTime: 40, happy: 10, minLevel: 1, upkeep: 4 },
@@ -83,7 +88,9 @@ export const JOBS = {
  * a neighbouring grass tile outside the towns (SPREAD). Foresters plant saplings just outside the territory while
  * fewer than TARGET trees and saplings stand within REACH tiles of the hall beyond the territory edge.
  */
-export const FOREST = { saplingDays: 4, spread: 0.03, target: 60, reach: 10, plantBand: 8, perPlanters: 12 };
+export const PADDY = { speed: 1.5 };
+
+export const FOREST = { saplingDays: 4, spread: 0.03, target: 60, reach: 10, plantBand: 8, perPlanters: 12, wild: 30 };
 export const MEALS = 2; // food each villager eats per day
 export const WALL_REFUND = 0.5; // share of a torn-down wall's stone that comes back
 /** Merchant caravans: one visit every few days once the city has a market; they buy what is above KEEP of the cap. */
@@ -171,7 +178,7 @@ function isBuildable(world, x, y) {
   if (world.occ[i]) return false; // a gate is walkable but taken
   if (m.berries[i] > 0) return false;
   const t = m.tile[i];
-  if (t !== T.GRASS && t !== T.SAND) return false;
+  if (t !== T.GRASS && t !== T.SAND && t !== T.DESERT) return false;
   // never build on top of someone, or on the cell they are stepping into
   for (const v of world.villagers) {
     if (Math.floor(v.x) === x && Math.floor(v.y) === y) return false;
@@ -188,6 +195,7 @@ function isBuildable(world, x, y) {
 
 function findCitySite(world) {
   const m = world.map;
+  if (Math.max(m.w, m.h) >= WORLD.big) return findWorldSite(world);
   let best = null;
   for (let y = 4; y < m.h - 4; y++) {
     for (let x = 4; x < m.w - 4; x++) {
@@ -208,6 +216,59 @@ function findCitySite(world) {
     }
   }
   return best;
+}
+
+/** Local land score of a 9 x 9 block around (x, y) (the small-map rule): open land counts most, trees and rock help. */
+function siteScore(m, x, y) {
+  let score = 0;
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      const t = m.tile[idx(m, x + dx, y + dy)];
+      if (t === T.GRASS || t === T.SAND) score += 2;
+      else if (t === T.FOREST || t === T.STONE) score += 1;
+      else if (t === T.DESERT) score -= 1;
+    }
+  }
+  return score;
+}
+
+/**
+ * Town sites on a continent map: sample land, keep sites far from every town already founded (the gap shrinks
+ * until one fits), and prefer open land with forest, rock and a river or the sea close by (farms, paddies, ships).
+ */
+function findWorldSite(world) {
+  const m = world.map;
+  const rng = (world.siteRng ??= new Rng(world.seed * 4441 + 29));
+  const side = Math.max(m.w, m.h);
+  const cands = [];
+  for (let t = 0; t < 6000 && cands.length < 1500; t++) {
+    const x = rng.int(12, m.w - 13), y = rng.int(12, m.h - 13);
+    if (m.tile[idx(m, x, y)] !== T.GRASS) continue;
+    let score = siteScore(m, x, y);
+    if (score < 110) continue;
+    let river = 99, sea = 99;
+    for (let r = 2; r <= 14 && (river === 99 || sea === 99); r += 2) {
+      for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]]) {
+        if (!inBounds(m, x + dx, y + dy)) continue;
+        const i = idx(m, x + dx, y + dy);
+        if (m.river[i] && river === 99) river = r;
+        else if (m.tile[i] === T.WATER && sea === 99) sea = r;
+      }
+    }
+    if (river < 99) score += 30 - river;
+    else if (sea < 99) score += 15 - sea / 2;
+    cands.push({ x, y, score });
+  }
+  const gap0 = side / (Math.sqrt(WORLD_TOWNS) + 0.6);
+  for (let gap = gap0; gap >= CITY_GAP; gap *= 0.8) {
+    let best = null;
+    for (const c of cands) {
+      if (world.cities.some((o) => Math.hypot(o.hall.x - c.x, o.hall.y - c.y) < gap)) continue;
+      if (!best || c.score > best.score) best = c;
+    }
+    if (best) return best;
+  }
+  return null;
 }
 
 function foundCity(world, x, y, settlers) {
@@ -378,8 +439,9 @@ function spend(city, kind, n) {
  */
 export function bfs(world, sx, sy, goal, maxSteps = SEARCH_RADIUS) {
   const m = world.map;
-  const prev = new Int32Array(m.w * m.h).fill(-2);
+  const { mark, prev, gen } = scratch(m.w * m.h); // stamped, so no map-sized array per call
   const start = idx(m, sx, sy);
+  mark[start] = gen;
   prev[start] = -1;
   let frontier = [start];
   for (let step = 0; step <= maxSteps && frontier.length; step++) {
@@ -398,7 +460,8 @@ export function bfs(world, sx, sy, goal, maxSteps = SEARCH_RADIUS) {
         const ny = y + dy;
         if (!isWalkable(world, nx, ny)) continue;
         const ni = idx(m, nx, ny);
-        if (prev[ni] !== -2) continue;
+        if (mark[ni] === gen) continue;
+        mark[ni] = gen;
         prev[ni] = i;
         next.push(ni);
       }
@@ -406,6 +469,24 @@ export function bfs(world, sx, sy, goal, maxSteps = SEARCH_RADIUS) {
     frontier = next;
   }
   return null;
+}
+
+/**
+ * A* on foot to tile (gx, gy) (or next to it when it blocks), for long walks such as march orders across the
+ * continent. Same result shape as bfs.
+ */
+export function landPath(world, sx, sy, gx, gy, maxNodes = 120000) {
+  const m = world.map;
+  const near = !isWalkable(world, gx, gy);
+  return astar({
+    W: m.w, H: m.h, sx, sy,
+    pass: (x, y) => isWalkable(world, x, y),
+    goal: (x, y) => x === gx && y === gy,
+    adjacent: near,
+    to: { x: gx, y: gy },
+    greed: 1.2,
+    maxNodes,
+  });
 }
 
 function unwind(m, prev, i) {
@@ -484,30 +565,36 @@ export function wallRing(world, city, r = LEVELS[city.level].radius) {
   return pieces.sort((a, b) => order[a.type] - order[b.type]);
 }
 
-/** Tiles reachable on foot from beside the hall, with tile `block` (an index, or -1) treated as solid. */
+/**
+ * Tiles reachable on foot from beside the hall, with tile `block` (an index, or -1) treated as solid. The search
+ * keeps to a box a few tiles past the wall ring (the pockets that matter are inside it), so it stays small on a
+ * continent. Returns { has(x, y) }.
+ */
 function reachFromHall(world, city, block = -1) {
   const m = world.map;
-  const seen = new Uint8Array(m.w * m.h);
+  const R = LEVELS[city.level].radius + 4;
+  const ox = city.hall.x - R, oy = city.hall.y - R, S = 2 * R + 1;
+  const seen = new Uint8Array(S * S);
+  const inBox = (x, y) => x >= ox && y >= oy && x < ox + S && y < oy + S;
+  const at = (x, y) => (y - oy) * S + (x - ox);
   const stack = [];
   for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
     const x = city.hall.x + dx, y = city.hall.y + dy;
     if (!isWalkable(world, x, y) || idx(m, x, y) === block) continue;
-    seen[idx(m, x, y)] = 1;
-    stack.push(idx(m, x, y));
+    seen[at(x, y)] = 1;
+    stack.push([x, y]);
   }
   while (stack.length) {
-    const i = stack.pop();
-    const x = i % m.w, y = (i / m.w) | 0;
+    const [x, y] = stack.pop();
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy;
-      if (!isWalkable(world, nx, ny)) continue;
-      const ni = idx(m, nx, ny);
-      if (ni === block || seen[ni]) continue;
-      seen[ni] = 1;
-      stack.push(ni);
+      if (!inBox(nx, ny) || !isWalkable(world, nx, ny)) continue;
+      if (idx(m, nx, ny) === block || seen[at(nx, ny)]) continue;
+      seen[at(nx, ny)] = 1;
+      stack.push([nx, ny]);
     }
   }
-  return seen;
+  return { has: (x, y) => inBox(x, y) && seen[at(x, y)] === 1 };
 }
 
 /** A wall piece here would shut off land people can walk to now (a pocket between the ring and rocks or water). */
@@ -516,7 +603,7 @@ function wouldSealPocket(world, city, x, y, before) {
   const after = reachFromHall(world, city, idx(m, x, y));
   return DIRS.some(([dx, dy]) => {
     const nx = x + dx, ny = y + dy;
-    return inBounds(m, nx, ny) && before[idx(m, nx, ny)] && !after[idx(m, nx, ny)];
+    return inBounds(m, nx, ny) && before.has(nx, ny) && !after.has(nx, ny);
   });
 }
 
@@ -587,12 +674,12 @@ function planConstruction(world, city) {
   if (site(city) || city.broke) return; // short of gold for the upkeep: nothing new goes up
   const pop = city.villagers().length;
   const cap = housing(city);
-  const farms = countDone(city, 'farm');
+  const farms = countDone(city, 'farm') + countDone(city, 'paddy') * (BUILDINGS.paddy.food / BUILDINGS.farm.food);
   const mouths = pop + soldiersOf(world, city).length * (ARMY.meals - MEALS) / MEALS;
   const industry = wantIndustry(world, city);
   let want = null;
   if (pop >= cap - 1) want = 'house';
-  else if (farms * BUILDINGS.farm.food < mouths && city.res.food < mouths * 6) want = 'farm';
+  else if (farms * BUILDINGS.farm.food < mouths && city.res.food < mouths * 6) want = farmKind(world, city);
   else if (wantBarracks(world, city)) return affordable(city, 'barracks') && planBarracks(world, city);
   else if (storeFull(city) && city.buildings.filter((b) => b.type === 'storehouse').length < maxStorehouses(city)) want = 'storehouse';
   else if (city.level >= 1 && countDone(city, 'market') === 0) want = 'market';
@@ -613,7 +700,7 @@ function planConstruction(world, city) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        if (!isBuildable(world, hx + dx, hy + dy)) continue;
+        if (!isBuildable(world, hx + dx, hy + dy) || !groundFor(world, want, hx + dx, hy + dy)) continue;
         for (const [k, n] of Object.entries(BUILDINGS[want].cost)) spend(city, k, n);
         placeBuilding(world, city, want, hx + dx, hy + dy);
         logEvent(world, city, 'plan', `เริ่มสร้าง${BUILDINGS[want].name}`, hx + dx, hy + dy);
@@ -621,6 +708,40 @@ function planConstruction(world, city) {
       }
     }
   }
+}
+
+/** Tiles from (x, y) to the nearest river water, up to `max` (Chebyshev); max + 1 when there is none that close. */
+export function riverDist(map, x, y, max = WORLD.paddyReach) {
+  for (let r = 1; r <= max; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !inBounds(map, x + dx, y + dy)) continue;
+        if (map.river[idx(map, x + dx, y + dy)]) return r;
+      }
+    }
+  }
+  return max + 1;
+}
+
+/** Ground rules on top of isBuildable: a paddy needs a river close by, a farm will not grow in the desert. */
+function groundFor(world, type, x, y) {
+  const m = world.map;
+  if (type === 'paddy') return riverDist(m, x, y) <= WORLD.paddyReach;
+  if (type === 'farm') return m.tile[idx(m, x, y)] !== T.DESERT;
+  return true;
+}
+
+/** A paddy when the territory has a free spot by a river (worth waiting a little wood for), else a farm. */
+function farmKind(world, city) {
+  const radius = LEVELS[city.level].radius - (city.level >= 1 ? 1 : 0);
+  const { x: hx, y: hy } = city.hall;
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
+      if (isBuildable(world, hx + dx, hy + dy) && groundFor(world, 'paddy', hx + dx, hy + dy)) return 'paddy';
+    }
+  }
+  return 'farm';
 }
 
 function planPen(world, city, species) {
@@ -714,7 +835,12 @@ function findWork(world, city, v, job) {
   return bfs(world, sx, sy, isTarget, job === 'plant' ? SEARCH_RADIUS + 6 : job === 'mine' ? INDUSTRY.mine.reach : SEARCH_RADIUS);
 }
 
-const isFarmOf = (city, id) => city.buildings.some((b) => b.id === id && b.type === 'farm' && b.done);
+const isFarmOf = (city, id) => city.buildings.some((b) => b.id === id && (b.type === 'farm' || b.type === 'paddy') && b.done);
+
+function onPaddy(world, city, v) {
+  const id = v.target && world.occ[idx(world.map, v.target.x, v.target.y)];
+  return !!id && city.buildings.some((b) => b.id === id && b.type === 'paddy');
+}
 
 function chooseJob(world, city, v) {
   if (v.carry?.kind === 'plant') v.carry = null; // an unplanted sapling goes back to the nursery
@@ -912,6 +1038,7 @@ function stepVillager(world, city, v, dt) {
         dismount(world, v); // off the horse at the work site: it walks itself home
         v.phase = 'working';
         v.workT = (JOBS[v.job].time / (traitOf(v).speed ?? 1)) * toolSpeed(v);
+        if (v.job === 'food' && onPaddy(world, city, v)) v.workT /= PADDY.speed; // rice by the river comes in faster
       }
       break;
     case 'toPen':
@@ -1116,6 +1243,7 @@ bindAnimals({
 });
 
 bindMilitary({
+  landPath: (...a) => landPath(...a),
   BUILDINGS,
   DAY,
   isWalkable: (...a) => isWalkable(...a),
@@ -1140,6 +1268,8 @@ bindMilitary({
 });
 
 export const RES_NAME = { food: 'อาหาร', wood: 'ไม้', stone: 'หิน', gold: 'ทอง', ore: 'แร่เหล็ก', iron: 'เหล็ก', tools: 'เครื่องมือ', arms: 'อาวุธ', silverOre: 'แร่เงิน', silver: 'เงินแท่ง', goldOre: 'แร่ทอง' };
+
+bindFog({ radius: (city) => LEVELS[city.level].radius });
 
 bindNaval({
   BUILDINGS,
@@ -1212,8 +1342,9 @@ function stepBirths(world, city, dt) {
  */
 function caravanRoute(world, city, sx, sy) {
   const m = world.map;
-  const prev = new Int32Array(m.w * m.h).fill(-2);
+  const { mark, prev, gen } = scratch(m.w * m.h);
   const start = idx(m, sx, sy);
+  mark[start] = gen;
   prev[start] = -1;
   const minR = LEVELS[city.level].radius + 5;
   let frontier = [start];
@@ -1229,7 +1360,8 @@ function caravanRoute(world, city, sx, sy) {
         const nx = x + dx, ny = y + dy;
         if (!isWalkable(world, nx, ny)) continue;
         const ni = idx(m, nx, ny);
-        if (prev[ni] !== -2) continue;
+        if (mark[ni] === gen) continue;
+        mark[ni] = gen;
         prev[ni] = i;
         next.push(ni);
       }
@@ -1366,6 +1498,7 @@ function tick(world) {
   stepCaravans(world, TICK);
   stepShips(world, TICK);
   stepAnimals(world, TICK);
+  stepFog(world, TICK);
   for (const v of world.villagers) {
     const city = world.cities.find((c) => c.id === v.cityId);
     stepVillager(world, city, v, TICK);
@@ -1395,7 +1528,7 @@ function growForests(world) {
     world.tileChanges.push({ x: i % m.w, y: (i / m.w) | 0 });
   }
   const inTown = (x, y) => world.cities.some((c) => ringDist(c, x, y) <= LEVELS[c.level].radius + 1);
-  for (let i = 0; i < m.w * m.h; i++) {
+  for (const i of spreadTiles(world)) {
     if (m.tile[i] !== T.FOREST || m.amount[i] <= 0) continue;
     if (world.rng.next() >= FOREST.spread) continue;
     const x = (i % m.w) + world.rng.int(-1, 1), y = ((i / m.w) | 0) + world.rng.int(-1, 1);
@@ -1404,6 +1537,29 @@ function growForests(world) {
     if (m.tile[j] !== T.GRASS || world.occ[j] || m.berries[j] || world.saplings.has(j) || inTown(x, y)) continue;
     world.saplings.set(j, FOREST.saplingDays);
     world.tileChanges.push({ x, y });
+  }
+}
+
+/**
+ * Tiles where forests may spread today: the whole map when it is small; on a continent only around the towns
+ * (FOREST.wild tiles past the territory), so the wild far away stays as generated and the day end stays cheap.
+ */
+function* spreadTiles(world) {
+  const m = world.map;
+  if (Math.max(m.w, m.h) < WORLD.big) {
+    for (let i = 0; i < m.w * m.h; i++) yield i;
+    return;
+  }
+  const done = [];
+  for (const c of world.cities) {
+    const R = LEVELS[c.level].radius + FOREST.wild;
+    for (let y = Math.max(0, c.hall.y - R); y <= Math.min(m.h - 1, c.hall.y + R); y++) {
+      for (let x = Math.max(0, c.hall.x - R); x <= Math.min(m.w - 1, c.hall.x + R); x++) {
+        if (done.some((d) => Math.max(Math.abs(x - d.hall.x), Math.abs(y - d.hall.y)) <= LEVELS[d.level].radius + FOREST.wild)) continue;
+        yield idx(m, x, y);
+      }
+    }
+    done.push(c);
   }
 }
 
@@ -1463,6 +1619,7 @@ export function cityStats(world, city) {
     housing: housing(city),
     houses: countDone(city, 'house'),
     farms: countDone(city, 'farm'),
+    paddies: countDone(city, 'paddy'),
     markets: countDone(city, 'market'),
     storehouses: countDone(city, 'storehouse'),
     church: countDone(city, 'church') > 0,

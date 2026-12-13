@@ -4,6 +4,7 @@
 // soldiers and land them anywhere on a coast. Ships at sea eat from the supplies they took on board.
 // Ships sail alone or in fleets, by the player's orders or on their own (auto).
 // No Phaser here; city.js binds the helpers it shares (see bindNaval).
+import { astar } from './path.js';
 import { T, idx, inBounds } from './mapgen.js';
 import { Rng } from './rng.js';
 
@@ -103,67 +104,34 @@ const offshore = (m, x, y) => !inBounds(m, x, y) && x >= -OFFSHORE && y >= -OFFS
 export const seaRegion = (world, x, y) => (inBounds(world.map, x, y) ? seaOf(world)[idx(world.map, x, y)] : offshore(world.map, x, y) ? 1 : 0);
 export const isSea = (world, x, y) => seaRegion(world, x, y) > 0;
 
-/** A* over sea tiles (8 directions, no cutting a land corner). goal(x, y) -> bool. Returns [[x, y], ...] from the start. */
-export function seaPath(world, sx, sy, goal, maxNodes = 6000) {
+/**
+ * A* over sea tiles and rivers (8 directions, no cutting a land corner). goal(x, y) -> bool; goal.tx / goal.ty, when
+ * set, aim the search. Long voyages on a continent map search more cells, a little greedily; routes to a fixed tile
+ * are cached (the sea never changes). Returns [[x, y], ...] from the start, or null.
+ */
+export function seaPath(world, sx, sy, goal, maxNodes = Math.max(6000, (world.map.w * world.map.h) >> 3)) {
   const m = world.map;
   seaOf(world);
-  const W = m.w + 2 * OFFSHORE;
-  const key = (x, y) => (y + OFFSHORE) * W + x + OFFSHORE;
-  const start = key(sx, sy);
-  const g = new Map([[start, 0]]);
-  const prev = new Map([[start, -1]]);
-  const open = [[0, start]];
-  const push = (f, i) => {
-    open.push([f, i]);
-    let k = open.length - 1;
-    while (k > 0) {
-      const p = (k - 1) >> 1;
-      if (open[p][0] <= open[k][0]) break;
-      [open[p], open[k]] = [open[k], open[p]];
-      k = p;
-    }
-  };
-  const pop = () => {
-    const top = open[0];
-    const last = open.pop();
-    if (open.length) {
-      open[0] = last;
-      let k = 0;
-      for (;;) {
-        const l = 2 * k + 1, r = l + 1;
-        let s = k;
-        if (l < open.length && open[l][0] < open[s][0]) s = l;
-        if (r < open.length && open[r][0] < open[s][0]) s = r;
-        if (s === k) break;
-        [open[s], open[k]] = [open[k], open[s]];
-        k = s;
-      }
-    }
-    return top;
-  };
-  const h = goal.tx !== undefined ? (x, y) => Math.max(Math.abs(x - goal.tx), Math.abs(y - goal.ty)) : () => 0;
-  let n = 0;
-  while (open.length && n++ < maxNodes) {
-    const [, i] = pop();
-    const x = (i % W) - OFFSHORE, y = ((i / W) | 0) - OFFSHORE;
-    if (goal(x, y)) {
-      const out = [];
-      for (let k = i; k >= 0; k = prev.get(k)) out.push([(k % W) - OFFSHORE, ((k / W) | 0) - OFFSHORE]);
-      return out.reverse();
-    }
-    for (const [dx, dy] of D8) {
-      const nx = x + dx, ny = y + dy;
-      if (!isSea(world, nx, ny)) continue;
-      if (dx && dy && (!isSea(world, x + dx, y) || !isSea(world, x, y + dy))) continue;
-      const j = key(nx, ny);
-      const ng = g.get(i) + (dx && dy ? 1.41 : 1);
-      if (g.has(j) && g.get(j) <= ng) continue;
-      g.set(j, ng);
-      prev.set(j, i);
-      push(ng + h(nx, ny), j);
-    }
+  const aimed = goal.tx !== undefined;
+  const ck = aimed ? `${sx},${sy}>${goal.tx},${goal.ty}` : null;
+  world.seaRoutes ??= new Map();
+  if (ck && world.seaRoutes.has(ck)) return world.seaRoutes.get(ck).map((p) => [...p]);
+  const far = aimed && Math.max(Math.abs(goal.tx - sx), Math.abs(goal.ty - sy)) > 60;
+  const found = astar({
+    W: m.w + 2 * OFFSHORE, H: m.h + 2 * OFFSHORE, o: OFFSHORE, sx, sy,
+    pass: (x, y) => isSea(world, x, y),
+    goal,
+    to: aimed ? { x: goal.tx, y: goal.ty } : null,
+    diag: true,
+    greed: far ? 2 : 1,
+    maxNodes,
+  });
+  const path = found ? found.path : null;
+  if (ck && path) {
+    if (world.seaRoutes.size >= 128) world.seaRoutes.delete(world.seaRoutes.keys().next().value);
+    world.seaRoutes.set(ck, path.map((p) => [...p]));
   }
-  return null;
+  return path;
 }
 const toTile = (tx, ty) => Object.assign((x, y) => x === tx && y === ty, { tx, ty });
 
