@@ -72,7 +72,10 @@ test('at day end grown animals in a pen give milk or wool, and pairs have young'
   const adults = inPen(w, pen).length;
   const others = w.animals.filter((a) => a.penId === pen.id).length;
   w.animalRng.next = () => 0; // every pair breeds
+  const otherPens = pens(c).filter((b) => b !== pen && b.done); // count this pen alone: other pens stand down for the day
+  for (const b of otherPens) b.done = false;
   animalsEndOfDay(w);
+  for (const b of otherPens) b.done = true;
   const market = c.buildings.some((b) => b.type === 'market' && b.done);
   const want = kind === 'gold' && !market ? 0 : per * adults; // wool only sells at a market
   assert.equal(c.today.gain[kind], want, `${kind} from ${adults} grown ${pen.species}`);

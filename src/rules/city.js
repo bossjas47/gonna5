@@ -810,6 +810,7 @@ function inBuildArea(world, city, type, x, y) {
   const walled = city.level >= 1;
   if (r < 2) return false;
   if (walled && (r === R || r === R + 1)) return false;
+  if (type === 'barracks' || type === 'pen') return r <= R - 2; // a free lane inside the wall (camps grow only there or past every wall ring)
   if (r <= R - (walled ? 1 : 0)) return true;
   if (type === 'harbor' || type === 'shipyard') return r <= R + NAVAL_REACH;
   return SUBURB.types.includes(type) && city.level >= 1 && r <= R + SUBURB.depth;
@@ -1298,6 +1299,11 @@ function stepVillager(world, city, v, dt) {
       }
       break;
     case 'toPen':
+      if (clock(world).hour < HOURS.wake && !v.posse) { // a long lead home ran past midnight: let the beast go, off to bed
+        release(world, v);
+        chooseJob(world, city, v);
+        break;
+      }
       if (walk(world, v, dt)) {
         penAnimal(world, city, v);
         v.job = 'idle';

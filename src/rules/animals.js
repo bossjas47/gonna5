@@ -24,7 +24,8 @@ export const ANIMAL = {
   wildRange: 60, // on a continent map, herds start within this many tiles of a town
   returnChance: 0.15, // a day's chance that a kind gone from the wild wanders back in as one new herd
   // pens are pastures outside the city's widest wall ring, PEN_RING tiles from the hall, so they never take house land
-  pen: { size: 2, max: 4, maxByLevel: [3, 4, 5, 6, 6], perTile: 2, cost: { wood: 30 }, buildTime: 10, growCost: 6, minPop: 8, reach: 22, ring: [12, 18] },
+  // RING: tiles from the hall, past the widest wall ring (16) and its lane, so a later wall never runs through a pen
+  pen: { size: 2, max: 4, maxByLevel: [3, 4, 5, 6, 6], perTile: 2, cost: { wood: 30 }, buildTime: 10, growCost: 6, minPop: 8, reach: 22, ring: [18, 24] },
   herders: 12, // at most 1 + pop / 12 herders, and as many hunters per HUNTERS
   hunters: 15,
   huntKeep: 3, // hunters leave the last few of each wild kind

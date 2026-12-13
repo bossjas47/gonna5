@@ -40,7 +40,7 @@ export const ARMY = {
   unrest: 3, // happiness lost per conscript, halving every day
   broke: 15, // happiness lost on a day the upkeep could not be paid in full
   desertAfter: 2, // unpaid days before soldiers start to desert (one a day)
-  barracks: { size: 2, max: 4, maxByLevel: [3, 4, 5, 6, 6], perTile: 3, cost: { wood: 40, stone: 20, gold: 20 }, buildTime: 18, growCost: { wood: 8, stone: 4 }, perLevel: [1, 2, 4, 6, 8], ring: [12, 16], ringOut: [2, 6] }, // RING: tiles from the hall; a town wider than that, RINGOUT past its radius
+  barracks: { size: 2, max: 4, maxByLevel: [3, 4, 5, 6, 6], perTile: 3, cost: { wood: 40, stone: 20, gold: 20 }, buildTime: 18, growCost: { wood: 8, stone: 4 }, perLevel: [1, 2, 4, 6, 8], ring: [18, 24], ringOut: [2, 8] }, // RING: tiles from the hall, past the widest wall ring (16) and its lane, so a later wall never runs through a camp; inside the wall a camp keeps a free tile before it
   guardSpread: 2, // soldiers holding the barracks stand within this many tiles of it
   scatter: [3, 5, 8], // radius choices for a scattered patrol (tiles)
   wait: [2, 5], // seconds a soldier holds a spot before the next

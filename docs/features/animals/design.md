@@ -15,7 +15,7 @@
    - ชนิดที่หมดไปจากป่า มีโอกาส 15% ต่อวันที่ฝูงใหม่จะเดินเข้ามา
    - ลูกสัตว์โตใน 3 วัน · ลูกยังผสมพันธุ์ ให้ผลผลิต หรือถูกขี่ไม่ได้
 3. **คอกสัตว์:** เมืองที่มีประชากร ≥ 8 วางคอกเมื่อมีสัตว์ป่าชนิดเลี้ยงได้ ≥ 2 ตัวในระยะ 22 ไทล์จากศาลากลาง และยังไม่มีคอกของชนิดนั้น (เลือกชนิดที่ใกล้มากที่สุด) · หนึ่งคอกต่อชนิด
-   - วางในวงแหวน 12–18 ไทล์จากศาลากลาง (นอกกำแพงทุกวง จึงไม่กินที่บ้าน) บนหญ้าหรือทราย ไม่ทับพุ่มไม้ ต้นกล้า หรือคน และเว้นช่องรอบอาคารอื่น 1 ไทล์
+   - วางในวงแหวน 18–24 ไทล์จากศาลากลาง (เลยกำแพงวงนอกสุดของอาณาจักร (16) และทางเดินรอบกำแพง จึงไม่กินที่บ้าน และกำแพงที่สร้างใหม่ตอนเลื่อนขั้นไม่ผ่านคอก) บนหญ้าหรือทราย ไม่ทับพุ่มไม้ ต้นกล้า หรือคน และเว้นช่องรอบอาคารอื่น 1 ไทล์
    - เริ่มที่ 2×2 ไทล์ ค่าไม้ 30 สร้าง 10 วินาที (คนก่อสร้างมาทำเหมือนอาคารอื่น) · ลำดับในแผนก่อสร้างอยู่หลังโบสถ์และก่อนกำแพง
    - คอกเป็นสิ่งกีดขวางเหมือนอาคาร · รับสัตว์ได้ 2 ตัวต่อไทล์
 4. **ขยายคอก:** คอกที่มีสัตว์ ≥ ความจุ − 1 ขยายเพิ่ม 1 แถวหรือ 1 คอลัมน์ (ด้านที่ถูกกว่าก่อน · ตะวันออก ใต้ ตะวันตก เหนือ) ค่าไม้ 6 ต่อไทล์ใหม่ · ด้านละไม่เกินขนาดตามขั้นเมือง (`maxByLevel`): หมู่บ้าน 3 · เมือง 4 · นคร 5 · เมืองหลวงและอาณาจักร 6 (สูงสุด 6×6 = 72 ตัว)
@@ -52,7 +52,7 @@
 | wild spawn away / cap / return | อาณาเขต + 9 (หมี + 13) / 1.5× / 15% | ไทล์ / × / ต่อวัน | — |
 | pen: start / max by town level / per tile | 2×2 / 3, 4, 5, 6, 6 ต่อด้าน / 2 | ไทล์ / ไทล์ / ตัว | — |
 | pen: cost / build / grow | ไม้ 30 / 10 s / ไม้ 6 ต่อไทล์ | — | — |
-| pen: min pop / reach / ring | 8 / 22 / 12–18 | คน / ไทล์ / ไทล์ | คอกไกลไปให้คนต้อนเดิน |
+| pen: min pop / reach / ring | 8 / 22 / 18–24 | คน / ไทล์ / ไทล์ | คอกไกลไปให้คนต้อนเดิน |
 | herders / hunters | 1 + ⌊pop/12⌋ / 1 + ⌊pop/15⌋ | คน | — |
 | herd score / tie rope | 1.4 / 2 | — / s | — |
 | hunt score / hit / every / keep | 1.8 (อาหารน้อย) 0.4 / 4 / 1 s / 3 | — | — |
@@ -67,6 +67,7 @@
 - หมาป่า และสัตว์ประหลาดใน [Monsters and combat](../../GDD.md#feature-index) จะใช้ระบบล่าและรวมตัวเดียวกัน
 
 ## History
+- 2026-12-13: the pen ring moved from 12–18 to 18–24 tiles: the wall rings of a capital (13) and a kingdom (16) ran through pens built earlier (seeds 1 and 3, day 70). A herder leading an animal home after midnight lets it go and goes to bed.
 - 2026-12-13: pens may grow larger as the town grows: 3×3 in a village up to 6×6 in a capital.
 - 2026-12-13: horses walk back to their pen; wool cut from 3 to 1 gold and only with a market (it was up to 87 gold a day on seed 2); the walk to a pen may be up to 200 steps, because the way round a wall through a gate was over 80 and herders and horses gave up.
 - 2026-12-13: designed and implemented (pens first took house land inside the wall and stalled growth on 3 of 5 seeds, so they moved to a pasture ring outside; the posse kept re-targeting between two bears and dealt no damage, fixed by keeping posse members on their bear).

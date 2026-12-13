@@ -1,8 +1,9 @@
 import test from 'node:test';
+import { ANIMAL } from '../src/rules/animals.js';
 import { barracksMax } from '../src/rules/military.js';
 import { penMax } from '../src/rules/animals.js';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, cityStats, clock, DAY, TICK, BUILDINGS, LEVELS } from '../src/rules/city.js';
+import { createWorld, stepWorld, cityStats, clock, DAY, TICK, BUILDINGS, LEVELS, placeBlock } from '../src/rules/city.js';
 import { ARMY, INDUSTRY, setDraft, orderSoldiers, soldiersOf, unitMembers, upkeepOf, armyOf, draftLimit } from '../src/rules/military.js';
 import { idx } from '../src/rules/mapgen.js';
 import { newAnimal } from '../src/rules/animals.js';
@@ -182,4 +183,16 @@ test('pens and barracks may grow bigger as the town grows', () => {
   const sizes = (f) => [0, 1, 2, 3, 4].map((level) => f({ level }));
   assert.deepEqual(sizes(barracksMax), [3, 4, 5, 6, 6]);
   assert.deepEqual(sizes(penMax), [3, 4, 5, 6, 6]);
+});
+
+test('camps and pens never stand on or next to a wall ring, now or after the town grows', () => {
+  const widest = Math.max(...LEVELS.map((l) => l.radius));
+  assert.ok(ARMY.barracks.ring[0] >= widest + 2, 'camps outside the wall start past the widest ring and its lane');
+  assert.ok(ANIMAL.pen.ring[0] >= widest + 2, 'pens too');
+  const w = createWorld({ seed: 3, size: 160, cities: 2 });
+  const c = w.cities[0];
+  c.level = 2;
+  const R = LEVELS[c.level].radius;
+  // the player may not put a barracks in the lane just inside the wall
+  assert.match(placeBlock(w, c, 'barracks', c.hall.x + R - 1, c.hall.y), /นอกเขต/);
 });

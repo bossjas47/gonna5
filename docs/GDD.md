@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.37 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.38 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -107,6 +107,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.38 (2026-12-13):** [military](features/military/design.md), [animals](features/animals/design.md): ค่ายทหารและคอกไม่ทับกำแพงเมืองอีก (วางนอกกำแพงวงนอกสุด 18–24 ไทล์)
 **0.37 (2026-12-13):** [military](features/military/design.md): ค่ายทหารและ[คอกสัตว์](features/animals/design.md)ขยายได้ใหญ่ขึ้นตามขั้นเมือง (ถึง 6×6) · ค่ายกลายเป็นป้อมรั้วไม้แล้วป้อมหิน ([building-art](features/building-art/design.md))
 **0.36 (2026-12-13):** [village-sim](features/village-sim/design.md): ผังเมืองเป็นระเบียบ บ้านเรียงเป็นตารางมีถนน ไร่นาต่อกันเป็นแปลงตามแถว
 **0.35 (2026-12-13):** [building-art](features/building-art/design.md): บ้าน ตลาด คลังสินค้า โบสถ์ ดูดีขึ้นตามระดับเมือง (3 ขั้น)
