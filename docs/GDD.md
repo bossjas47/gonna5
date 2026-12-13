@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.20 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.21 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -48,14 +48,14 @@
 | Animals and pens | implemented | MVP | วัว ม้า แกะ แพะ หมู หมี เดินกินหญ้าและออกลูกเอง · เมืองสร้างคอกขยายได้ ชาวบ้านต้อนสัตว์เข้าคอกหรือล่าเป็นอาหาร · ขี่ม้าไปทำงานไกล · หมีทำร้ายคน ชาวบ้านรวมตัวล่า | [design](features/animals/design.md) |
 | Industry and army | implemented | MVP | สายแร่เหล็ก เงิน ทอง (ทองหายาก) · โรงหลอมแร่และโรงตีเหล็ก (เครื่องมือ อาวุธเหล็ก เงินแท่ง) · ค่าบำรุงรายวันเป็นทองทุกอาคาร · ค่ายทหารขยายตามกำลังพล · เกณฑ์หรือรับอาสา · หมู่ 10 กองร้อย 50 กองพัน 200 · สั่งประจำค่าย ลาดตระเวน กระจายกำลัง ล่าสัตว์ เฝ้ากำแพง | [design](features/military/design.md) |
 | Navy | implemented | MVP | ท่าเรือ อู่ต่อเรือ · เรือเล็ก เรือประมง เรือสินค้า เรือรบ · ชาวบ้านเป็นลูกเรือ · หาปลา ค้าขายกับเมืองผู้เล่นอื่น (มีท่าจอดท่า ไม่มีจอดเทียบหาด) · เรือรบขนทหารยกพลขึ้นบกทุกชายฝั่ง เสบียงตามจำนวนคน · กองเรือ สั่งเองหรือให้ AI คุม ปกป้องน่านน้ำ · ปืนใหญ่ยิงเฉพาะผู้เล่นที่ทำสงครามกัน | [design](features/navy/design.md) |
-| City panel | implemented | MVP | แผงรายละเอียดเมือง 7 แท็บ (ภาพรวม ทรัพยากร สัตว์ กองทัพ กองทัพเรือ ผู้นำ บันทึก) + แถบคำสั่งทหารและเรือ + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
+| City panel | implemented | MVP | แผงรายละเอียดเมือง 8 แท็บ (ภาพรวม ทรัพยากร สัตว์ กองทัพ กองทัพเรือ การทูต ผู้นำ บันทึก) + แถบคำสั่งทหารและเรือ + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
 | Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–5x แบบพิกเซลคม (มินิแมปแยกเป็นแถวด้านล่าง) | — |
 | Minimap | implemented | MVP | แผนที่ย่อมุมขวาบน หมอก 3 ระดับ เมือง ทหาร เรือ กรอบกล้อง · แตะหรือลากเพื่อย้ายกล้อง · ซูม 5 ระดับ | [design](features/minimap/design.md) |
 | Town management | idea | MVP | โซนก่อสร้าง ลำดับงาน คลัง ภาษี และความสุข | — |
 | Heroes (RPG) | idea | MVP | ชาวบ้านบางคนกลายเป็นฮีโร่ มีเลเวล ค่าสถานะ นิสัย และอุปกรณ์ 3 ช่อง | — |
 | Monsters and combat | idea | MVP | สัตว์ประหลาดเกิดในป่าและภูเขา ต่อสู้แบบ real-time อัตโนมัติ | — |
 | Seasons and weather | idea | later | ฤดูกาลเปลี่ยนสีพื้นดินและผลผลิต · ฝนและหิมะจาก pixelfx | — |
-| Rival kingdoms | idea | later | อาณาจักร AI หลายแห่ง ทำสงคราม การทูต และการค้า | — |
+| Kingdom AI and diplomacy | implemented | MVP | เมืองของผู้เล่นอื่นบริหารตัวเอง (ทหาร เรือ ซื้อวัสดุด้วยทอง) · ความสัมพันธ์ขึ้นลงตามพรมแดน นิสัยผู้นำ การค้า และของขวัญ · ประกาศสงคราม ทัพบุกปล้น ขอสงบศึก ค่าปฏิกรรม · แท็บการทูตและคำสั่งบุกเมืองให้ผู้เล่น | [design](features/kingdom-ai/design.md) |
 | Save and load | idea | later | เซฟ seed + diff ของพื้นดิน + สถานะ sim ลง IndexedDB | — |
 
 ## Milestones
@@ -84,6 +84,7 @@
 | D-007 | 2026-12-13 | พื้นดินเป็น pixel shader ต่อพิกเซลด้วย pixelfx core ไม่ใช่ไทล์วาดทีละใบ · ใช้โทนยุคกลางมืดหม่น | painter ต่อ biome ต่อไทล์ (แผนเดิม) | ไม่มีตะเข็บ ขอบ biome กับชายฝั่งเป็นธรรมชาติ แก้ทีละพิกเซลได้ · ผู้ใช้ขอความสมจริงและมืดหม่น | terrain-art |
 | D-009 | 2026-12-13 | เมืองของผู้เล่นคนอื่นเป็นเมืองที่ sim เล่นเองในโลกเดียวกัน (`createWorld({ cities })`, `city.player`) จนกว่าจะมี multiplayer · ทะเลนอกขอบแผนที่กว้าง 2 ไทล์ให้เรือแล่นอ้อมเกาะได้ | รอ multiplayer ก่อนทำการค้าทางทะเล · ให้เรือแล่นแค่ในผืนน้ำที่ต่อกันบนแผนที่ | ทดสอบการค้าและการยกพลได้ตั้งแต่ตอนนี้ · แผนที่ seed เดียวมีทะเลหลายผืนที่ขาดกันเพราะแผ่นดินแตะขอบ | navy, village-sim |
 | D-010 | 2026-12-13 | โลก 2000×2000 ไทล์เป็นค่าเริ่มต้น: พื้นดิน bake เป็น chunk ตามกล้องเฉพาะที่สำรวจแล้ว (เก็บไม่เกิน 110 chunk) · หมอกแยกต่อเมือง · 7 เมือง เมืองอื่น sim เล่นเอง · ค้นทางด้วย A* บน typed array | แผนที่ 128×128 ตามแผนเดิม · bake ทั้งแผนที่ตอนเริ่ม | ผู้ใช้ขอแผนที่ 2000×2000 พร้อมหมอก · bake ทั้งแผนที่ใช้เวลาหลายนาทีและหน่วยความจำหลาย GB | world-gen, fog-of-war, terrain-art |
+| D-011 | 2026-12-13 | เมือง sim มีผู้ว่าการและการทูตของตัวเอง (`kingdom.js`) ผู้เล่นตอบผ่านแท็บการทูต · สงครามเป็นคู่ต่อคู่ระหว่างผู้เล่น ใช้ `world.wars` ร่วมกับปืนใหญ่ · ทหารสู้กันเฉพาะผู้เล่นที่รบกัน | รอ multiplayer · AI ที่วางแผนทั้งอาณาจักรแบบ utility | ผู้ใช้ขอ AI ที่ฉลาดขึ้นทั้ง 4 ข้อ · กฎสั้น ๆ ที่เทสต์ได้ให้พฤติกรรมที่อ่านออก | kingdom-ai, military, navy, village-sim |
 | D-008 | 2026-12-13 | กลางวันกลางคืนใช้ ColorMatrix filter บนกล้องหลัก + กล้องแสงอีกตัวที่วาดเฉพาะแสง | วาดภาพมืดซ้อนแบบ multiply · lighting ของ Phaser (normal map) | filter ทำให้เช้าสว่างกว่าภาพเดิมได้ (multiply ทำได้แค่มืดลง) · แสงไม่ถูกทำให้มืดตาม · ไม่ต้องมี normal map | day-night |
 
 ## Open questions
@@ -95,6 +96,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.21 (2026-12-13):** [kingdom-ai](features/kingdom-ai/design.md): ผู้ว่าการเมือง sim ความสัมพันธ์ สงคราม ทัพบุกปล้น สงบศึก แท็บการทูต (D-011) · [village-sim](features/village-sim/design.md): ลุยข้ามแม่น้ำ ตรวจว่าเดินถึงก่อนวาง ยกเลิกงานที่ค้าง ชานเมือง ซื้อวัสดุด้วยทอง · [military](features/military/design.md): ต่อสู้และบุกเมือง · [navy](features/navy/design.md): ระยะเดินเรือค้าขาย ([city-panel](features/city-panel/design.md))
 **0.20 (2026-12-13):** [minimap](features/minimap/design.md): แผนที่ย่อมุมขวาบน หมอก 3 ระดับ เมือง ทหาร เรือ กรอบกล้อง แตะหรือลากเพื่อย้ายกล้อง ซูม 5 ระดับ
 **0.19 (2026-12-13):** [world-gen](features/world-gen/design.md): โลกทวีป 2000×2000 แม่น้ำ ทะเลทราย 10% โอเอซิส 7 เมือง (D-010) · [fog-of-war](features/fog-of-war/design.md): หมอก 3 ระดับ · [village-sim](features/village-sim/design.md): นาข้าวริมแม่น้ำ ([navy](features/navy/design.md), [terrain-art](features/terrain-art/design.md), [building-art](features/building-art/design.md))
 **0.18 (2026-12-13):** [navy](features/navy/design.md): ท่าเรือ อู่ต่อเรือ เรือ 4 แบบ ลูกเรือจากชาวบ้าน หาปลา ค้าขายทางทะเลกับเมืองผู้เล่นอื่น ยกพลขึ้นบก เสบียง กองเรือ ปืนใหญ่ · โลกมีหลายเมืองได้ (D-009) ([military](features/military/design.md), [village-sim](features/village-sim/design.md), [city-panel](features/city-panel/design.md), [building-art](features/building-art/design.md))

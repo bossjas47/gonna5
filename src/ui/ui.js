@@ -8,8 +8,8 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace']);
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
@@ -45,6 +45,7 @@ const TABS = [
   ['animals', 'pen', 'สัตว์'],
   ['army', 'soldier', 'กองทัพ'],
   ['navy', 'anchor', 'กองทัพเรือ'],
+  ['diplo', 'peace', 'การทูต'],
   ['leader', 'crown', 'ผู้นำ'],
   ['log', 'scroll', 'บันทึก'],
 ];
@@ -311,9 +312,63 @@ function log(s) {
     .join('')}</ul>`;
 }
 
-const RENDER = { overview, resources, animals, army, navy, leader, log };
 
-export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder }) {
+const STATUS = { war: ['war', 'สงคราม', 'bad'], truce: ['peace', 'สงบศึก', ''], peace: ['peace', 'สันติ', ''] };
+const opinionWord = (o) => (o >= 40 ? 'เป็นมิตร' : o >= 10 ? 'ดี' : o > -10 ? 'เฉย ๆ' : o > -40 ? 'ไม่ชอบ' : 'เกลียดชัง');
+const temperWord = (t) => (t >= 70 ? 'ดุดัน' : t >= 45 ? 'กล้า' : t >= 30 ? 'ระวังตัว' : 'รักสงบ');
+/** Opinion -100..100 as a bar centred on 0. */
+const opinionBar = (o) => `<div class="obar"><i style="${o >= 0 ? `left:50%;width:${o / 2}%` : `left:${50 + o / 2}%;width:${-o / 2}%`}" class="${o >= 0 ? 'good' : 'bad'}"></i></div>`;
+
+/** The buttons for one town: war or peace, and a gift. */
+function diploActions(d, id) {
+  const out = [];
+  if (d.status === 'war') {
+    out.push(`<button data-act="diplo:peace:${id}" data-tip="${d.offer ? 'รับข้อเสนอสงบศึก' : 'เสนอสงบศึก: เขาอาจปฏิเสธถ้ากำลังชนะ'}">${ico('peace')}<span>${d.offer ? 'รับสงบศึก' : 'ขอสงบศึก'}</span></button>`);
+  } else {
+    out.push(`<button data-act="diplo:war:${id}" class="bad" ${d.status === 'truce' ? 'disabled' : ''} data-tip="${d.status === 'truce' ? `สงบศึกถึงวันที่ ${d.truceUntil + 1}` : 'ประกาศสงคราม: ทหารสองฝ่ายสู้กันเมื่อเจอ สั่งบุกเมืองได้จากแถบคำสั่งทหาร'}">${ico('war')}<span>ประกาศสงคราม</span></button>`);
+    out.push(`<button data-act="diplo:gift:${id}" data-tip="ส่งทอง ${d.gift} เป็นของขวัญ: ความสัมพันธ์ดีขึ้น">${ico('gift')}<span>${d.gift}</span></button>`);
+  }
+  return out.join('');
+}
+
+function diploCard(d, id, name) {
+  const [i, word, cls] = STATUS[d.status];
+  const war = d.status === 'war'
+    ? `<div class="kv bad" data-tip="ทหารที่เสียไป (เรา / เขา)">${ico('died')}<span>ทหารล้ม</span><b>${d.losses.mine} / ${d.losses.theirs}</b></div>
+       <div class="kv" data-tip="ทองที่ปล้นได้ (เรา / เขา)">${ico('gold')}<span>ปล้นได้</span><b>${d.plunder.mine} / ${d.plunder.theirs}</b></div>
+       <div class="kv" data-tip="จำนวนวันที่รบกัน">${ico('day')}<span>รบมาแล้ว</span><b>${d.warDays} วัน</b></div>`
+    : '';
+  return `
+  <div class="dcard ${cls}">
+    <div class="dhead">${ico(i)}<b>${esc(name)}</b><span class="dstat ${cls}">${word}${d.status === 'truce' ? ` ถึงวัน ${d.truceUntil + 1}` : ''}</span></div>
+    ${d.offer ? `<div class="kv good">${ico('peace')}<span>${esc(name)} ขอสงบศึก</span></div>` : ''}
+    <div class="kv" data-tip="ความรู้สึกของสองเมืองต่อกัน ${d.opinion} (−100..100) · การค้าทางเรือและของขวัญทำให้ดีขึ้น · พรมแดนที่ใกล้กันและผู้นำที่ดุดันทำให้แย่ลง">${ico(d.opinion >= 0 ? 'happy' : 'angry')}${opinionBar(d.opinion)}<b>${opinionWord(d.opinion)}</b></div>
+    <div class="kv" data-tip="กำลังรบ (ทหาร คนที่มีอาวุธเหล็กนับ 2) เรา / เขา">${ico('soldier')}<span>กำลังรบ</span><b class="${d.strength.mine < d.strength.theirs ? 'bad' : ''}">${d.strength.mine} / ${d.strength.theirs}</b></div>
+    <div class="kv" data-tip="นิสัยผู้นำของเขา ${d.temper}/100: ยิ่งสูงยิ่งพร้อมรบ">${ico('crown')}<span>ผู้นำ</span><b>${temperWord(d.temper)}</b></div>
+    <div class="kv" data-tip="เรือสินค้าที่ขายของระหว่างกัน">${ico('merchantship')}<span>ค้าขาย</span><b>${d.trades} ครั้ง</b></div>
+    ${war}
+    <div class="dact">${diploActions(d, id)}</div>
+  </div>`;
+}
+
+function diplo(s) {
+  if (s.diplomacy) return `<div class="diplo">${diploCard(s.diplomacy, s.id, s.name)}</div>`;
+  const F = s.foreign ?? [];
+  if (!F.length) return '<p class="hint">ยังไม่พบเมืองอื่น · ส่งคนสำรวจหรือเรือออกไปให้เห็นศาลากลางของเมืองอื่นก่อน</p>';
+  return `<div class="diplo">${F.map((d) => {
+    const [i, word, cls] = STATUS[d.status];
+    return `<div class="drow ${cls}">
+      <button class="dname" data-act="open:${d.id}" data-tip="เปิดแผงของเมืองนี้">${ico(i)}<b>${esc(d.name)}</b></button>
+      <span class="dstat ${cls}" data-tip="${word} · ${opinionWord(d.opinion)} (${d.opinion})${d.offer ? ' · เขาขอสงบศึก!' : ''}">${d.offer ? ico('peace') : ''}${opinionBar(d.opinion)}<b>${d.opinion}</b></span>
+      <span class="dstr" data-tip="กำลังรบ เรา / เขา">${ico('soldier')}<b class="${d.strength.mine < d.strength.theirs ? 'bad' : ''}">${d.strength.theirs}</b></span>
+      <span class="dact">${diploActions(d, d.id)}</span>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+const RENDER = { overview, resources, animals, army, navy, diplo, leader, log };
+
+export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo }) {
   installIcons();
   const root = document.createElement('div');
   root.className = 'ui';
@@ -333,7 +388,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
     <div class="orders" hidden>
       <div class="o-main">
         <span class="o-n" data-tip="ทหารที่เลือก">${ico('squad')}<b data-sel>0</b></span>
-        ${[['guard', 'guard', 'ประจำค่าย: ยืนเวรรอบค่ายทหาร'], ['patrol', 'patrol', 'ลาดตระเวนตามเส้นทาง: แตะแผนที่วางจุด 2–8 จุด แล้วกดเริ่ม'], ['scatter', 'scatter', 'กระจายกำลัง: เลือกรัศมี แล้วแตะจุดศูนย์กลาง'], ['hunt', 'hunt', 'ล่าสัตว์ป่าใกล้เมืองเอาเนื้อกลับมา'], ['wall', 'wallduty', 'ขึ้นเฝ้ากำแพง: ยืนบนหอคอยและกำแพงทั้งวันทั้งคืน แจ้งเมื่อเห็นหมีหรือคนแปลกหน้า']]
+        ${[['guard', 'guard', 'ประจำค่าย: ยืนเวรรอบค่ายทหาร'], ['patrol', 'patrol', 'ลาดตระเวนตามเส้นทาง: แตะแผนที่วางจุด 2–8 จุด แล้วกดเริ่ม'], ['scatter', 'scatter', 'กระจายกำลัง: เลือกรัศมี แล้วแตะจุดศูนย์กลาง'], ['hunt', 'hunt', 'ล่าสัตว์ป่าใกล้เมืองเอาเนื้อกลับมา'], ['wall', 'wallduty', 'ขึ้นเฝ้ากำแพง: ยืนบนหอคอยและกำแพงทั้งวันทั้งคืน แจ้งเมื่อเห็นหมีหรือคนแปลกหน้า'], ['attack', 'war', 'บุกเมือง: เดินทัพไปปล้นเมืองที่ทำสงครามด้วย แล้วขนทองกลับบ้าน']]
           .map(([k, i, t]) => `<button data-order="${k}" data-tip="${t}">${ico(i)}</button>`).join('')}
         <button data-order="clear" data-tip="ยกเลิกการเลือก">${ico('close')}</button>
       </div>
@@ -392,24 +447,28 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       ssub.innerHTML = `${ico('merchantship')}<span>ไปขายที่</span>${ps.map((p) => `<button data-city="${p.id}" data-tip="${esc(p.harbor ? 'มีท่าเรือ' : 'ยังไม่มีท่าเรือ: จอดเทียบหาด')}">${esc(p.name)}</button>`).join('') || '<span class="hint">ยังไม่มีเมืองอื่น</span>'}<button data-city="0" data-tip="เลือกเมืองที่ขายได้ราคาดีเอง">อัตโนมัติ</button><button data-sgo="cancel">ยกเลิก</button>`;
     } else if (spending) ssub.innerHTML = `${ico({ move: 'arrow', guard: 'guard', land: 'ashore' }[spending])}<span>${T[spending]}</span><button data-sgo="cancel">ยกเลิก</button>`;
   };
-  let pending = null; // 'patrol' (placing points) or 'scatter' (choosing a centre)
+  let pending = null; // 'patrol' (placing points), 'scatter' (choosing a centre) or 'attack' (choosing a town)
+  let targets = []; // towns we are at war with, for 'attack'
   let radius = 5;
 
   // panel actions (the body is redrawn 4 times a second, so act on pointerup over whatever is there now)
   body.addEventListener('pointerup', (e) => {
     const el = e.target.closest('[data-act]');
-    if (!el || !last) return;
+    if (!el || !last || el.disabled) return;
     const [act, a, b] = el.dataset.act.split(':');
     const A = last.army;
     if (act === 'mode') onDraft({ mode: a });
     else if (act === 'target') onDraft({ target: Math.max(0, A.target + Number(a)) });
     else if (act === 'unit') onPickUnit(a, Number(b));
     else if (act === 'all') onPickUnit('all', 0);
+    else if (act === 'diplo') onDiplo(a, Number(b));
+    else if (act === 'open') onDiplo('open', Number(a));
     else if (['build', 'cancel', 'troops', 'supply', 'ship', 'fleet', 'disband', 'mkfleet'].includes(act)) onNavy(act, a, b);
   });
   orders.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-order], [data-r], [data-go]');
+    const el = e.target.closest('[data-order], [data-r], [data-go], [data-atk]');
     if (!el) return;
+    if (el.dataset.atk) return onOrder('attack-start', { cityId: Number(el.dataset.atk) });
     if (el.dataset.r) {
       radius = Number(el.dataset.r);
       renderSub();
@@ -428,6 +487,8 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       sub.innerHTML = `${ico('patrol')}<span>แตะแผนที่วางจุดลาดตระเวน (${points}/8)</span><button data-go="start" ${points < 2 ? 'disabled' : ''}>เริ่ม</button><button data-go="cancel">ยกเลิก</button>`;
     } else if (pending === 'scatter') {
       sub.innerHTML = `${ico('scatter')}<span>รัศมี</span>${[3, 5, 8].map((r) => `<button data-r="${r}" class="${r === radius ? 'on' : ''}">${r}</button>`).join('')}<span>แตะจุดศูนย์กลาง</span><button data-go="cancel">ยกเลิก</button>`;
+    } else if (pending === 'attack') {
+      sub.innerHTML = `${ico('war')}<span>บุก</span>${targets.map((t) => `<button data-atk="${t.id}" data-tip="${esc(`กำลังรบ เรา ${t.strength.mine} / เขา ${t.strength.theirs}`)}">${esc(t.name)}</button>`).join('') || '<span class="hint">ยังไม่มีศัตรู · ประกาศสงครามได้ที่แท็บการทูต</span>'}<button data-go="cancel">ยกเลิก</button>`;
     }
   };
   const placeOrders = () => {
@@ -535,8 +596,9 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
       root.querySelectorAll('[data-sorder]').forEach((b) => b.classList.toggle('on', b.dataset.sorder === mode));
     },
     /** The scene is waiting for map taps: 'patrol' (with points placed so far), 'scatter', or null. */
-    setPending(mode, points = 0) {
+    setPending(mode, points = 0, foes = []) {
       pending = mode;
+      targets = foes;
       renderSub(points);
       root.querySelectorAll('[data-order]').forEach((b) => b.classList.toggle('on', b.dataset.order === mode));
     },

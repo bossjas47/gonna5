@@ -15,6 +15,7 @@ import { makeBuildings, makePens, penKey, HOUSE_VARIANTS } from '../art/building
 import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
 import { isYoungAnimal } from '../rules/animals.js';
 import { setDraft, orderSoldiers, unitMembers, soldiersOf } from '../rules/military.js';
+import { declareWar, offerPeace, sendGift } from '../rules/kingdom.js';
 import { makeVillagers, sheetKey, FW, FH, FOOT, NCOLS, COLS, JOB_KEYS, CHILD, MERCHANT, MULE, VARIANTS as PERSON_VARIANTS, LEADER } from '../art/villagers.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
@@ -113,6 +114,7 @@ export default class PlayScene extends Phaser.Scene {
       onClearSelection: () => this.pick([]),
       onNavy: (act, a, b) => this.navyAction(act, a, b),
       onShipOrder: (kind, opts) => this.shipOrder(kind, opts),
+      onDiplo: (act, id) => this.diplo(act, id),
     });
     this.ui.setSeed(this.seed);
 
@@ -584,6 +586,7 @@ export default class PlayScene extends Phaser.Scene {
 
   syncPeople(dt) {
     const seen = new Set();
+    let byId = null; // villagers by id, built only when someone is fighting
     const leaders = new Set(this.world.cities.map((c) => c.leaderId));
     for (const v of this.world.villagers) {
       seen.add(v.id);
@@ -598,6 +601,10 @@ export default class PlayScene extends Phaser.Scene {
       if (v.phase === 'working' && v.target) {
         dx = v.target.x + 0.5 - v.x;
         dy = v.target.y + 0.5 - v.y;
+      } else if (v.phase === 'fight' && v.foe) { // face the foe
+        byId ??= new Map(this.world.villagers.map((u) => [u.id, u]));
+        const f = byId.get(v.foe);
+        if (f) { dx = f.x - v.x; dy = f.y - v.y; }
       }
       const sx = dx - dy, sy = dx + dy;
       if (Math.abs(sx) + Math.abs(sy) > 1e-4) {
@@ -614,7 +621,7 @@ export default class PlayScene extends Phaser.Scene {
       const job = child ? CHILD : v.soldier ? (v.arms ? 'soldier' : 'recruit') : v.job === 'hunt' ? 'hunt' : v.job === 'mine' ? 'stone' : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
       const variant = leaders.has(v.id) && !child ? LEADER : v.id % PERSON_VARIANTS;
       let col = COLS.idle;
-      if (v.phase === 'working' && job !== 'idle' && !child) col = COLS.work + (Math.floor(s.t / 0.3) % 2);
+      if ((v.phase === 'working' || v.phase === 'fight') && job !== 'idle' && !child) col = COLS.work + (Math.floor(s.t / 0.3) % 2);
       else if (moved > 1e-4 || (v.path.length && v.phase !== 'idle')) {
         const step = Math.floor(s.dist / 0.2) % 4; // a stride of 4 frames every 0.8 tiles
         col = (carry ? COLS.carry : COLS.walk) + step;
@@ -676,6 +683,16 @@ export default class PlayScene extends Phaser.Scene {
       this.radius = opts.r ?? this.radius;
       return this.setPending('scatter');
     }
+    if (kind === 'attack') {
+      const foes = (cityStats(this.world, this.me).foreign ?? []).filter((d) => d.status === 'war');
+      this.pending = 'attack';
+      return this.ui.setPending('attack', 0, foes);
+    }
+    if (kind === 'attack-start') {
+      const n = orderSoldiers(this.world, city, ids, { kind: 'attack', cityId: opts.cityId });
+      if (n) this.ui.toast({ type: 'war', text: `ทหาร ${n} คนออกเดินทัพ` });
+      return this.setPending(null);
+    }
     if (kind === 'patrol-start') {
       orderSoldiers(this.world, city, ids, { kind: 'patrol', route: this.route.map((p) => [...p]) });
       this.lastRoute = this.route;
@@ -702,6 +719,7 @@ export default class PlayScene extends Phaser.Scene {
       return true;
     }
     if (!this.pending) return false;
+    if (this.pending === 'attack') return true; // choosing a town in the bar
     const city = this.world.cities[0];
     if (this.pending === 'patrol') {
       if (this.route.length < 8) this.route.push([x, y]);
@@ -760,9 +778,26 @@ export default class PlayScene extends Phaser.Scene {
     if (this.selected) this.ui.updateCity(this.stats(this.selected));
   }
 
-  /** cityStats plus what only the scene knows (the ships picked), for the panel. */
+  /** Diplomacy buttons: declare war, offer or accept peace, send a gift, or open another town's panel. */
+  diplo(act, id) {
+    const other = this.world.cities.find((c) => c.id === id);
+    if (!other || other === this.me) return;
+    let why = '';
+    if (act === 'open') {
+      const p = tileToWorld(other.hall.x + 0.5, other.hall.y + 0.5);
+      this.cameras.main.centerOn(p.x, p.y);
+      return this.selectCity(other);
+    }
+    if (act === 'war') why = declareWar(this.world, this.me, other);
+    else if (act === 'peace') why = offerPeace(this.world, this.me, other);
+    else if (act === 'gift') why = sendGift(this.world, this.me, other);
+    if (why) this.ui.toast({ type: 'war', text: why });
+    if (this.selected) this.ui.updateCity(this.stats(this.selected));
+  }
+
+  /** cityStats (as our town sees it) plus what only the scene knows (the ships picked), for the panel. */
   stats(city) {
-    const st = cityStats(this.world, city);
+    const st = cityStats(this.world, city, this.me);
     st.navy.pickedShips = this.pickedShips.size;
     for (const sh of st.navy.ships) sh.picked = this.pickedShips.has(sh.id);
     return st;
@@ -943,6 +978,7 @@ export default class PlayScene extends Phaser.Scene {
 
     for (const e of drainEvents(this.world)) {
       if (e.cityId !== this.me.id && !this.sees(e.x + 0.5, e.y + 0.5)) continue; // out of sight, out of mind
+      if (e.cityId !== this.me.id && (e.type === 'war' || e.type === 'peace')) continue; // both sides log these: ours is enough
       this.ui.toast(e);
       const fx = EVENT_FX[e.type];
       if (fx) {

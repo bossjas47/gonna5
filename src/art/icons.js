@@ -24,6 +24,42 @@ const PAL = {
 };
 
 const MAPS = {
+  war: [ // crossed swords
+    'a........a',
+    'Aa......aA',
+    '.Aa....aA.',
+    '..Aa..aA..',
+    '...AaaA...',
+    '....aA....',
+    '...gAAg...',
+    '..gG..Gg..',
+    '.WG....GW.',
+    'WW......WW',
+  ],
+  peace: [ // an olive branch
+    '.....e....',
+    '....eEe...',
+    '..ee.E.e..',
+    '.eE..E.ee.',
+    '..ee.E..E.',
+    '.....E.ee.',
+    '..eeEE....',
+    '.eE..E....',
+    '.....W....',
+    '....W.....',
+  ],
+  gift: [ // a gift box tied with red
+    '..r....r..',
+    '...r..r...',
+    '....rr....',
+    '.ccccrrccC',
+    '.CCCCRRCCC',
+    '..ccrrccC.',
+    '..ccrrccC.',
+    '..ccrrccC.',
+    '..ccrrccC.',
+    '..CCRRCCC.',
+  ],
   map: [ // a folded map with a river and a red mark
     '..........',
     '.hhHhhHhh.',

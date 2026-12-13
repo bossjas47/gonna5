@@ -22,7 +22,7 @@ const rich = (c) => {
 };
 /** A coastal town with a harbor, rich enough to order ships. */
 const port = () => {
-  const w = createWorld({ seed: 3, cities: 2 });
+  const w = createWorld({ seed: 3, cities: 2, ai: false }); // the other town stays still (no ships or wars of its own)
   run(w, 7);
   const [c, o] = w.cities;
   rich(c);

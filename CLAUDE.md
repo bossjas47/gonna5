@@ -45,6 +45,9 @@ Phaser 4.3 changelog before relying on it.
   - `naval.js`: sea (edge-connected water plus a 2-tile offshore ring), harbor and shipyard, the player's ship queue,
     villager crews, supplies, fishing, sea trade with other players' towns, troop landings, fleets and orders, cannons
     (only between players in `world.wars`); bound via `bindNaval()`. `createWorld({ cities })` founds several player towns.
+  - `kingdom.js`: AI for other players' towns (army, ships, buying with gold), relations between players, war and peace,
+    expeditions that plunder, tribute; the diplomacy tab's data (`diplomacyStats`, `foreignStats`); bound via `bindKingdom()`.
+    `createWorld({ ai: false })` turns it off.
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
 - `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`, `fastnoise.js` = bit-identical faster copies of the pixelfx noise) and props
   (`props.js`: trees, rocks, ore-vein boulders, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`

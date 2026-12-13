@@ -829,3 +829,142 @@
 .ico.warn {
   filter: drop-shadow(0 0 2px #e0564f);
 }
+
+/* diplomacy: one card for another town's panel, or one row per town met on our own */
+.panel .body:has(.diplo) {
+  overflow-y: auto;
+}
+.diplo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dcard {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 3px;
+}
+.dhead,
+.dact {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.dhead b {
+  font-size: 14px;
+}
+.dstat {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.dstat.bad,
+.kv.bad b,
+.diplo b.bad {
+  color: var(--bad);
+}
+.kv.good span {
+  color: var(--good);
+  font-weight: 700;
+}
+.kv span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.obar {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 6px;
+  background: #050607;
+  border: 1px solid #2c3038;
+}
+.obar::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--slate-light);
+}
+.obar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--good);
+}
+.obar i.bad {
+  background: var(--bad);
+}
+.drow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 2px;
+  background: var(--well);
+  border: 1px solid var(--slate-dark);
+}
+.drow.bad {
+  border-color: #5a2420;
+}
+.drow .dname {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  width: 9.5em;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+}
+.drow .dname b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drow .dstat {
+  flex: 1;
+  min-width: 40px;
+}
+.dstr {
+  display: flex;
+  align-items: center;
+}
+.dact button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 5px 0 2px;
+  background: var(--slate);
+  border: 1px solid var(--slate-dark);
+  box-shadow: inset 1px 1px 0 var(--slate-light);
+  font-weight: 700;
+}
+.dact button.bad {
+  background: #5a2420;
+}
+.dact button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.drow .dact {
+  display: flex;
+  gap: 3px;
+}
+@media (max-width: 600px) {
+  .drow .dname {
+    width: 6.5em;
+  }
+  .drow .dact button span {
+    display: none;
+  }
+}

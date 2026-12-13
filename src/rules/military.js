@@ -6,6 +6,7 @@
 import { T, idx, inBounds, ORE, ORE_KINDS } from './mapgen.js';
 import { Rng } from './rng.js';
 import { findAnimalWork, huntBear, dismount } from './animals.js';
+import { atWar } from './naval.js';
 
 export const INDUSTRY = {
   // miners dig ore out of the veins in the mountains (mapgen ORE_KINDS)
@@ -48,7 +49,21 @@ export const ARMY = {
   sally: 4, // soldiers holding the barracks sent after a bear a guard spots
 };
 
+/** Soldiers of players at war fight on sight; an expedition marches on an enemy town and plunders its hall. */
+export const COMBAT = {
+  sight: 6, // tiles a soldier spots an enemy soldier
+  defend: 8, // tiles past its territory a soldier at home goes after one
+  hit: 2, // damage per blow × hitPower (bare 1, tool 1.5, arms 2.5, silvered 3.5); a villager has 10 hp (+4 armed)
+  every: 1, // seconds between blows
+  reach: 1.3, // tiles: close enough to strike
+  archer: 4, // tiles a soldier on the wall shoots
+  step: 25, // route points a marching soldier takes at a time (short BFS legs along a shared A* route)
+  raid: { gold: 0.08, max: 40, food: 10, at: 3 }, // each raider at the hall takes this share of the gold (up to MAX) and food
+};
+
 export const ORDERS = {
+  attack: 'บุกเมือง',
+  return: 'กลับเมือง',
   guard: 'ประจำค่าย',
   patrol: 'ลาดตระเวนตามเส้นทาง',
   scatter: 'กระจายกำลัง',
@@ -320,7 +335,7 @@ function findBarracksSpot(world, city) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         let ok = true;
         for (let j = 0; j < n && ok; j++) for (let i = 0; i < n && ok; i++) ok = barracksTileOk(world, city, hx + dx + i, hy + dy + j, null);
-        if (ok) return { x: hx + dx, y: hy + dy };
+        if (ok && K.reachable(world, city, hx + dx, hy + dy, n, n)) return { x: hx + dx, y: hy + dy };
       }
     }
   }
@@ -529,6 +544,13 @@ function cleanOrder(world, order) {
       const route = (order.route ?? []).filter(([x, y]) => ok(x, y)).slice(0, 8);
       return route.length >= 2 ? { kind: 'patrol', route, i: 0 } : null;
     }
+    case 'attack': {
+      const foe = world.cities.find((c) => c.id === order.cityId);
+      if (!foe) return null;
+      return { kind: 'attack', cityId: foe.id, x: foe.hall.x, y: foe.hall.y, route: order.route ?? null };
+    }
+    case 'return':
+      return { kind: 'return', route: order.route ?? null };
     case 'scatter':
       if (!ok(order.x, order.y)) return null;
       return { kind: 'scatter', x: order.x, y: order.y, r: Math.max(1, Math.min(12, Math.floor(order.r ?? ARMY.scatter[1]))) };
@@ -543,6 +565,15 @@ export function orderSoldiers(world, city, ids, order) {
   if (!o) return 0;
   const A = armyOf(city);
   const want = new Set(ids);
+  if ((o.kind === 'attack' || o.kind === 'return') && !o.route) { // one A* for the whole column, from where they stand
+    const them = soldiersOf(world, city).filter((v) => want.has(v.id));
+    if (them.length) {
+      const sx = Math.floor(them.reduce((n, v) => n + v.x, 0) / them.length), sy = Math.floor(them.reduce((n, v) => n + v.y, 0) / them.length);
+      const s = K.nearestWalkable(world, sx, sy);
+      const [gx, gy] = o.kind === 'attack' ? [o.x, o.y] : [city.hall.x, city.hall.y];
+      if (Math.max(Math.abs(gx - s.x), Math.abs(gy - s.y)) > ARMY.far) o.route = K.landPath(world, s.x, s.y, gx, gy)?.path ?? null;
+    }
+  }
   let n = 0;
   for (const v of soldiersOf(world, city)) {
     if (!want.has(v.id) || v.aboard || v.boarding) continue; // aboard a ship: the ship's orders hold
@@ -615,6 +646,14 @@ export function soldierThink(world, city, v) {
   v.path = [];
   const o = v.order ?? (v.order = { kind: 'guard' });
   if (o.kind === 'wall') return goToPost(world, city, v); // the watch stands day and night
+  if (o.kind === 'attack' || o.kind === 'return') {
+    if (K.isBedTime(K.clock(world).hour)) { // on campaign: they camp where they are
+      v.phase = 'sleep';
+      v.path = [];
+      return;
+    }
+    return o.kind === 'attack' ? thinkAttack(world, city, v, o) : thinkReturn(world, city, v, o);
+  }
   if (K.isBedTime(K.clock(world).hour)) return K.goToBed(world, city, v);
   if (!v.arms && city.res.arms >= 1) {
     K.spend(city, 'arms', 1);
@@ -643,6 +682,161 @@ export function soldierThink(world, city, v) {
     v.path = found.path.slice(1);
     v.target = { x: found.tx, y: found.ty };
   }
+}
+
+// ---------------------------------------------------------------- war
+
+const byCity = (world, id) => world.cities.find((c) => c.id === id);
+const playerOf = (c) => c?.player ?? 0;
+const hostile = (world, a, b) => atWar(world, playerOf(a), playerOf(b));
+
+/** Walk a long way along a shared route: to a point COMBAT.step ahead of the nearest one, or straight to (gx, gy) when close. */
+function follow(world, v, route, gx, gy, wait) {
+  const x = Math.floor(v.x), y = Math.floor(v.y);
+  if (!route?.length || Math.max(Math.abs(gx - x), Math.abs(gy - y)) <= ARMY.far) return march(world, v, gx, gy, wait);
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < route.length; i++) {
+    const d = Math.abs(route[i][0] - x) + Math.abs(route[i][1] - y);
+    if (d < bd) { bd = d; best = i; }
+  }
+  const [px, py] = route[Math.min(route.length - 1, best + COMBAT.step)];
+  return march(world, v, px, py, 0.1);
+}
+
+function thinkAttack(world, city, v, o) {
+  const foe = byCity(world, o.cityId);
+  if (!foe || !hostile(world, city, foe)) {
+    v.order = { kind: 'return', route: o.route ? [...o.route].reverse() : null };
+    return thinkReturn(world, city, v, v.order);
+  }
+  const d = Math.max(Math.abs(Math.floor(v.x) - foe.hall.x), Math.abs(Math.floor(v.y) - foe.hall.y));
+  if (d <= COMBAT.raid.at) return plunder(world, city, v, foe, o);
+  const p = spotNear(world, foe.hall.x, foe.hall.y, 2) ?? [foe.hall.x, foe.hall.y + 1];
+  if (!follow(world, v, o.route, p[0], p[1], 0.5)) {
+    v.phase = 'idle';
+    v.waitT = 2;
+    v.stuck = (v.stuck ?? 0) + 1;
+    if (v.stuck > 5) v.order = { kind: 'return', route: o.route ? [...o.route].reverse() : null }; // no way through: turn back
+  } else v.stuck = 0;
+}
+
+/** At the enemy hall with nobody left to stop them: take a share of the treasury and the granary, then go home. */
+function plunder(world, city, v, foe, o) {
+  const guards = world.villagers.some((u) => u.cityId === foe.id && u.soldier && !u.aboard && Math.hypot(u.x - v.x, u.y - v.y) <= COMBAT.sight);
+  if (guards) { // fight first (engage() picks them up)
+    v.phase = 'idle';
+    v.waitT = 1;
+    return;
+  }
+  const R = COMBAT.raid;
+  const gold = Math.min(R.max, Math.floor(Math.max(0, foe.res.gold) * R.gold));
+  const food = Math.min(R.food, Math.floor(foe.res.food));
+  if (gold) K.spend(foe, 'gold', gold);
+  if (food) K.spend(foe, 'food', food);
+  v.loot = { gold: (v.loot?.gold ?? 0) + gold, food: (v.loot?.food ?? 0) + food };
+  K.countPlunder?.(world, city, foe, gold);
+  foe.raided ??= {};
+  if (!foe.raided[city.id] || world.time - foe.raided[city.id] > 30) {
+    foe.raided[city.id] = world.time;
+    K.logEvent(world, foe, 'war', `ทหาร${city.name}ปล้นเมือง! เสียทองและอาหาร`, foe.hall.x, foe.hall.y);
+    K.logEvent(world, city, 'war', `ทหารของเราปล้น${foe.name}ได้สำเร็จ`, foe.hall.x, foe.hall.y);
+  }
+  foe.happiness = Math.max(0, foe.happiness - 1);
+  v.order = { kind: 'return', route: o.route ? [...o.route].reverse() : null };
+  v.phase = 'idle';
+  v.waitT = 0.5;
+}
+
+function thinkReturn(world, city, v, o) {
+  const d = Math.max(Math.abs(Math.floor(v.x) - city.hall.x), Math.abs(Math.floor(v.y) - city.hall.y));
+  if (d <= K.radius(city) + 1) {
+    if (v.loot) {
+      if (v.loot.gold) K.gain(city, 'gold', v.loot.gold);
+      if (v.loot.food) K.gain(city, 'food', v.loot.food);
+      v.loot = null;
+    }
+    v.order = { kind: 'guard' };
+    return holdNear(world, city, v, barracksFor(world, city, v));
+  }
+  if (!follow(world, v, o.route, city.hall.x, city.hall.y + 1, 0.1)) {
+    v.phase = 'idle';
+    v.waitT = 2;
+    v.stuck = (v.stuck ?? 0) + 1;
+    if (v.stuck > 8) { o.route = null; v.stuck = 0; } // lost the road: find our own way
+  } else v.stuck = 0;
+}
+
+/** The nearest enemy soldier this soldier should go for, or null. */
+function nearestFoe(world, city, v) {
+  const home = v.order?.kind !== 'attack' && v.order?.kind !== 'return' && !v.landedFrom;
+  const range = v.onWall ? COMBAT.archer : COMBAT.sight;
+  const leash = K.radius(city) + COMBAT.defend;
+  let best = null, bd = range;
+  for (const u of world.villagers) {
+    if (!u.soldier || u.cityId === city.id || u.aboard || u.boarding) continue;
+    const d = Math.hypot(u.x - v.x, u.y - v.y);
+    if (d > bd) continue;
+    if (!hostile(world, city, byCity(world, u.cityId))) continue;
+    if (home && Math.max(Math.abs(Math.floor(u.x) - city.hall.x), Math.abs(Math.floor(u.y) - city.hall.y)) > leash) continue;
+    bd = d;
+    best = u;
+  }
+  return best;
+}
+
+function strike(world, city, v, foe) {
+  v.swingT = 0.3;
+  foe.hp -= hitPower(v) * COMBAT.hit;
+  foe.hurtT = 1;
+  if (foe.hp > 0) return;
+  const them = byCity(world, foe.cityId);
+  K.countLoss?.(world, city, them);
+  v.xp = (v.xp ?? 0) + 3;
+  K.killVillager(world, them, foe, `${foe.name} ทหารของ${them.name} เสียชีวิตในการรบกับ${city.name}`);
+  v.foe = 0;
+}
+
+/** A soldier of a town at war fights an enemy soldier in sight. Returns true while it is fighting. */
+function engage(world, city, v, dt) {
+  if (!world.wars?.length || v.aboard || v.boarding || v.phase === 'sleep' || v.phase === 'toBed') return false;
+  const me = playerOf(city);
+  if (!world.wars.some(([p, q]) => p === me || q === me)) return false;
+  let foe = v.foe ? world.villagers.find((u) => u.id === v.foe) : null;
+  if (foe && (foe.aboard || foe.hp <= 0)) foe = null;
+  v.scanT = (v.scanT ?? 0) - dt;
+  if (!foe && v.scanT <= 0) {
+    v.scanT = 0.5;
+    foe = nearestFoe(world, city, v);
+  }
+  v.foe = foe?.id ?? 0;
+  if (!foe) return false;
+  const d = Math.hypot(foe.x - v.x, foe.y - v.y);
+  v.atkT = (v.atkT ?? 0) - dt;
+  if (v.onWall) { // archers on the wall shoot what comes close and stay up there
+    if (d > COMBAT.archer) { v.foe = 0; return false; }
+    if (v.atkT <= 0) { v.atkT = COMBAT.every * 1.5; strike(world, city, v, foe); }
+    return true;
+  }
+  if (d > COMBAT.sight * 1.5) { v.foe = 0; return false; }
+  if (v.phase !== 'fight') { K.release(world, v); v.phase = 'fight'; v.path = []; }
+  if (d > COMBAT.reach) {
+    v.repathT = (v.repathT ?? 0) - dt;
+    if (v.repathT <= 0 || !v.path.length) {
+      v.repathT = 0.5;
+      const tx = Math.floor(foe.x), ty = Math.floor(foe.y);
+      const found = K.bfs(world, Math.floor(v.x), Math.floor(v.y), (x, y) => x === tx && y === ty, 14);
+      v.path = found ? found.path.slice(1) : [];
+      if (found && K.isWalkable(world, tx, ty)) v.path.push([tx, ty]);
+    }
+    K.walk(world, v, dt);
+    return true;
+  }
+  v.path = [];
+  if (v.atkT <= 0) {
+    v.atkT = COMBAT.every;
+    strike(world, city, v, foe);
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------- wall watch
@@ -746,9 +940,15 @@ function watch(world, city, v) {
 
 /** Phases only soldiers use. Returns true when it handled the villager this tick. */
 export function stepSoldier(world, city, v, dt) {
+  if (engage(world, city, v, dt)) return true;
+  if (v.phase === 'fight') { // the fight is over: back to the order
+    v.phase = 'idle';
+    v.waitT = 0.2;
+    v.path = [];
+  }
   switch (v.phase) {
     case 'march':
-      if (v.order?.kind !== 'wall' && K.isBedTime(K.clock(world).hour)) {
+      if (v.order?.kind !== 'wall' && v.order?.kind !== 'attack' && v.order?.kind !== 'return' && K.isBedTime(K.clock(world).hour)) {
         soldierThink(world, city, v);
         return true;
       }

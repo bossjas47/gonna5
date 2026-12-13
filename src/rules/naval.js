@@ -23,6 +23,7 @@ export const NAVAL = {
     rest: 0.5, // days an auto merchant waits at home between voyages
     goods: ['wood', 'stone', 'food', 'iron', 'tools', 'silver'],
     price: { wood: 1, stone: 1.5, food: 1, iron: 4, tools: 6, silver: 14 }, // × (1.5 − their stock / their cap), 0.5..1.5
+    wind: 1.4, // a sea route is about this much longer than the straight line
   },
   guard: { r: 8, wait: [3, 6], sight: 10 },
   landing: { r: 3, reach: 24 }, // landed troops scatter within R of the beach
@@ -164,7 +165,7 @@ function findCoastSpot(world, city, region = 0) {
       if (!K.isBuildable(world, x, y)) continue;
       if (world.cities.some((c) => c !== city && ringDist(c.hall, x, y) <= K.radius(c) + 2)) continue;
       const dock = D4.map(([ex, ey]) => ({ x: x + ex, y: y + ey })).find((p) => inBounds(world.map, p.x, p.y) && (region ? seaRegion(world, p.x, p.y) === region : isSea(world, p.x, p.y)));
-      if (dock) return { x, y, dock };
+      if (dock && K.reachable(world, city, x, y)) return { x, y, dock };
     }
   }
   return null;
@@ -634,7 +635,7 @@ function beachNear(world, x, y, r = NAVAL.landing.reach) {
 
 /** The best trading partner: another player's city (a city of another player, by trade value), or null. */
 export function partnersOf(world, city) {
-  return world.cities.filter((c) => c !== city && (c.player ?? 0) !== (city.player ?? 0));
+  return world.cities.filter((c) => c !== city && (c.player ?? 0) !== (city.player ?? 0) && !atWar(world, c.player ?? 0, city.player ?? 0));
 }
 function quayOf(world, to, s) {
   const reg = seaRegion(world, Math.floor(s.x), Math.floor(s.y));
@@ -688,6 +689,7 @@ function sellCargo(world, city, s, to) {
   if (sold.length) {
     K.logEvent(world, to, 'ship', `เรือสินค้า "${s.name}" จาก ${city.name} ขาย ${sold.join(' ')} ได้ทอง ${gold}`, x, y);
     K.logEvent(world, city, 'trade', `"${s.name}" ขายของที่ ${to.name}: ${sold.join(' ')} ได้ทอง ${gold}`, x, y);
+    K.noteTrade?.(world, city, to);
   } else K.logEvent(world, city, 'ship', `"${s.name}" ขายของที่ ${to.name} ไม่ได้ (ไม่มีทองหรือที่เก็บ)`, x, y);
 }
 
@@ -810,13 +812,33 @@ function thinkTrade(world, city, s) {
     s.waitT = 10;
     return true;
   }
+  // there and back on this route: too long a voyage is given up; otherwise take food for all of it
+  const days = voyageDays(s, s.path.length);
+  if (days > NAVAL.maxDays) {
+    (s.tooFar ??= []).push(to.id);
+    s.path = [];
+    s.phase = 'moored';
+    s.waitT = 3;
+    return true;
+  }
+  if (o.kind === 'auto' || !o.cityId) {
+    s.supplyDays = Math.max(NAVAL.supplyDays, Math.min(NAVAL.maxDays, Math.ceil(days)));
+    if (atHome(world, city, s)) stockUp(world, city, s);
+  }
   s.tradePhase = 'out';
   return true;
 }
 
+/** Days at sea out to a quay LEN tiles of route away and back, with time at the quay. */
+export const voyageDays = (s, len) => (2 * len) / (shipDef(s).speed * K.DAY) + 0.5;
+/** A trading partner within a voyage's reach as the crow flies (routes wind: × NAVAL.trade.wind). */
+export const inTradeReach = (world, a, b, kind = 'merchant') =>
+  Math.hypot(a.hall.x - b.hall.x, a.hall.y - b.hall.y) * NAVAL.trade.wind <= ((NAVAL.maxDays - 0.5) * NAVAL.ships[kind].speed * K.DAY) / 2;
+
 function bestPartner(world, city, s) {
   let best = null, bv = 0;
   for (const to of partnersOf(world, city)) {
+    if (s.tooFar?.includes(to.id) || !inTradeReach(world, city, to, s.kind)) continue;
     if (!quayOf(world, to, s)) continue;
     let v = 0;
     for (const k of NAVAL.trade.goods) v += sellPrice(to, k);
@@ -885,7 +907,14 @@ function think(world, city, s) {
     s.waitT = 2;
     return;
   }
-  if (atHome(world, city, s)) stockUp(world, city, s);
+  if (atHome(world, city, s)) {
+    stockUp(world, city, s);
+    if (world.villagers.some((v) => v.boarding === s.id)) { // someone is on the way aboard: wait for them
+      s.phase = 'moored';
+      s.waitT = 1;
+      return;
+    }
+  }
   // short of food for a day at sea: home (an order to stay put or to moor is kept)
   if (!atHome(world, city, s) && perDay(s) && s.supplies < perDay(s) && !['moor', 'stay'].includes(o.kind) && !(o.kind === 'auto' && ['fishing', 'boat'].includes(s.kind))) {
     if (!s.warned) {

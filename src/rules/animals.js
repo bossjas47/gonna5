@@ -462,7 +462,7 @@ export function findPenSpot(world, city) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         let ok = true;
         for (let j = 0; j < n && ok; j++) for (let i = 0; i < n && ok; i++) ok = penTileOk(world, city, hx + dx + i, hy + dy + j, null);
-        if (ok) return { x: hx + dx, y: hy + dy };
+        if (ok && K.reachable(world, city, hx + dx, hy + dy, n, n)) return { x: hx + dx, y: hy + dy };
       }
     }
   }
