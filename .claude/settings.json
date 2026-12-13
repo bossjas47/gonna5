@@ -1,0 +1,20 @@
+{
+  "enabledPlugins": {
+    "gamedev@awesome-gamedev-agent-skills": true,
+    "pixelfx@pixelfx": true
+  },
+  "extraKnownMarketplaces": {
+    "awesome-gamedev-agent-skills": {
+      "source": {
+        "source": "github",
+        "repo": "gamedev-skills/awesome-gamedev-agent-skills"
+      }
+    },
+    "pixelfx": {
+      "source": {
+        "source": "github",
+        "repo": "patch-gg/pixelfx"
+      }
+    }
+  }
+}
