@@ -8,7 +8,7 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt', bandit: 'bandit', fire: 'fire', plague: 'plague', drought: 'drought', flood: 'flood', season: 'leaf', cold: 'snow' };
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt', bandit: 'bandit', fire: 'fire', plague: 'plague', drought: 'drought', flood: 'flood', season: 'leaf', cold: 'snow', festival: 'festival', tax: 'tax' };
 const WEATHER_ICON = { clear: 'sun', cloudy: 'cloud', rain: 'rain', storm: 'storm', snow: 'snow', blizzard: 'snow' };
 const SEASON_TIP = {
   spring: 'ไร่ให้ผลปกติ ชาวเมืองอารมณ์ดี น้ำท่วมง่าย',
@@ -53,6 +53,7 @@ const TABS = [
   ['animals', 'pen', 'สัตว์'],
   ['army', 'soldier', 'กองทัพ'],
   ['navy', 'anchor', 'กองทัพเรือ'],
+  ['govern', 'tax', 'บริหารเมือง'],
   ['diplo', 'peace', 'การทูตและหมู่บ้านลูก'],
   ['leader', 'crown', 'ผู้นำ'],
   ['log', 'scroll', 'บันทึก'],
@@ -421,9 +422,42 @@ function diplo(s) {
   }).join('')}</div>`;
 }
 
-const RENDER = { overview, resources, animals, army, navy, diplo, leader, log };
+const GROUP = { food: ['basket', 'อาหาร', 'เก็บของป่า ทำไร่ เลี้ยงสัตว์ ล่าสัตว์'], wood: ['axe', 'ไม้', 'ตัดไม้และปลูกต้นไม้'], stone: ['pick', 'หิน', 'ขุดหิน'], ore: ['mine', 'แร่', 'ขุดแร่ หลอม ตีเหล็ก'], build: ['build', 'ก่อสร้าง', 'สร้างอาคารและต่อเรือ'] };
+const PRIO = ['หยุด', 'ต่ำ', 'ปกติ', 'สูง'];
+const PRIO_TIP = ['ไม่ให้ใครทำงานนี้ (ยกเว้นงานที่จำเป็นจริง ๆ ของอาคาร)', 'คนทำงานนี้น้อยลงครึ่งหนึ่ง', 'ตามที่เมืองเห็นสมควร', 'คนทำงานนี้มากขึ้นเป็นสองเท่า'];
 
-export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo, onBuild, onKing, onSound, soundOn = true }) {
+function govern(s) {
+  const G = s.govern;
+  const taxes = G.taxSteps;
+  const i = taxes.indexOf(G.tax);
+  const step = (d) => {
+    const r = taxes[i + d];
+    return `<button data-act="tax:${r ?? G.tax}" ${r === undefined ? 'disabled' : ''} data-tip="${d > 0 ? 'ขึ้น' : 'ลด'}ภาษี">${d > 0 ? '+' : '−'}</button>`;
+  };
+  const rows = Object.entries(GROUP).map(([g, [icon, name, tip]]) => {
+    const lv = G.priority[g];
+    return `<span class="gp"><span class="gl" data-tip="${esc(`งาน${name}: ${tip}`)}">${ico(icon)}</span><span class="segm">${PRIO.map((l, k) =>
+      `<button data-act="prio:${g}:${k}" class="${k === lv ? 'on' : ''}" data-tip="${esc(`${name}: ${l} · ${PRIO_TIP[k]}`)}">${l}</button>`).join('')}</span></span>`;
+  }).join('');
+  const F = G.festival;
+  const fest = F.days > 0
+    ? `<b class="ok" data-tip="${esc(`งานเฉลิมฉลอง: ความสุข +${F.happy} ทุกเย็น อีก ${F.days} วัน`)}">${ico('festival')}<span>ฉลองอีก ${F.days} วัน</span></b>`
+    : `<button class="unit" data-act="fest" ${F.block ? 'disabled' : ''} data-tip="${esc(`จัดงานเฉลิมฉลอง: ใช้ทอง ${F.cost} · ความสุข +${F.happy} ทุกเย็น 2 วัน${F.block ? ` · ${F.block}` : ''}`)}">${ico('festival')}<span>จัดงานฉลอง</span><b>${F.cost}</b></button>`;
+  return `
+  <div class="army govern">
+    <div class="arow">
+      <div class="stepper">${step(-1)}<b data-tip="${esc(`ภาษี ${Math.round(G.tax * 100)}% · ทองเข้าคลังราววันละ ${G.taxGold} · ความสุขลด ${G.taxMood}`)}">${ico('tax')}${Math.round(G.tax * 100)}%</b>${step(1)}</div>
+      ${cell('gold', `+${G.taxGold}`, `ภาษีที่เก็บได้ราววันละ ${G.taxGold} ทอง`)}
+      ${cell('happy', `−${G.taxMood}`, `ภาษีทำให้ความสุขลด ${G.taxMood} · ความสุขตอนนี้ ${Math.round(s.happiness)}`, G.taxMood > 20 ? 'bad' : '')}
+      ${fest}
+    </div>
+    <div class="arow prio">${rows}</div>
+  </div>`;
+}
+
+const RENDER = { overview, resources, animals, army, navy, govern, diplo, leader, log };
+
+export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, onOrder, onSelectMode, onClearSelection, onNavy, onShipOrder, onDiplo, onGovern, onBuild, onKing, onSound, soundOn = true }) {
   installIcons();
   const root = document.createElement('div');
   root.className = 'ui';
@@ -530,6 +564,9 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
     else if (act === 'open') onDiplo('open', Number(a));
     else if (act === 'tribute') onDiplo('tribute', Number(a), Number(b));
     else if (act === 'aid') onDiplo('aid', Number(a));
+    else if (act === 'tax') onGovern({ c: 'tax', rate: Number(a) });
+    else if (act === 'prio') onGovern({ c: 'prio', group: a, level: Number(b) });
+    else if (act === 'fest') onGovern({ c: 'fest' });
     else if (['build', 'cancel', 'troops', 'supply', 'ship', 'fleet', 'disband', 'mkfleet'].includes(act)) onNavy(act, a, b);
   });
   orders.addEventListener('click', (e) => {

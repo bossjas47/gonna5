@@ -2,7 +2,7 @@
 // everyone's commands into turns and each machine applies the same commands at the same tick (lockstep), so the
 // worlds never drift. A command names its player (`p`, set by the server); it may only touch that player's own
 // towns, soldiers and ships. Returns a result for the player who sent it: { why } when it was refused, plus extras.
-import { foundPlayerTown, playerBuild, setAutoBuild } from './city.js';
+import { foundPlayerTown, playerBuild, setAutoBuild, setTax, setPriority, holdFestival } from './city.js';
 import { setDraft, orderSoldiers } from './military.js';
 import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFleet, disbandFleet } from './naval.js';
 import { declareWar, offerPeace, sendGift } from './kingdom.js';
@@ -72,6 +72,12 @@ export function applyCommand(world, cmd) {
     case 'auto':
       setAutoBuild(city, !!cmd.on);
       return {};
+    case 'tax': // the management tab
+      return { why: city ? setTax(city, num(cmd.rate)) : 'ไม่มีเมือง' };
+    case 'prio':
+      return { why: city ? setPriority(city, String(cmd.group), num(cmd.level, 2)) : 'ไม่มีเมือง' };
+    case 'fest':
+      return { why: city ? holdFestival(world, city) : 'ไม่มีเมือง' };
     case 'diplo': {
       const other = world.cities.find((o) => o.id === num(cmd.target));
       if (!other) return { why: 'ไม่พบเมืองนั้น' };

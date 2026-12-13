@@ -1010,7 +1010,76 @@ const nameOf = (b) => (b.type === 'pen' ? penName(b.species) : BUILDINGS[b.type]
 
 // ---------------------------------------------------------------- villagers
 
+/**
+ * Town management (the panel's management tab): the tax rate, how much each kind of work matters, and festivals.
+ * TAX: the rates on offer; gold a day = people x rate x 20, happiness falls by rate x 100.
+ * PRIORITY: weights on a group's job scores (stop, low, normal, high); GROUPS name the jobs in each group.
+ * FESTIVAL: gold = base + perHead x people; happy is added on each of its `days` evenings; one per `cooldown` days.
+ */
+export const GOVERN = {
+  tax: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3],
+  priority: [0, 0.5, 1, 2],
+  groups: { food: ['food', 'herd', 'hunt'], wood: ['wood', 'plant'], stone: ['stone'], ore: ['mine', 'smelt', 'smith'], build: ['build', 'shipwright'] },
+  festival: { base: 40, perHead: 2, happy: 15, days: 2, cooldown: 5 },
+};
+const PRIORITY_NORMAL = 2; // index of 1x in GOVERN.priority
+
+/** Set the tax rate to the nearest rate on offer. */
+export function setTax(city, rate) {
+  const r = Number(rate);
+  if (!Number.isFinite(r)) return 'อัตราภาษีไม่ถูกต้อง';
+  city.taxRate = GOVERN.tax.reduce((best, t) => (Math.abs(t - r) < Math.abs(best - r) ? t : best), GOVERN.tax[0]);
+  return '';
+}
+
+/** Set how much a group of jobs matters: 0 stop, 1 low, 2 normal, 3 high. */
+export function setPriority(city, group, level) {
+  if (!GOVERN.groups[group]) return 'ไม่มีงานกลุ่มนี้';
+  const l = Math.max(0, Math.min(GOVERN.priority.length - 1, Math.floor(Number(level) || 0)));
+  city.priority = { ...(city.priority ?? {}), [group]: l };
+  return '';
+}
+
+export const festivalCost = (city) => GOVERN.festival.base + GOVERN.festival.perHead * city.villagers().length;
+/** Why the town cannot hold a festival now ('' = it can). */
+export function festivalBlock(world, city) {
+  if (city.festivalDays > 0) return 'กำลังมีงานเฉลิมฉลองอยู่';
+  if ((city.festivalReady ?? 0) > world.day) return `จัดได้อีกครั้งวันที่ ${city.festivalReady}`;
+  if (city.res.gold < festivalCost(city)) return `ทองไม่พอ (ต้องใช้ ${festivalCost(city)})`;
+  return '';
+}
+/** Spend gold on a festival: happiness rises on each of the next evenings. */
+export function holdFestival(world, city) {
+  const why = festivalBlock(world, city);
+  if (why) return why;
+  spend(city, 'gold', festivalCost(city));
+  city.festivalDays = GOVERN.festival.days;
+  city.festivalReady = world.day + GOVERN.festival.cooldown;
+  logEvent(world, city, 'festival', `จัดงานเฉลิมฉลองที่ลานศาลากลาง ชาวเมืองยิ้มแย้ม`, city.hall.x, city.hall.y);
+  return '';
+}
+/** The evening's festival mood (and one day fewer left). */
+function festivalMood(city) {
+  if (!(city.festivalDays > 0)) return 0;
+  city.festivalDays -= 1;
+  return GOVERN.festival.happy;
+}
+
+/** The weight on job `job` from the town's priorities. */
+const GROUP_OF = Object.fromEntries(Object.entries(GOVERN.groups).flatMap(([g, jobs]) => jobs.map((j) => [j, g])));
+function priorityOf(city, job) {
+  const g = GROUP_OF[job];
+  return g ? GOVERN.priority[city.priority?.[g] ?? PRIORITY_NORMAL] : 1;
+}
+
 function jobScores(world, city) {
+  const raw = baseJobScores(world, city);
+  if (!city.priority) return raw;
+  for (const job in raw) raw[job] *= priorityOf(city, job);
+  return raw;
+}
+
+function baseJobScores(world, city) {
   const pop = city.villagers().length;
   const s = site(city);
   const builders = s ? world.villagers.filter((v) => v.cityId === city.id && v.job === 'build').length : 0;
@@ -1439,7 +1508,7 @@ function endOfDay(world, city) {
   const fed = city.res.food >= need;
   const markets = countDone(city, 'market');
   city.happiness = Math.round(
-    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city) + rite - tributeMood(city) + season)),
+    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city) + rite - tributeMood(city) + season + festivalMood(city))),
   );
 
   for (const v of [...people]) {
@@ -2054,6 +2123,14 @@ export function cityStats(world, city, viewer = null) {
     yesterday: city.yesterday,
     happiness: city.happiness,
     taxRate: city.taxRate,
+    govern: { // the management tab
+      tax: city.taxRate,
+      taxSteps: GOVERN.tax,
+      taxGold: Math.floor(city.villagers().length * city.taxRate * 20),
+      taxMood: Math.round(city.taxRate * 100),
+      priority: Object.fromEntries(Object.keys(GOVERN.groups).map((g) => [g, city.priority?.[g] ?? PRIORITY_NORMAL])),
+      festival: { cost: festivalCost(city), days: city.festivalDays ?? 0, block: festivalBlock(world, city), happy: GOVERN.festival.happy },
+    },
     born: city.born,
     died: city.died,
     ageDays: world.day - city.foundedDay,

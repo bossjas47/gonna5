@@ -1162,3 +1162,21 @@
   border: 2px solid var(--slate-dark);
   box-shadow: inset 2px 2px 0 #f6e09a, inset -2px -2px 0 #a8822c;
 }
+
+/* management tab: tax stepper and festival, then one priority switch per kind of work */
+.govern .prio {
+  gap: 3px 10px;
+}
+.govern .gp {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.govern .gl {
+  display: flex;
+  width: 26px;
+  justify-content: center;
+}
+.govern .prio button {
+  padding: 0 4px;
+}

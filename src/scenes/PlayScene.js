@@ -30,6 +30,7 @@ import { PAL } from 'pixelfx';
 import * as poof from 'pixelfx/fx/spawn/poof';
 import * as heal from 'pixelfx/fx/holy/heal';
 import * as sunburst from 'pixelfx/fx/holy/sunburst';
+import * as fireworkBurst from 'pixelfx/fx/explosions/firework-burst';
 import * as soulRise from 'pixelfx/fx/spawn/soul-rise';
 import * as coinDrop from 'pixelfx/fx/spawn/coin-drop';
 import * as collectBurst from 'pixelfx/fx/pickups/collect-burst';
@@ -56,6 +57,7 @@ const EVENT_FX = {
   built: [poof, { palette: PAL.smoke, light: 0.2 }],
   birth: [heal, { light: 0.4 }],
   levelup: [sunburst, { light: 0.6 }],
+  festival: [fireworkBurst, { light: 0.3 }], // fireworks over the hall
   death: [soulRise, { light: 0.4 }],
   trade: [coinDrop, { light: 0.4 }],
   gold: [collectBurst, { palette: ['#1f1404', '#3a2606', '#6b480c', '#a07116', '#d3a128', '#f4d65e', '#fff2b0', '#ffffff'], light: 0.5 }], // a miner strikes gold
@@ -162,6 +164,7 @@ export default class PlayScene extends Phaser.Scene {
       onNavy: (act, a, b) => this.navyAction(act, a, b),
       onShipOrder: (kind, opts) => this.shipOrder(kind, opts),
       onDiplo: (act, id, arg) => this.diplo(act, id, arg),
+      onGovern: (cmd) => this.exec({ ...cmd, city: this.me.id }),
       onBuild: (act, arg) => this.buildAction(act, arg),
       onKing: () => this.setKingMode(!this.kingMode),
     });
@@ -1464,7 +1467,7 @@ export default class PlayScene extends Phaser.Scene {
       else this.ui.toast({ type: 'peace', text: 'ยินดีต้อนรับกลับ' });
       return;
     }
-    const type = { build: 'hunger', road: 'hunger', navy: 'ship', ships: 'ship', diplo: 'war', tribute: 'colony', aid: 'colony' }[cmd.c] ?? 'alert';
+    const type = { build: 'hunger', road: 'hunger', navy: 'ship', ships: 'ship', diplo: 'war', tribute: 'colony', aid: 'colony', fest: 'festival', tax: 'tax', prio: 'tax' }[cmd.c] ?? 'alert';
     if (why) this.ui.toast({ type, text: why });
     else if (cmd.c === 'build') {
       const p = tileToWorld(cmd.x + footprint(cmd.type) / 2, cmd.y + footprint(cmd.type) / 2);
