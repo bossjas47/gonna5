@@ -8,6 +8,19 @@ export const TILE_NAMES = ['water', 'sand', 'grass', 'forest', 'stone'];
 /** Amount of resource a tile holds when generated. */
 export const NODE_AMOUNT = { forest: 30, stone: 60, berries: 15 };
 
+/**
+ * Ore veins run through the mountains (stone tiles): 0 none, 1 iron, 2 silver, 3 gold. Each kind is its own noise
+ * field; a stone tile is a vein where its field is in the top SHARE of stone tiles (gold wins over silver over iron).
+ * AMOUNT replaces the rock's stone amount. New kinds (fantasy ores later) add a row here and a prop in props.js.
+ */
+export const ORE = { NONE: 0, IRON: 1, SILVER: 2, GOLD: 3 };
+export const ORE_KINDS = [
+  null,
+  { key: 'iron', name: 'แร่เหล็ก', res: 'ore', share: 0.22, scale: 3.1, amount: 40 },
+  { key: 'silver', name: 'แร่เงิน', res: 'silverOre', share: 0.08, scale: 2.3, amount: 30 },
+  { key: 'gold', name: 'แร่ทอง', res: 'goldOre', share: 0.03, scale: 1.9, amount: 40 },
+];
+
 function percentile(values, p) {
   const s = Float32Array.from(values).sort();
   return s[Math.min(s.length - 1, Math.floor(p * s.length))];
@@ -50,7 +63,23 @@ export function generateMap({ w = 48, h = 48, seed = 1 } = {}) {
     if (t === T.STONE) amount[i] = NODE_AMOUNT.stone;
     if (t === T.GRASS && rng.chance(0.06)) berries[i] = NODE_AMOUNT.berries;
   }
-  return { w, h, seed, tile, amount, berries };
+  const ore = new Uint8Array(n);
+  const stones = [];
+  for (let i = 0; i < n; i++) if (tile[i] === T.STONE) stones.push(i);
+  for (let k = 1; k < ORE_KINDS.length; k++) {
+    if (!stones.length) break;
+    const o = ORE_KINDS[k];
+    const field = (i) => fbm((i % w) / o.scale + k * 37, Math.floor(i / w) / o.scale - k * 19, seed * 31 + 10 + k, 2);
+    const v = stones.map(field);
+    const cut = percentile(v, 1 - o.share);
+    stones.forEach((i, j) => {
+      if (v[j] >= cut) {
+        ore[i] = k;
+        amount[i] = o.amount;
+      }
+    });
+  }
+  return { w, h, seed, tile, amount, berries, ore };
 }
 
 export const idx = (map, x, y) => y * map.w + x;

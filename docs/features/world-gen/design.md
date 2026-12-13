@@ -13,6 +13,7 @@ seed เดิมต้องได้โลกเดิมทุกครั้
 5. ระดับความสูง `z` ∈ {0,1,2,3}: น้ำและทรายเป็น 0, grass/forest เป็น 0–1 ตาม noise, hill เป็น 2, mountain/snow เป็น 3 · ไทล์ที่อยู่ติดกันห้ามต่างกันเกิน 1 ระดับ (ทำ pass ปรับให้เรียบ) เพื่อให้เดินได้และหน้าผาไม่สูงเกินไป
 6. ผลลัพธ์เป็นข้อมูลล้วน: `{ w, h, seed, biome: Uint8Array, z: Uint8Array }` ไม่มี Phaser
 7. ตรวจสอบ: มีพื้นดินที่เดินถึงกันได้ (flood fill) ≥ 35% ของแผนที่ ถ้าไม่ถึงให้ใช้ seed ลูกถัดไป (ลองได้สูงสุด 5 ครั้ง)
+8. **สายแร่:** ไทล์ภูเขาบางส่วนเป็นสายแร่เหล็ก เงิน หรือทอง (กติกาและสัดส่วนอยู่ที่ [military](../military/design.md) rule 1) · ใช้ noise แยกต่อชนิด seed `seed*31+10+k` · โค้ดตอนนี้อยู่ใน `src/rules/mapgen.js` ของแผนที่ 48×48
 
 ## Numbers
 | Name | Value | Unit | What to watch in playtests |
@@ -36,4 +37,5 @@ seed เดิมต้องได้โลกเดิมทุกครั้
 - seed sweep 200 seed: ผลซ้ำได้ทุกครั้ง · distinct maps ≈ 200 · ล้มเหลว 0 · พิมพ์สัดส่วนของแต่ละ biome (min/median/max)
 
 ## History
+- 2026-12-13: ore veins (iron, silver, gold) through the mountains, already in the 48×48 mapgen.
 - 2026-12-13: designed.

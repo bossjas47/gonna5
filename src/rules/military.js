@@ -3,19 +3,27 @@
 // them; the player drafts or calls for volunteers, and orders soldiers (picked by squad, company or a drag box) to
 // hold the barracks, patrol a fixed route, scatter over an area, hunt, or stand watch on the town wall.
 // No Phaser here; city.js binds the helpers it shares (see bindMilitary).
-import { T, idx, inBounds } from './mapgen.js';
+import { T, idx, inBounds, ORE, ORE_KINDS } from './mapgen.js';
 import { Rng } from './rng.js';
 import { findAnimalWork, huntBear, dismount } from './animals.js';
 
 export const INDUSTRY = {
-  // TEMPORARY: ore comes up with quarried stone until ore deposits are designed on the map
-  ore: { chance: 0.3, n: 2 },
-  smelt: { ore: 2, wood: 2, workers: 2 }, // -> 1 iron
+  // miners dig ore out of the veins in the mountains (mapgen ORE_KINDS)
+  mine: { score: 1.3, perMiners: 15, reach: 44, near: 30, iron: 30, silver: 20, goldChance: 0.25 },
+  smelt: {
+    workers: 2,
+    gold: { goldOre: 1, wood: 3, out: 30 }, // -> 30 gold into the treasury
+    silver: { silverOre: 2, wood: 2 }, // -> 1 silver bar
+    iron: { ore: 2, wood: 2 }, // -> 1 iron
+    ironKeep: 40, // stop smelting iron with this much in store
+  },
   smith: { iron: 1, workers: 2 }, // -> 1 tool or 1 arms
-  smelterOre: 8, // ore in stock before a town builds its smelter
+  smelterOre: { ore: 8, silverOre: 4, goldOre: 1 }, // any of these in stock before a town builds its smelter
   smithyIron: 3, // iron in stock (or a smelter) before it builds a smithy
   tool: { uses: 30, carry: 2, speed: 0.75, hit: 1.5, share: 0.5 }, // a tool lasts USES loads; SHARE of workers want one
-  arms: { hit: 2.5, hp: 4 }, // an armed soldier strikes harder and has more hit points
+  arms: { hit: 2.5, hp: 4 }, // iron arms: an armed soldier strikes harder and has more hit points
+  // silver: caravans pay well for it, the church holds a silver rite, the smithy silvers soldiers' blades
+  silver: { price: 12, keep: 4, sell: 10, rite: 1, happy: 5, coat: 1, hit: 3.5 },
 };
 
 export const ARMY = {
@@ -120,9 +128,57 @@ export function armyEndOfDay(world, city) {
 
 // ---------------------------------------------------------------- industry
 
-/** Quarried stone sometimes brings ore with it (a stand-in until ore deposits exist on the map). */
-export function oreWithStone(world, city) {
-  if (rngOf(world).next() < INDUSTRY.ore.chance) K.gain(city, 'ore', INDUSTRY.ore.n);
+/** Ore kinds (ORE ids) the city wants dug now. */
+export function wantedOres(city) {
+  if (city.level < 1) return [];
+  const M = INDUSTRY.mine;
+  const out = [];
+  if (city.res.ore < M.iron) out.push(ORE.IRON);
+  if (city.res.silverOre < M.silver) out.push(ORE.SILVER);
+  out.push(ORE.GOLD); // gold is always welcome
+  return out;
+}
+
+/** Plan tick: is a wanted vein within reach of the hall? (cached, so idle villagers don't search far for nothing) */
+export function scanVeins(world, city) {
+  const m = world.map;
+  const want = new Set(wantedOres(city));
+  const R = INDUSTRY.mine.near;
+  city.veins = { iron: 0, silver: 0, gold: 0 };
+  let any = false;
+  for (let y = city.hall.y - R; y <= city.hall.y + R; y++) {
+    for (let x = city.hall.x - R; x <= city.hall.x + R; x++) {
+      if (!inBounds(m, x, y)) continue;
+      const i = idx(m, x, y);
+      const k = m.ore[i];
+      if (!k || m.tile[i] !== T.STONE || !m.amount[i]) continue;
+      city.veins[ORE_KINDS[k].key] += 1;
+      if (want.has(k)) any = true;
+    }
+  }
+  city.veinNear = any;
+}
+
+/** A miner's target: a vein of a kind the city wants. */
+export function isMineTarget(world, city, i) {
+  const m = world.map;
+  return m.tile[i] === T.STONE && m.amount[i] > 0 && m.ore[i] > 0 && wantedOres(city).includes(m.ore[i]);
+}
+
+/** A miner's strike: what comes out of vein tile i for a load of `load`. Gold is hard to find: mostly rubble. */
+export function digOre(world, city, i, load) {
+  const m = world.map;
+  const k = m.ore[i];
+  const took = Math.min(load, m.amount[i]);
+  m.amount[i] -= took;
+  if (k === ORE.IRON) return { kind: 'ore', n: took };
+  if (k === ORE.SILVER) return { kind: 'silverOre', n: Math.max(1, Math.round(took / 2)) };
+  if (rngOf(world).next() < INDUSTRY.mine.goldChance) {
+    const x = i % m.w, y = Math.floor(i / m.w);
+    K.logEvent(world, city, 'gold', 'คนขุดแร่พบแร่ทอง!', x, y);
+    return { kind: 'goldOre', n: 1 };
+  }
+  return { kind: 'stone', n: took }; // rubble from the gold seam
 }
 
 const workers = (world, city, job) => world.villagers.filter((v) => v.cityId === city.id && v.job === job).length;
@@ -139,20 +195,31 @@ function toolsNeed(world, city) {
   return Math.ceil(civ.length * INDUSTRY.tool.share) - civ.filter((v) => v.tool).length - city.res.tools;
 }
 
+/** The smelting recipe that can run now, or null: gold first, then iron and silver by turns. */
+function smeltRecipe(city) {
+  const S = INDUSTRY.smelt;
+  const can = (kind) =>
+    !(kind === 'iron' && city.res.iron >= S.ironKeep) && Object.entries(S[kind]).every(([k, n]) => k === 'out' || city.res[k] >= n);
+  const turn = city.smeltLast === 'iron' ? ['silver', 'iron'] : ['iron', 'silver'];
+  return ['gold', ...turn].find(can) ?? null;
+}
+
 export function industryScores(world, city) {
   const done = (type) => city.buildings.some((b) => b.type === type && b.done);
-  const S = INDUSTRY.smelt;
-  const smelt = done('smelter') && city.res.ore >= S.ore && city.res.wood >= S.wood && workers(world, city, 'smelt') < S.workers;
+  const smelt = done('smelter') && smeltRecipe(city) && workers(world, city, 'smelt') < INDUSTRY.smelt.workers;
   const smith = done('smithy') && city.res.iron >= INDUSTRY.smith.iron && workers(world, city, 'smith') < INDUSTRY.smith.workers &&
     (armsNeed(world, city) > 0 || toolsNeed(world, city) > 0);
-  return { smelt: smelt ? 1.5 : 0, smith: smith ? 1.5 : 0 };
+  const M = INDUSTRY.mine;
+  const pop = world.villagers.filter((v) => v.cityId === city.id).length;
+  const mine = city.veinNear && workers(world, city, 'mine') < 1 + Math.floor(pop / M.perMiners);
+  return { smelt: smelt ? 1.5 : 0, smith: smith ? 1.5 : 0, mine: mine ? M.score : 0 };
 }
 
 /** The town wants a smelter or a smithy next (planner), or null. */
 export function wantIndustry(world, city) {
   if (city.level < 1) return null;
   const has = (type) => city.buildings.some((b) => b.type === type);
-  if (!has('smelter') && city.res.ore >= INDUSTRY.smelterOre) return 'smelter';
+  if (!has('smelter') && Object.entries(INDUSTRY.smelterOre).some(([k, n]) => city.res[k] >= n)) return 'smelter';
   if (!has('smithy') && (city.res.iron >= INDUSTRY.smithyIron || city.buildings.some((b) => b.type === 'smelter' && b.done))) return 'smithy';
   return null;
 }
@@ -160,12 +227,14 @@ export function wantIndustry(world, city) {
 /** A smelter or smith finished a piece: take the inputs from the store, return what they carry home (or null). */
 export function craft(world, city, v) {
   if (v.job === 'smelt') {
-    const S = INDUSTRY.smelt;
-    if (city.res.ore < S.ore || city.res.wood < S.wood) return null;
-    K.spend(city, 'ore', S.ore);
-    K.spend(city, 'wood', S.wood);
+    const kind = smeltRecipe(city);
+    if (!kind) return null;
+    const r = INDUSTRY.smelt[kind];
+    for (const [k, n] of Object.entries(r)) if (k !== 'out') K.spend(city, k, n);
+    if (kind !== 'gold') city.smeltLast = kind;
     v.xp += 1;
-    return { kind: 'iron', n: 1 };
+    if (kind === 'gold') return { kind: 'gold', n: r.out };
+    return { kind: kind === 'silver' ? 'silver' : 'iron', n: 1 };
   }
   if (city.res.iron < INDUSTRY.smith.iron) return null;
   const kind = armsNeed(world, city) > 0 ? 'arms' : toolsNeed(world, city) > 0 ? 'tools' : null;
@@ -173,6 +242,28 @@ export function craft(world, city, v) {
   K.spend(city, 'iron', INDUSTRY.smith.iron);
   v.xp += 1;
   return { kind, n: 1 };
+}
+
+// ---------------------------------------------------------------- silver
+
+/** Day end: the church holds a silver rite if there is silver (happier town tomorrow). */
+export function silverRite(city) {
+  const S = INDUSTRY.silver;
+  city.blessed = city.buildings.some((b) => b.type === 'church' && b.done) && city.res.silver >= S.rite;
+  if (city.blessed) K.spend(city, 'silver', S.rite);
+  return city.blessed ? S.happy : 0;
+}
+
+/** Silver bars a caravan buys: what is above KEEP, up to SELL. */
+export const silverForSale = (city) => Math.max(0, Math.min(INDUSTRY.silver.sell, city.res.silver - INDUSTRY.silver.keep));
+
+/** An armed soldier gets a silvered blade at the smithy while silver is spare. */
+function silverBlade(city, v) {
+  const S = INDUSTRY.silver;
+  if (!v.arms || v.silvered || !city.buildings.some((b) => b.type === 'smithy' && b.done)) return;
+  if (city.res.silver < S.coat + S.keep / 2) return; // keep some for the church
+  K.spend(city, 'silver', S.coat);
+  v.silvered = true;
 }
 
 const TOOL_JOBS = new Set(['wood', 'stone', 'food', 'plant', 'herd', 'hunt']);
@@ -190,7 +281,7 @@ export function toolLoad(v) {
 }
 export const toolSpeed = (v) => (v.tool ? INDUSTRY.tool.speed : 1);
 /** How hard this villager strikes game or a bear. */
-export const hitPower = (v) => (v.arms ? INDUSTRY.arms.hit : v.tool ? INDUSTRY.tool.hit : 1);
+export const hitPower = (v) => (v.silvered ? INDUSTRY.silver.hit : v.arms ? INDUSTRY.arms.hit : v.tool ? INDUSTRY.tool.hit : 1);
 
 // ---------------------------------------------------------------- barracks
 
@@ -347,6 +438,7 @@ export function discharge(world, city, v) {
   if (v.arms) {
     K.gain(city, 'arms', 1);
     v.arms = false;
+    v.silvered = false; // the silvering wears off in the store
     v.maxHp -= INDUSTRY.arms.hp;
     v.hp = Math.min(v.hp, v.maxHp);
   }
@@ -520,6 +612,7 @@ export function soldierThink(world, city, v) {
     v.maxHp += INDUSTRY.arms.hp;
     v.hp += INDUSTRY.arms.hp;
   }
+  silverBlade(city, v);
   if (o.kind === 'guard') return holdNear(world, city, v, barracksFor(world, city, v));
   if (o.kind === 'patrol') {
     const [x, y] = o.route[o.i % o.route.length];
@@ -721,6 +814,7 @@ export function armyStats(world, city) {
     limit: draftLimit(world, city),
     shareLimit: Math.floor(adultsOf(world, city).length * ARMY.maxShare),
     armed: all.filter((v) => v.arms).length,
+    silvered: all.filter((v) => v.silvered).length,
     onWall: all.filter((v) => v.phase === 'onWall').length,
     wages: bill.wages,
     upkeep: bill,

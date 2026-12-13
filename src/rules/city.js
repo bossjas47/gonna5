@@ -8,7 +8,7 @@ import {
   penAnimal, dropAnimal, maybeRide, dismount, huntBear, wantPen, findPenSpot, growPens, animalStats, ANIMAL, SPECIES, penName,
 } from './animals.js';
 import {
-  bindMilitary, ARMY, INDUSTRY, isSoldier, soldiersOf, armyBeds, payUpkeep, armyMood, armyEndOfDay, oreWithStone, industryScores,
+  bindMilitary, ARMY, INDUSTRY, isSoldier, soldiersOf, armyBeds, payUpkeep, armyMood, armyEndOfDay, industryScores, scanVeins, isMineTarget, digOre, silverRite, silverForSale,
   wantIndustry, craft, takeTool, toolLoad, toolSpeed, hitPower, wantBarracks, planBarracks, barracksFor, stepArmy, soldierThink,
   stepSoldier, leaveArmy, armyStats,
 } from './military.js';
@@ -66,6 +66,7 @@ export const JOBS = {
   hunt: { name: 'ล่าสัตว์', time: 1 },
   smelt: { name: 'หลอมแร่', time: 4 },
   smith: { name: 'ตีเหล็ก', time: 5 },
+  mine: { name: 'ขุดแร่', time: 5 },
   soldier: { name: 'ทหาร', time: 0 },
   build: { name: 'ก่อสร้าง', time: 0 },
   idle: { name: 'ว่าง', time: 0 },
@@ -80,7 +81,8 @@ export const FOREST = { saplingDays: 4, spread: 0.03, target: 60, reach: 10, pla
 export const MEALS = 2; // food each villager eats per day
 export const WALL_REFUND = 0.5; // share of a torn-down wall's stone that comes back
 /** Merchant caravans: one visit every few days once the city has a market; they buy what is above KEEP of the cap. */
-export const CARAVAN = { every: 3, hour: 8, trade: 10, speed: 1.6, keep: 0.5, max: 200, price: { wood: 1, stone: 2, food: 1 } };
+// prices are per unit; the sum is rounded down. Silver bars sell above INDUSTRY.silver.keep (military.js).
+export const CARAVAN = { every: 4, hour: 8, trade: 10, speed: 1.6, keep: 0.5, max: 60, price: { wood: 0.5, stone: 1, food: 0.5, silver: 12 } };
 
 /** In-game clock: hour 0..24 (fractional) and the day number. */
 export function clock(world) {
@@ -203,7 +205,7 @@ function foundCity(world, x, y, settlers) {
     banner: rng.int(0, 5),
     hall: { x, y },
     level: 0,
-    res: { food: 30, wood: 20, stone: 0, gold: 0, ore: 0, iron: 0, tools: 0, arms: 0 },
+    res: { food: 30, wood: 20, stone: 0, gold: 0, ore: 0, iron: 0, tools: 0, arms: 0, silverOre: 0, silver: 0, goldOre: 0 },
     buildings: [],
     foundedDay: world.day,
     born: 0,
@@ -636,7 +638,7 @@ function jobScores(world, city) {
   };
 }
 
-const RESERVE_LIMIT = { wood: 2, stone: 2, food: 1, plant: 1 };
+const RESERVE_LIMIT = { wood: 2, stone: 2, food: 1, plant: 1, mine: 2 };
 
 const planters = (world, city) => world.villagers.filter((v) => v.cityId === city.id && v.job === 'plant').length;
 const ringDist = (city, x, y) => Math.max(Math.abs(x - city.hall.x), Math.abs(y - city.hall.y));
@@ -683,11 +685,12 @@ function findWork(world, city, v, job) {
     const i = idx(m, x, y);
     if ((world.reserved.get(i) ?? 0) >= RESERVE_LIMIT[job]) return false;
     if (job === 'wood') return m.tile[i] === T.FOREST && m.amount[i] > 0;
-    if (job === 'stone') return m.tile[i] === T.STONE && m.amount[i] > 0;
+    if (job === 'stone') return m.tile[i] === T.STONE && m.amount[i] > 0 && !m.ore[i]; // veins are left for miners
+    if (job === 'mine') return isMineTarget(world, city, i);
     if (job === 'plant') return plantable(world, city, x, y);
     return m.berries[i] > 0 || (world.occ[i] && isFarmOf(city, world.occ[i]));
   };
-  return bfs(world, sx, sy, isTarget, job === 'plant' ? SEARCH_RADIUS + 6 : SEARCH_RADIUS);
+  return bfs(world, sx, sy, isTarget, job === 'plant' ? SEARCH_RADIUS + 6 : job === 'mine' ? INDUSTRY.mine.reach : SEARCH_RADIUS);
 }
 
 const isFarmOf = (city, id) => city.buildings.some((b) => b.id === id && b.type === 'farm' && b.done);
@@ -788,6 +791,17 @@ function harvest(world, city, v) {
       m.berries[i] -= got;
       if (!m.berries[i]) world.tileChanges.push({ x, y });
     } else got = load; // farm field
+  } else if (v.job === 'mine') {
+    if (m.amount[i] > 0) {
+      const dug = digOre(world, city, i, load);
+      kind = dug.kind;
+      got = dug.n;
+      if (!m.amount[i]) {
+        m.tile[i] = T.GRASS; // the vein is worked out
+        m.ore[i] = 0;
+        world.tileChanges.push({ x, y });
+      }
+    }
   } else if (m.amount[i] > 0) {
     got = Math.min(load, m.amount[i]);
     m.amount[i] -= got;
@@ -943,7 +957,6 @@ function stepVillager(world, city, v, dt) {
       if (walk(world, v, dt)) {
         if (v.carry && v.carry.kind !== 'plant') {
           gain(city, v.carry.kind, v.carry.n);
-          if (v.carry.kind === 'stone') oreWithStone(world, city);
           v.xp += 1;
         }
         v.carry = null;
@@ -1002,10 +1015,11 @@ function endOfDay(world, city) {
 
   payUpkeep(world, city);
   armyEndOfDay(world, city);
+  const rite = silverRite(city);
   const fed = city.res.food >= need;
   const markets = countDone(city, 'market');
   city.happiness = Math.round(
-    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city))),
+    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city) + rite)),
   );
 
   for (const v of [...people]) {
@@ -1200,12 +1214,19 @@ function trade(world, city, c) {
     sold[k] = n;
     gold += n * CARAVAN.price[k];
   }
+  const bars = silverForSale(city);
+  if (bars) {
+    spend(city, 'silver', bars);
+    sold.silver = bars;
+    gold += bars * CARAVAN.price.silver;
+  }
+  gold = Math.floor(gold);
   c.sold = sold;
   c.gold = gold;
   const { x, y } = c.market;
   if (!gold) return logEvent(world, city, 'trade', 'กองคาราวานแวะมา แต่ไม่มีของเหลือขาย', x, y);
   gain(city, 'gold', gold);
-  const names = { wood: 'ไม้', stone: 'หิน', food: 'อาหาร' };
+  const names = { wood: 'ไม้', stone: 'หิน', food: 'อาหาร', silver: 'เงินแท่ง' };
   const list = Object.entries(sold).map(([k, n]) => `${names[k]} ${n}`).join(' ');
   logEvent(world, city, 'trade', `ขายให้กองคาราวาน ${list} ได้ทอง ${gold}`, x, y);
 }
@@ -1267,6 +1288,7 @@ function tick(world) {
     if (city.planTimer <= 0) {
       city.planTimer = 2;
       city.forest = forestNear(world, city);
+      scanVeins(world, city);
       if (!city.broke) growPens(world, city);
       stepArmy(world, city, 2);
       planConstruction(world, city);
@@ -1356,7 +1378,7 @@ export function leaderLevel(xp) {
 
 export function cityStats(world, city) {
   const people = city.villagers();
-  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, herd: 0, hunt: 0, smelt: 0, smith: 0, soldier: 0, idle: 0 };
+  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, herd: 0, hunt: 0, smelt: 0, smith: 0, mine: 0, soldier: 0, idle: 0 };
   let children = 0;
   for (const v of people) {
     if (isChild(v)) children += 1;
@@ -1402,6 +1424,8 @@ export function cityStats(world, city) {
     army: armyStats(world, city),
     smelter: countDone(city, 'smelter') > 0,
     smithy: countDone(city, 'smithy') > 0,
+    veins: city.veins ?? { iron: 0, silver: 0, gold: 0 }, // unworked veins within reach of the hall
+    blessed: !!city.blessed, // the church held a silver rite last night
     tools: world.villagers.filter((v) => v.cityId === city.id && v.tool).length,
     sleeping: people.filter((v) => v.phase === 'sleep' && !isChild(v) && !v.soldier).length,
     children,

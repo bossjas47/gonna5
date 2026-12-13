@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
-import { T, idx } from '../rules/mapgen.js';
+import { T, idx, ORE_KINDS } from '../rules/mapgen.js';
 import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST } from '../rules/city.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
@@ -20,6 +20,7 @@ import * as heal from 'pixelfx/fx/holy/heal';
 import * as sunburst from 'pixelfx/fx/holy/sunburst';
 import * as soulRise from 'pixelfx/fx/spawn/soul-rise';
 import * as coinDrop from 'pixelfx/fx/spawn/coin-drop';
+import * as collectBurst from 'pixelfx/fx/pickups/collect-burst';
 
 const GROUND_DEPTH = -1e6;
 const WALL_TOP = { wall: 13, tower: 24 }; // px a guard stands above the ground on each piece (buildings.js heights)
@@ -31,6 +32,7 @@ const EVENT_FX = {
   levelup: [sunburst, { light: 0.6 }],
   death: [soulRise, { light: 0.4 }],
   trade: [coinDrop, { light: 0.4 }],
+  gold: [collectBurst, { palette: ['#1f1404', '#3a2606', '#6b480c', '#a07116', '#d3a128', '#f4d65e', '#fff2b0', '#ffffff'], light: 0.5 }], // a miner strikes gold
 };
 
 export default class PlayScene extends Phaser.Scene {
@@ -212,7 +214,7 @@ export default class PlayScene extends Phaser.Scene {
     if (t === T.FOREST && map.amount[i] > 0) {
       spots.push(['tree', -4, 1, 0]);
       if (h(9) % 3) spots.push(['tree', 5, -2, 1]);
-    } else if (t === T.STONE && map.amount[i] > 0) spots.push(['rock', 0, 0, 0]);
+    } else if (t === T.STONE && map.amount[i] > 0) spots.push([map.ore[i] ? ORE_KINDS[map.ore[i]].key : 'rock', 0, 0, 0]); // ore veins show their colour
     else if (map.berries[i] > 0) spots.push(['bush', 0, 0, 0]);
     else if (this.world.saplings.has(i)) spots.push(['sapling', 0, 0, 0]);
     if (!spots.length) return;
@@ -501,7 +503,7 @@ export default class PlayScene extends Phaser.Scene {
 
       const carry = v.carry?.kind;
       const child = isChild(v);
-      const job = child ? CHILD : v.soldier ? (v.arms ? 'soldier' : 'recruit') : v.job === 'hunt' ? 'hunt' : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
+      const job = child ? CHILD : v.soldier ? (v.arms ? 'soldier' : 'recruit') : v.job === 'hunt' ? 'hunt' : v.job === 'mine' ? 'stone' : carry && JOB_KEYS.includes(carry) ? carry : JOB_KEYS.includes(v.job) ? v.job : 'idle';
       const variant = leaders.has(v.id) && !child ? LEADER : v.id % PERSON_VARIANTS;
       let col = COLS.idle;
       if (v.phase === 'working' && job !== 'idle' && !child) col = COLS.work + (Math.floor(s.t / 0.3) % 2);

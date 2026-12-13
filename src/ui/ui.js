@@ -8,17 +8,20 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre' };
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold']);
 const RES = [
   ['food', 'อาหาร'],
   ['wood', 'ไม้'],
   ['stone', 'หิน'],
   ['gold', 'ทอง'],
-  ['ore', 'แร่ (ตอนนี้ได้มากับหินที่ขุด ชั่วคราวจนกว่าจะมีสายแร่บนแผนที่)'],
-  ['iron', 'เหล็ก (โรงหลอมแร่: แร่ 2 + ไม้ 2 → เหล็ก 1)'],
   ['tools', 'เครื่องมือ (โรงตีเหล็ก: เหล็ก 1 → 1 ชิ้น · ทำงานเร็วขึ้น แบกได้มากขึ้น)'],
-  ['arms', 'อาวุธ (โรงตีเหล็ก: เหล็ก 1 → 1 ชุด · ให้ทหาร)'],
+  ['arms', 'อาวุธเหล็ก (โรงตีเหล็ก: เหล็ก 1 → 1 ชุด · ให้ทหาร)'],
+  ['ore', 'แร่เหล็ก (ขุดจากสายแร่สีสนิมบนภูเขา)'],
+  ['iron', 'เหล็ก (โรงหลอมแร่: แร่เหล็ก 2 + ไม้ 2 → เหล็ก 1)'],
+  ['silverOre', 'แร่เงิน (ขุดจากสายแร่สีขาวบนภูเขา)'],
+  ['silver', 'เงินแท่ง (โรงหลอมแร่: แร่เงิน 2 + ไม้ 2 → 1 แท่ง) · ขายให้กองคาราวานแท่งละ 12 ทอง · โบสถ์ใช้วันละ 1 แท่ง ความสุข +5 · ชุบหอกทหารให้แรงขึ้น'],
+  ['goldOre', 'แร่ทอง (หายาก: สายแร่สีทองให้แร่ทองแค่บางครั้ง) · โรงหลอมแร่: แร่ทอง 1 + ไม้ 3 → ทอง 30'],
 ];
 const ORDER_ICON = { guard: 'guard', patrol: 'patrol', scatter: 'scatter', hunt: 'hunt', wall: 'wallduty', mixed: 'squad' };
 const ORDER_NAME = { guard: 'ประจำค่าย', patrol: 'ลาดตระเวนตามเส้นทาง', scatter: 'กระจายกำลัง', hunt: 'ล่าสัตว์', wall: 'เฝ้ากำแพง', mixed: 'หลายคำสั่ง' };
@@ -30,11 +33,12 @@ const JOB_ROWS = [
   ['plant', 'sapling', 'ปลูกป่า', 'wide'],
   ['herd', 'herd', 'ต้อนสัตว์', 'wide'],
   ['hunt', 'hunt', 'ล่าสัตว์'],
+  ['mine', 'mine', 'ขุดแร่'],
   ['craft', 'smithy', 'หลอมแร่และตีเหล็ก'],
-  ['soldier', 'soldier', 'ทหาร'],
+  ['soldier', 'soldier', 'ทหาร', 'wide'], // on a phone the army tab has it
   ['idle', 'idle', 'ว่าง'],
 ];
-const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', plant: 'sapling', herd: 'herd', hunt: 'hunt', smelt: 'smelter', smith: 'smithy', soldier: 'soldier', idle: 'idle' };
+const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', plant: 'sapling', herd: 'herd', hunt: 'hunt', smelt: 'smelter', smith: 'smithy', mine: 'mine', soldier: 'soldier', idle: 'idle' };
 const TABS = [
   ['overview', 'castle', 'ภาพรวม'],
   ['resources', 'crate', 'ทรัพยากร'],
@@ -122,6 +126,16 @@ function overview(s) {
   </div>`;
 }
 
+function veinCell(s) {
+  const v = s.veins;
+  const tip = `สายแร่ที่ยังไม่ได้ขุดใกล้เมือง (30 ไทล์): เหล็ก ${v.iron} · เงิน ${v.silver} · ทอง ${v.gold}`;
+  return `
+    <div class="rcol" data-tip="${esc(tip)}">
+      <div class="rtop">${ico('mine')}<b>${v.iron + v.silver + v.gold}</b></div>
+      <div class="veins"><span class="vi">${v.iron}</span><span class="vs">${v.silver}</span><span class="vg">${v.gold}</span></div>
+    </div>`;
+}
+
 function resources(s) {
   const store = `คลังสินค้า ${s.storehouses}/${s.maxStorehouses} (+100 ที่เก็บต่อชนิด)`;
   const up = s.army.upkeep;
@@ -139,7 +153,7 @@ function resources(s) {
   };
   return `
   <div class="res">
-    <div class="rcols">${RES.map(col).join('')}</div>
+    <div class="rcols">${RES.map(col).join('')}${veinCell(s)}</div>
   </div>`;
 }
 
@@ -162,7 +176,7 @@ function army(s) {
       <div class="segm">${seg('volunteer', 'volunteer', 'อาสา', 'รับอาสาสมัคร: ทยอยมาเองตามความสุขของเมือง ไม่มีใครไม่พอใจ')}${seg('draft', 'draft', 'เกณฑ์', 'เกณฑ์ทันทีตามเป้า: ได้เร็ว แต่ชาวเมืองไม่พอใจ (ความสุขลดชั่วคราว)')}</div>
       <div class="stepper">${step(-10)}${step(-1)}<b data-tip="${esc(`ทหารตอนนี้ / เป้าหมาย${why ? ` · ${why}` : ''}`)}" class="${why ? 'warn' : ''}">${A.soldiers}/${A.target}</b>${step(1)}${step(10)}</div>
       ${cell('barracks', `${A.beds}`, `เตียงในค่ายทหาร ${A.beds} (กำลังสร้างรวม ${A.plannedBeds}) · ค่าย ${A.barracks.length}/${A.maxBarracks} · ${A.barracks.map((b) => b.size).join(' ')} · ค่ายขยายเองเมื่อเป้าหมายเกินจำนวนเตียง`)}
-      ${cell('arms', `${A.armed}/${A.soldiers}`, `มีอาวุธ ${A.armed} นาย · คลังอาวุธ ${s.res.arms} · โรงตีเหล็ก${s.smithy ? 'ตีอาวุธให้ทหารที่ยังไม่มี' : ' (ยังไม่มี)'}`)}
+      ${cell('arms', `${A.armed}/${A.soldiers}`, `มีอาวุธเหล็ก ${A.armed} นาย (ชุบเงิน ${A.silvered} นาย แทงแรงกว่า) · คลังอาวุธ ${s.res.arms} · โรงตีเหล็ก${s.smithy ? 'ตีอาวุธให้ทหารที่ยังไม่มี' : ' (ยังไม่มี)'}`)}
       ${cell('upkeep', `${A.upkeep.total}`, `ค่าบำรุงต่อวัน ${A.upkeep.total} ทอง: อาคาร ${A.upkeep.buildings} + ค่าจ้างทหาร ${A.wages} (นายละ 2) · ทหารกินอาหารวันละ 3`, A.broke ? 'bad' : '')}
       <button class="unit all" data-act="all" data-tip="เลือกทหารทั้งหมด">${ico('squad')}<span>ทั้งหมด</span></button>
     </div>

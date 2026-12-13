@@ -32,14 +32,15 @@ Phaser 4.3 changelog before relying on it.
 
 - `src/rules/` — game state and rules, **no Phaser import** (tested with `node --test`).
   - `iso.js`: `tileToWorld`, `worldToTile`, `isoDepth`. Tiles are 32x16, one z level = 8px.
-  - `mapgen.js`: seeded map (pixelfx `fbm`), tiles water/sand/grass/forest/stone, trees, rocks, berry bushes.
+  - `mapgen.js`: seeded map (pixelfx `fbm`), tiles water/sand/grass/forest/stone, trees, rocks, berry bushes, ore veins
+    (`map.ore`: iron, silver, gold in stone tiles; `ORE_KINDS` is the table to extend).
   - `city.js`: the city-development sim (villagers, jobs, construction, daily economy, levels) and `cityStats()` for UI.
   - `animals.js`: wild herds, pens (multi-tile buildings `w`/`h`), herding, hunting, riding, bears; bound to city.js via `bindAnimals()`.
   - `military.js`: smelter/smithy (ore → iron → tools or arms), daily gold upkeep, barracks that grow, draft/volunteers,
     units (squad 10, company 50, battalion 200) and orders (guard, patrol, scatter, hunt, wall watch); bound via `bindMilitary()`.
   - `rng.js`, `names.js`: deterministic RNG and generated names. Never use `Math.random` in rules.
 - `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`) and props
-  (`props.js`: trees, rocks, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
+  (`props.js`: trees, rocks, ore-vein boulders, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
   (PNGs in `records/terrain/`), then look and refine before touching the game.
 - `src/art/buildings.js` — buildings painted with pixelfx as iso pixel shaders (faces mapped back to u/v/z,
   per-face textures). Preview on terrain: `npm run buildings:render` (`ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).

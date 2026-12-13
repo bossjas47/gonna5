@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.16 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.17 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -45,7 +45,7 @@
 | Day and night | implemented | MVP | รอบวัน 120 วิ: เช้าสว่าง เย็นอุ่น คืนมืดมีไฟหน้าต่างและคบเพลิง · ชาวบ้านทำงาน เดินเล่น นอน · ป่าเดินทะลุได้ ต้นไม้โปร่งให้มองทะลุ | [design](features/day-night/design.md) |
 | Village sim | in progress | MVP | ชาวบ้านอัตโนมัติ เก็บไม้ หิน และอาหาร สร้างบ้าน ไร่ ตลาด โบสถ์ และกำแพงเมือง ค้าขายกับกองคาราวาน เพิ่มประชากร และเลื่อนขั้นเมือง | [design](features/village-sim/design.md) |
 | Animals and pens | implemented | MVP | วัว ม้า แกะ แพะ หมู หมี เดินกินหญ้าและออกลูกเอง · เมืองสร้างคอกขยายได้ ชาวบ้านต้อนสัตว์เข้าคอกหรือล่าเป็นอาหาร · ขี่ม้าไปทำงานไกล · หมีทำร้ายคน ชาวบ้านรวมตัวล่า | [design](features/animals/design.md) |
-| Industry and army | implemented | MVP | โรงหลอมแร่และโรงตีเหล็ก (เครื่องมือ อาวุธ) · ค่าบำรุงรายวันเป็นทองทุกอาคาร · ค่ายทหารขยายตามกำลังพล · เกณฑ์หรือรับอาสา · หมู่ 10 กองร้อย 50 กองพัน 200 · สั่งประจำค่าย ลาดตระเวน กระจายกำลัง ล่าสัตว์ เฝ้ากำแพง | [design](features/military/design.md) |
+| Industry and army | implemented | MVP | สายแร่เหล็ก เงิน ทอง (ทองหายาก) · โรงหลอมแร่และโรงตีเหล็ก (เครื่องมือ อาวุธเหล็ก เงินแท่ง) · ค่าบำรุงรายวันเป็นทองทุกอาคาร · ค่ายทหารขยายตามกำลังพล · เกณฑ์หรือรับอาสา · หมู่ 10 กองร้อย 50 กองพัน 200 · สั่งประจำค่าย ลาดตระเวน กระจายกำลัง ล่าสัตว์ เฝ้ากำแพง | [design](features/military/design.md) |
 | City panel | implemented | MVP | แผงรายละเอียดเมือง 6 แท็บ (ภาพรวม ทรัพยากร สัตว์ กองทัพ ผู้นำ บันทึก) + แถบคำสั่งทหาร + ข้อความเหตุการณ์ + ปุ่มความเร็ว | [design](features/city-panel/design.md) |
 | Camera and map view | idea | MVP | ลากเพื่อเลื่อน ซูม 1x–4x แบบพิกเซลคม มินิแมป | — |
 | Town management | idea | MVP | โซนก่อสร้าง ลำดับงาน คลัง ภาษี และความสุข | — |
@@ -90,6 +90,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.17 (2026-12-13):** [military](features/military/design.md): สายแร่เหล็ก เงิน ทอง บนภูเขา งานขุดแร่ หลอมทองและเงิน เงินใช้ขาย ทำพิธี และชุบหอก · [village-sim](features/village-sim/design.md): ลดรายได้คาราวาน ([world-gen](features/world-gen/design.md), [terrain-art](features/terrain-art/design.md), [city-panel](features/city-panel/design.md))
 **0.16 (2026-12-13):** [military](features/military/design.md): โรงหลอมแร่ โรงตีเหล็ก เครื่องมือและอาวุธ (แร่มากับหินชั่วคราว) · ค่าบำรุงทองรายวัน · ค่ายทหาร กองทัพ และคำสั่งหน่วย ([village-sim](features/village-sim/design.md), [city-panel](features/city-panel/design.md), [villager-art](features/villager-art/design.md), [building-art](features/building-art/design.md))
 **0.15 (2026-12-13):** [animals](features/animals/design.md): ม้าเดินกลับคอกเองหลังคนลง · ขนแกะได้ทอง 1/ตัว และต้องมีตลาด · [village-sim](features/village-sim/design.md): กำแพงเว้นช่องแทนที่จะขังคนไว้นอกวง
 **0.14 (2026-12-13):** [animals](features/animals/design.md): สัตว์ 6 ชนิด คอกขยายได้ งานต้อนสัตว์และล่าสัตว์ การผสมพันธุ์ ขี่ม้า หมีบุก ([villager-art](features/villager-art/design.md), [building-art](features/building-art/design.md), [city-panel](features/city-panel/design.md))

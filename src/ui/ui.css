@@ -352,9 +352,36 @@
 .rcols {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   grid-template-rows: repeat(2, 1fr);
   gap: 3px;
+}
+.veins {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+}
+.veins .vi {
+  color: #c0623a;
+}
+.veins .vs {
+  color: #c8d6e2;
+}
+.veins .vg {
+  color: #e8c25a;
+}
+.bar.silver i {
+  background: #c8d6e2;
+}
+.bar.silverOre i {
+  background: #93a7bb;
+}
+.bar.goldOre i {
+  background: #e8c25a;
+}
+.bar.ore i {
+  background: #c0623a;
 }
 .rcol.bad b {
   color: var(--bad);
@@ -543,6 +570,9 @@
 }
 
 /* order bar: what the picked soldiers should do; it sits above the dock when the panel is open */
+[hidden] {
+  display: none !important; /* a display rule on the element would otherwise beat the hidden attribute */
+}
 .orders {
   pointer-events: auto;
   position: absolute;

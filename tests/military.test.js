@@ -51,7 +51,7 @@ test('short of gold for the upkeep: the city is broke, builds nothing new and is
   assert.equal(c.broke, false);
 });
 
-test('quarried stone brings ore; a town builds a smelter and a smithy; iron becomes tools for workers', () => {
+test('miners dig ore from the veins; a town builds a smelter and a smithy; iron becomes tools for workers', () => {
   const { w, c } = town(2, 14);
   assert.ok(c.level >= 1);
   const done = (t) => c.buildings.some((b) => b.type === t && b.done);

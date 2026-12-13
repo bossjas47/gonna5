@@ -20,6 +20,7 @@ const PAL = {
   o: '#e9832e', // flame orange
   v: '#9a6cc0', V: '#5c3d80', // violet
   n: '#1d2128', // night sky
+  a: '#e4eef6', A: '#93a7bb', // silver
 };
 
 const MAPS = {
@@ -645,6 +646,54 @@ const MAPS = {
     'dRrSsSRrSd',
     'dRRSdSRRSd',
     '.dddddddd.',
+    '..........',
+  ],
+  silverOre: [ // rock with pale silver veins and a glint
+    '..........',
+    '....dd....',
+    '...dSad...',
+    '..dSaASd..',
+    '.dSdaAdSd.',
+    '.SsAdSaAs.',
+    'dSaASsAaSd',
+    'dSASdaSASd',
+    '.dddddddd.',
+    '..........',
+  ],
+  silver: [ // a silver bar with a shine
+    '..........',
+    '.......a..',
+    '...aaaaa..',
+    '..aahaaaA.',
+    '.aaaaaaAA.',
+    '.AAAAAAAc.',
+    '.AAAAAAC..',
+    '.CCCCCCC..',
+    '..........',
+    '..........',
+  ],
+  goldOre: [ // dark rock with gold nuggets
+    '..........',
+    '....dd....',
+    '...dSgd...',
+    '..dSdgyd..',
+    '.dSdddSSd.',
+    '.SgySdSsS.',
+    'dSgGSsSgyd',
+    'dSSSdSSGSd',
+    '.dddddddd.',
+    '..........',
+  ],
+  mine: [ // a pick on a rock with a gold fleck
+    '..........',
+    '.WWWW.....',
+    'W..WW.....',
+    '...W.W....',
+    '..W...W...',
+    '.W..ddd...',
+    'W..dSgSd..',
+    '..dSsSgSd.',
+    '..dddddd..',
     '..........',
   ],
   iron: [ // an iron ingot

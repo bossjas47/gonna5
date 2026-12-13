@@ -271,14 +271,14 @@ test('a merchant caravan walks in, buys the surplus for gold and leaves', () => 
     stepWorld(w, TICK);
     seen ||= w.caravans.length > 0;
     const e = drainEvents(w).find((e) => e.type === 'trade');
-    if (e) traded = { e, gold: c.res.gold - gold, wood: wood - c.res.wood };
+    if (e) traded = { e, gold: c.res.gold - gold, wood: wood - c.res.wood, left: c.res.wood };
     if (traded && !w.caravans.length) break;
   }
   assert.ok(seen, 'a caravan came');
   assert.ok(traded, 'it traded');
   assert.ok(traded.wood > 0 && traded.wood <= CARAVAN.max, `sold ${traded.wood} wood`);
   assert.ok(traded.gold >= traded.wood * CARAVAN.price.wood, `for ${traded.gold} gold`);
-  assert.ok(c.res.wood >= Math.floor(storageCap(c) * CARAVAN.keep) - 1 || traded.wood === CARAVAN.max, 'keeps half the store');
+  assert.ok(traded.left >= Math.floor(storageCap(c) * CARAVAN.keep) - 1, 'keeps half the store');
   assert.equal(w.caravans.length, 0, 'and left');
 });
 

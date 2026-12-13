@@ -66,10 +66,10 @@ test('at day end grown animals in a pen give milk or wool, and pairs have young'
   });
   assert.ok(pen, 'a pen of milk or wool animals');
   const [kind, per] = Object.entries(SPECIES[pen.species].product)[0];
-  const adults = inPen(w, pen).filter((a) => !isYoungAnimal(a)).length;
   c.res[kind] = 0;
   c.today.gain[kind] = 0;
   for (const a of inPen(w, pen)) a.ageDays = ANIMAL.youngDays + 1; // all grown, so all can breed
+  const adults = inPen(w, pen).length;
   const others = w.animals.filter((a) => a.penId === pen.id).length;
   w.animalRng.next = () => 0; // every pair breeds
   animalsEndOfDay(w);

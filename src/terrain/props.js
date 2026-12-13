@@ -13,6 +13,12 @@ const C = {
   bush: ramp(['#090c08', '#10160e', '#172014', '#1f2a19']),
   berry: ramp(['#2a0c0e', '#4a1416', '#6a1e1c']),
   shadow: ramp(['#000000']),
+  // ore veins: dark rock streaked with the ore's colour (dark to bright)
+  iron: ramp(['#1f0f09', '#38190d', '#552613', '#73371a', '#8f4a22']),
+  rust: ramp(['#1a1311', '#261a15', '#33211a']),
+  silver: ramp(['#262c33', '#46505b', '#6f7d8a', '#a3b2bf', '#d8e3ea']),
+  gold: ramp(['#3a2606', '#6b480c', '#a07116', '#d3a128', '#f4d65e']),
+  glint: ramp(['#fff6c8', '#f2f8fb']),
 };
 
 /** Run fn(x, y) -> { c, a } | color | 0 over a w x h canvas with pixelfx, return RGBA. */
@@ -144,6 +150,42 @@ function rock(seed) {
   return { w, h, ox: 11, oy: 14, rgba: img };
 }
 
+/**
+ * A boulder with an ore vein: iron is rust-red streaks in rust-stained rock, silver pale veins with a few
+ * glints, gold thin bright threads and a couple of nuggets that catch the light.
+ */
+function oreRock(seed, kind) {
+  const w = 22, h = 17;
+  const list = [
+    { x: 9, y: 8, r: 6, ry: 6 },
+    { x: 14 + rand(seed, 1) * 2, y: 10, r: 4.5, ry: 4.5 },
+    { x: 6, y: 11, r: 3.5, ry: 3 },
+  ];
+  const inside = (x, y) => blobs(list, x, y);
+  // veins run as streaks across the boulder: noise stretched along a slant
+  const vein = (x, y) => Math.abs(fbm((x * 0.8 + y * 0.6) / 5.5, (y * 0.8 - x * 0.6) / 1.7, seed + 17, 2));
+  const width = { iron: 0.1, silver: 0.09, gold: 0.06 }[kind];
+  const nuggets = kind === 'gold' ? [[7 + Math.floor(rand(seed, 3) * 4), 7], [13, 10 + Math.floor(rand(seed, 4) * 2)]] : [];
+  const body = withOutline(w, h, inside, (x, y, l) => {
+    for (const [nx, ny] of nuggets) {
+      const dx = x - nx, dy = y - ny;
+      if ((dx === 0 || dx === 1) && (dy === 0 || dy === 1)) return dx === 0 && dy === 0 ? C.glint[0] : C.gold[dx + dy >= 2 ? 2 : 4 - dy];
+    }
+    const v = vein(x, y);
+    if (v < width) {
+      const c = C[kind];
+      if (kind === 'silver' && l > 0.62 && rand(x, y, seed + 5) < 0.12) return C.glint[1]; // glint
+      return dq(c, l * 0.9 + 0.1 - (v / width) * 0.25, x, y);
+    }
+    if (kind === 'iron' && v < width * 1.9 && rand(x, y, seed) < 0.45) return dq(C.rust, l, x, y); // rust stain
+    if (Math.abs(fbm(x / 2, y / 2, seed + 9, 2)) < 0.03) return C.rock[1]; // crack
+    return dq(C.rock, l + fbm(x / 2, y / 2, seed, 2) * 0.25 - 0.05, x, y);
+  });
+  body.edge = C.rock[0];
+  const img = paint(w, h, (x, y, out) => body(x, y, out) || shadowAt(x, y, 12, 14, 9, 2.5, out));
+  return { w, h, ox: 11, oy: 14, rgba: img };
+}
+
 function bush(seed) {
   const w = 14, h = 11;
   const list = [{ x: 5, y: 6, r: 3.5 }, { x: 9, y: 5.5, r: 3.5 }, { x: 7, y: 4, r: 3 }];
@@ -194,9 +236,12 @@ export function makeProps() {
   return {
     tree0: pine(11), tree1: pine(23), tree2: pine(37), tree3: oak(5), tree4: oak(19), tree5: deadTree(3),
     rock0: rock(7), rock1: rock(29),
+    iron0: oreRock(7, 'iron'), iron1: oreRock(29, 'iron'),
+    silver0: oreRock(7, 'silver'), silver1: oreRock(29, 'silver'),
+    gold0: oreRock(7, 'gold'), gold1: oreRock(29, 'gold'),
     bush0: bush(13),
     sapling0: sapling(41, 0), sapling1: sapling(43, 1),
   };
 }
 
-export const VARIANTS = { tree: 6, rock: 2, bush: 1, sapling: 2 };
+export const VARIANTS = { tree: 6, rock: 2, bush: 1, sapling: 2, iron: 2, silver: 2, gold: 2 };
