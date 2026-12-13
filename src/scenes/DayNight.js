@@ -120,6 +120,13 @@ export default class DayNight {
   update(hour, dt, occluders = []) {
     const sky = skyAt(hour);
     this.night = sky.night;
+    const w = this.weather; // { dim, desat, flash } from WeatherLayer: overcast skies, a lightning flash
+    if (w) {
+      sky.r = sky.r * (1 - w.dim) + w.flash;
+      sky.g = sky.g * (1 - w.dim * 0.92) + w.flash;
+      sky.b = sky.b * (1 - w.dim * 0.75) + w.flash * 1.1;
+      sky.desat = Math.min(1, sky.desat + w.desat);
+    }
     this.grade.colorMatrix.set(skyMatrix(sky));
     this.cam.setZoom(this.main.zoom);
     this.cam.setScroll(this.main.scrollX, this.main.scrollY);

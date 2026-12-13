@@ -3,7 +3,7 @@
 // its own CanvasTexture. Blocks far from the camera are dropped when there are too many. When a tile changes
 // (tree cut, rock mined) only the pixels around it are baked again.
 import { worldToTile } from '../rules/iso.js';
-import { prepare, refreshTile } from '../terrain/shader.js';
+import { prepare, refreshTile, lookKey } from '../terrain/shader.js';
 import { bakeRect, tileBounds, tileDirtyRect, CHUNK } from '../terrain/bake.js';
 
 const STRIP = 24; // px rows baked per step
@@ -50,7 +50,7 @@ export default class TerrainLayer {
       return tx >= x0 && tx < x1 && ty >= y0 && ty < y1;
     };
     const img = scene.add.image(rect.x, rect.y, key).setOrigin(0).setDepth(this.depth).setVisible(false);
-    const chunk = { cx, cy, x0, y0, x1, y1, rect, tex, img, owns, key, row: 0, done: false, used: this.frame };
+    const chunk = { cx, cy, x0, y0, x1, y1, rect, tex, img, owns, key, row: 0, done: false, used: this.frame, look: this.lookKey };
     this.chunks.set(this.key(cx, cy), chunk);
     return chunk;
   }
@@ -68,6 +68,11 @@ export default class TerrainLayer {
     chunk.row += h;
     if (chunk.row < rect.h) return false;
     chunk.tex.refresh(); // upload to the GPU once, whole
+    if (chunk.stale) { // a new season baked over the old one, which stayed on screen meanwhile
+      chunk.stale = false;
+      chunk.done = true;
+      return true;
+    }
     chunk.img.setVisible(true);
     chunk.done = true;
     this.hooks.ready?.(chunk);
@@ -115,6 +120,12 @@ export default class TerrainLayer {
         c = this.make(cx, cy);
       }
       c.used = this.frame;
+      if (c.done && c.look !== this.lookKey) { // the season changed: bake it again behind the old picture
+        c.look = this.lookKey;
+        c.done = false;
+        c.stale = true;
+        c.row = 0;
+      }
       if (!c.done) want.push(c);
     }
     const t0 = performance.now();
@@ -127,6 +138,13 @@ export default class TerrainLayer {
       const old = [...this.chunks.values()].filter((c) => c.used !== this.frame).sort((a, b) => a.used - b.used);
       for (const c of old.slice(0, this.chunks.size - KEEP)) this.drop(c);
     }
+  }
+
+  /** A new season's look (shader.js LOOK): chunks in view are baked again, a few strips a frame. */
+  setLook(look) {
+    this.ctx.look = { ...look };
+    this.lookKey = lookKey(look);
+    for (const c of this.chunks.values()) if (!c.done) { c.row = 0; c.look = this.lookKey; } // half-baked: start over
   }
 
   /** Re-bake the pixels around tile (x, y) in every baked chunk they fall in. */

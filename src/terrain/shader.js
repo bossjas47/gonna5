@@ -77,7 +77,14 @@ const isLand = (map, x, y) => tileAt(map, x, y) !== T.WATER;
 
 // ---------------------------------------------------------------- biomes
 
-function grass(gx, gy, sx, sy, s) {
+/**
+ * The season's look (set by the scene from rules/seasons.js): { season: 0 spring .. 3 winter, snow: 0..1 cover }.
+ * Summer is the base look; a chunk is baked again when this changes.
+ */
+export const LOOK = { season: 1, snow: 0 };
+export const lookKey = (look) => `${look.season}:${look.snow}`;
+
+function grass(gx, gy, sx, sy, s, season) {
   let v = 0.5 + fbm(gx / 14, gy / 14, s, 3) * 0.45;
   const dead = fbm(gx / 46, gy / 46, s + 5, 2);
   const mud = fbm(gx / 20, gy / 20, s + 9, 3);
@@ -87,15 +94,18 @@ function grass(gx, gy, sx, sy, s) {
   // soft, dithered edges: inside a 0.08 band the patch wins only where it beats the Bayer threshold
   const edge = (n, at) => (n - at) / 0.08 > bayer(sx + 1, sy + 2);
   if (mud > 0.36 && edge(mud, 0.36)) return dq(R.mud, 0.4 + (mud - 0.36) * 1.5 + fbm(gx / 4, gy / 4, s + 3, 2) * 0.3, sx, sy);
-  if (dead > 0.16 && edge(dead, 0.16)) return dq(R.deadGrass, v - 0.05, sx, sy);
+  const deadAt = season === 2 ? -0.05 : season === 3 ? -0.3 : season === 0 ? 0.3 : 0.16; // autumn and winter brown it
+  if (dead > deadAt && edge(dead, deadAt)) return dq(R.deadGrass, v - 0.05, sx, sy);
+  if (season === 0 && rand(sx, sy, s + 31) < 0.012) return R.flowers[Math.floor(rand(sx >> 3, sy >> 3, s + 33) * 4)]; // spring meadow flowers
   if (rand(sx, sy, s + 31) < 0.0025) return R.deadGrass[4]; // pale wildflower
-  return dq(R.grass, v, sx, sy);
+  return dq(season === 0 ? R.grassSpring : season === 2 ? R.grassAutumn : R.grass, v, sx, sy);
 }
 
-function forest(gx, gy, sx, sy, s) {
+function forest(gx, gy, sx, sy, s, season) {
   const roots = Math.abs(noise2(gx / 7, gy / 7, s + 2));
   if (roots < 0.035) return R.forest[0];
   const litter = fbm(gx / 11, gy / 11, s + 10, 2);
+  if (season === 2 && litter > -0.05 && rand(sx, sy, s + 4) < 0.05 + (litter + 0.05) * 0.25) return dq(R.leaves, rand(sx, sy, s + 6) * 0.8, sx, sy); // fallen leaves
   if (litter > 0.15 && rand(sx, sy, s + 4) < 0.05 + (litter - 0.15) * 0.3) return dq(R.litter, 0.2 + rand(sx, sy, s + 6) * 0.6, sx, sy);
   const moss = fbm(gx / 18, gy / 18, s + 8, 3);
   return dq(R.forest, 0.45 + moss * 0.6, sx, sy);
@@ -235,7 +245,7 @@ export function shadeAt(ctx, wx, wy, sx, sy) {
   const gy = ty * 16;
   const plain = ctx.same?.[idx(map, x, y)] === 1; // wobble reaches at most one tile: nothing to bend here
   const t = plain ? map.tile[idx(map, x, y)] : lookTile(map, tx, ty, s);
-  let c;
+  let c, cliff = false;
 
   if (t === T.WATER && plain) c = water(ctx, gx, gy, sx, sy, tx, ty);
   else if (t === T.WATER) {
@@ -245,6 +255,7 @@ export function shadeAt(ctx, wx, wy, sx, sy) {
       if (lookTile(map, up.tx, up.ty, s) !== T.WATER) {
         const right = worldToTile(wx - 2, wy - k);
         c = cliffFace(ctx, sx, sy, k, lookTile(map, right.tx, right.ty, s) === T.WATER);
+        cliff = true;
         break;
       }
     }
@@ -252,8 +263,9 @@ export function shadeAt(ctx, wx, wy, sx, sy) {
   } else {
     let wet = 0;
     if (t === T.SAND) wet = isLand(map, x, y) ? 0 : 0.4; // sand bitten out of a water tile is wet
-    if (t === T.GRASS) c = grass(gx, gy, sx, sy, s);
-    else if (t === T.FOREST) c = forest(gx, gy, sx, sy, s);
+    const look = ctx.look ?? LOOK;
+    if (t === T.GRASS) c = grass(gx, gy, sx, sy, s, look.season);
+    else if (t === T.FOREST) c = forest(gx, gy, sx, sy, s, look.season);
     else if (t === T.SAND) c = silt(gx, gy, sx, sy, s, wet);
     else if (t === T.DESERT) c = dunes(gx, gy, sx, sy, s);
     else c = slate(gx, gy, sx, sy, s);
@@ -261,6 +273,15 @@ export function shadeAt(ctx, wx, wy, sx, sy) {
       const r = roadAt(map, tx, ty, gx, gy, s);
       if (r) c = r === 2 ? cobbles(gx, gy, sx, sy, s) : dirt(gx, gy, sx, sy, s);
     }
+    if (look.snow > 0 && t !== T.DESERT) { // snow lies in drifts; trodden roads and the forest floor keep less of it
+      const r = map.road?.[idx(map, x, y)] ? 0.45 : t === T.FOREST ? 0.75 : 1;
+      const drift = 0.5 + fbm(gx / 22, gy / 22, s + 81, 3) * 0.6 + fbm(gx / 5, gy / 5, s + 83, 2) * 0.12;
+      const at = look.snow * r;
+      if (drift < at && (at - drift) / 0.06 > bayer(sx + 2, sy + 1)) c = dq(R.snow, 0.5 + (at - drift) * 0.8 + fbm(gx / 7, gy / 7, s + 85, 2) * 0.25 - (t === T.FOREST ? 0.2 : 0), sx, sy);
+    }
+  }
+  if (t === T.WATER && !cliff && (ctx.look ?? LOOK).snow >= 0.5 && ctx.dist[idx(map, x, y)] <= 1) { // winter: the shallows freeze
+    c = dq(R.ice, 0.45 + fbm(gx / 9, gy / 9, s + 87, 2) * 0.5 + (rand(sx, sy, s + 89) < 0.02 ? 0.4 : 0), sx, sy);
   }
 
   // overcast: slow cloud shadows, then a cold haze over everything

@@ -15,6 +15,7 @@ import {
   penAnimal, dropAnimal, maybeRide, dismount, huntBear, wantPen, findPenSpot, growPens, animalStats, ANIMAL, SPECIES, penName,
   newAnimal, walkPath, hurt,
 } from './animals.js';
+import { seasonField, weatherWalk, seasonEndOfDay, seasonStats } from './seasons.js';
 import { bindEvents, eventsEndOfDay, stepEvents, banditStep, banditFell, douse, fieldYield, sickSpeed, eventStats } from './events.js';
 import { bindNaval, wantNaval, planNaval, dockFor, navalScores, shipyardFor, shipwrightWork, stepBoarding, feedAtSea, stepShips, stepNavy, navalEndOfDay, leaveShip, shipUpkeep, navalStats } from './naval.js';
 import {
@@ -1097,7 +1098,7 @@ function walk(world, v, dt) {
   const m = world.map;
   const here = idx(m, Math.floor(v.x), Math.floor(v.y));
   const slow = m.tile[here] === T.FOREST && m.amount[here] > 0 ? WALK_SPEED_FOREST : m.tile[here] === T.WATER ? WADE_SPEED : 1;
-  let budget = WALK_SPEED * slow * roadSpeed(world, here) * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * sickSpeed(v) * dt;
+  let budget = WALK_SPEED * slow * roadSpeed(world, here) * (isElder(v) ? WALK_SPEED_ELDER : 1) * (v.horse ? ANIMAL.ride.speed : 1) * sickSpeed(v) * weatherWalk(world, world.cities.find((c) => c.id === v.cityId)) * dt;
   while (budget > 0 && v.path.length) {
     const [cx, cy] = v.path[0];
     const tx = cx + 0.5;
@@ -1149,7 +1150,7 @@ function harvest(world, city, v) {
       got = Math.min(load, m.berries[i]);
       m.berries[i] -= got;
       if (!m.berries[i]) world.tileChanges.push({ x, y });
-    } else got = Math.round(load * fieldYield(city, onPaddy(world, city, v) ? 'paddy' : 'farm')); // farm field: less in a drought
+    } else got = Math.round(load * fieldYield(city, onPaddy(world, city, v) ? 'paddy' : 'farm') * seasonField(world)); // farm field: less in a drought and in winter
   } else if (v.job === 'mine') {
     if (m.amount[i] > 0) {
       const dug = digOre(world, city, i, load);
@@ -1358,7 +1359,7 @@ function endOfDay(world, city) {
   for (const b of city.buildings) {
     if (!b.done) continue;
     const def = BUILDINGS[b.type];
-    if (def.food) gain(city, 'food', Math.round(def.food * fieldYield(city, b.type)));
+    if (def.food) gain(city, 'food', Math.round(def.food * fieldYield(city, b.type) * seasonField(world)));
     if (def.gold) gain(city, 'gold', def.gold);
   }
   const tax = Math.floor(pop * city.taxRate * 20);
@@ -1381,11 +1382,12 @@ function endOfDay(world, city) {
 
   payUpkeep(world, city);
   armyEndOfDay(world, city);
+  const season = seasonEndOfDay(world, city, { spend, countDone, logEvent }); // winter firewood, the spring mood
   const rite = silverRite(city);
   const fed = city.res.food >= need;
   const markets = countDone(city, 'market');
   city.happiness = Math.round(
-    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city) + rite - tributeMood(city))),
+    Math.max(0, Math.min(100, 50 + (fed ? 15 : -10) - city.starveDays * 15 + markets * 8 + countDone(city, 'church') * BUILDINGS.church.happy - city.taxRate * 100 + (housing(city) > pop ? 5 : -5) - armyMood(city) + rite - tributeMood(city) + season)),
   );
 
   for (const v of [...people]) {
@@ -2010,6 +2012,7 @@ export function cityStats(world, city, viewer = null) {
     saplings: world.saplings.size,
     animals: animalStats(world, city),
     events: eventStats(world, city),
+    season: seasonStats(world, city),
     army: armyStats(world, city),
     navy: navalStats(world, city),
     smelter: countDone(city, 'smelter') > 0,

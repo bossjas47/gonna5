@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodePNG } from '../node_modules/pixelfx/tools/lib/png.mjs';
 import { makeProps } from '../src/terrain/props.js';
 
-const props = Object.values(makeProps());
+const look = process.env.LOOK ? JSON.parse(process.env.LOOK) : undefined; // LOOK='{"season":3,"snow":0.8}'
+const props = Object.values(makeProps(look));
 const k = 4, gap = 4;
 const W = props.reduce((s, p) => s + p.w + gap, gap), H = Math.max(...props.map((p) => p.h)) + gap * 2;
 const out = new Uint8ClampedArray(W * k * H * k * 4);
@@ -22,5 +23,6 @@ for (const p of props) {
   x0 += p.w + gap;
 }
 mkdirSync('records/terrain', { recursive: true });
-writeFileSync('records/terrain/props.png', encodePNG(W * k, H * k, out));
-console.log('records/terrain/props.png');
+const out_ = `records/terrain/props${look ? `-s${look.season}` : ''}.png`;
+writeFileSync(out_, encodePNG(W * k, H * k, out));
+console.log(out_);

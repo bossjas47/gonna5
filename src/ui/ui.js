@@ -8,8 +8,15 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt', bandit: 'bandit', fire: 'fire', plague: 'plague', drought: 'drought', flood: 'flood' };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace', 'colony', 'tribute', 'revolt', 'bandit', 'fire', 'plague', 'drought', 'flood']);
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt', bandit: 'bandit', fire: 'fire', plague: 'plague', drought: 'drought', flood: 'flood', season: 'leaf', cold: 'snow' };
+const WEATHER_ICON = { clear: 'sun', cloudy: 'cloud', rain: 'rain', storm: 'storm', snow: 'snow', blizzard: 'snow' };
+const SEASON_TIP = {
+  spring: 'ไร่ให้ผลปกติ ชาวเมืองอารมณ์ดี น้ำท่วมง่าย',
+  summer: 'ไร่ให้ผลดี ภัยแล้งและพายุฟ้าคะนองบ่อย',
+  autumn: 'ฤดูเก็บเกี่ยว ไร่ให้ผลมากที่สุด',
+  winter: 'ไร่แทบไม่ให้ผล บ้านเผาฟืนวันละ 1 ไม้ โรคระบาดง่าย หิมะทำให้เดินช้า',
+};
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace', 'colony', 'tribute', 'revolt', 'bandit', 'fire', 'plague', 'drought', 'flood', 'season', 'cold']);
 const BUILD_ICON = { house: 'house', farm: 'farm', paddy: 'paddy', storehouse: 'crate', market: 'market', church: 'church', barracks: 'barracks', smelter: 'smelter', smithy: 'smithy', harbor: 'harbor', shipyard: 'shipyard', road: 'road' };
 const RES = [
   ['food', 'อาหาร'],
@@ -424,6 +431,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
     <div class="topbar">
       <span class="chip" data-tip="วันที่">${ico('day')}<b data-day>1</b></span>
       <span class="chip clock" data-tip="เวลาในเกม">${ico('sun', 'sky')}<b data-clock>06:00</b></span>
+      <span class="chip season" data-tip="ฤดูกาล">${ico('spring', 'season-i')}${ico('sun', 'weather-i')}</span>
       <span class="seed" data-seed></span>
       <div class="speed">
         ${[0, 1, 2, 5].map((s) => `<button data-speed="${s}" class="${s === 1 ? 'on' : ''}" data-tip="${s === 0 ? 'หยุด' : `ความเร็ว ${s}x`}">${s === 0 ? ico('pause') : `${s}x`}</button>`).join('')}
@@ -473,6 +481,7 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
   const body = $('.body');
   const tipEl = $('.tip');
   let tab = 'overview';
+  let skyKey = '';
   let last = null;
   let tipTimer = 0;
 
@@ -750,6 +759,15 @@ export function createUi({ onSpeed, onClose, onOpenCity, onDraft, onPickUnit, on
         $('.sky').className = `ico i-${sky} sky`;
         $('[data-clock]').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
       }
+    },
+    /** Season and the weather where the camera is (rules/seasons.js seasonStats). */
+    setSky(s) {
+      const key = `${s.seasonKey}:${s.weather}:${s.day}:${s.cold}`;
+      if (key === skyKey) return;
+      skyKey = key;
+      $('.season-i').className = `ico i-${s.seasonKey} season-i`;
+      $('.weather-i').className = `ico i-${WEATHER_ICON[s.weather] ?? 'sun'} weather-i`;
+      $('.chip.season').dataset.tip = `${s.season} วันที่ ${s.day}/${s.days} · ปีที่ ${s.year} · ${s.weatherName} · ${SEASON_TIP[s.seasonKey]}${s.cold ? ' · ขาดฟืน ชาวเมืองหนาว' : ''}`;
     },
     setSeed(seed) {
       $('[data-seed]').textContent = typeof seed === 'number' ? `seed ${seed}` : seed;

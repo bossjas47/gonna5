@@ -4,6 +4,7 @@
 import { dist } from './iso.js';
 import { T, idx, inBounds } from './mapgen.js';
 import { SPECIES } from './animals.js';
+import { SEASONS, WEATHER, seasonOf, weatherToday, isWet, isStorm } from './seasons.js';
 
 export const EVENTS = {
   grace: 4, // no hard times before this day
@@ -54,7 +55,8 @@ const nameOf = (b) => K.BUILDINGS[b.type].name;
 export function eventsEndOfDay(world) {
   for (const city of world.cities) {
     const pop = city.villagers().length;
-    if (city.drought && --city.drought <= 0) { city.drought = 0; say(world, city, 'peace', `ฝนตกแล้ว ภัยแล้งที่${city.name}ผ่านพ้นไป`); }
+    const sky = weatherToday(world, city), season = seasonOf(world).index;
+    if (city.drought && (--city.drought <= 0 || isWet(sky))) { city.drought = 0; say(world, city, 'peace', `ฝนตกแล้ว ภัยแล้งที่${city.name}ผ่านพ้นไป`); }
     if (city.flood && --city.flood <= 0) { city.flood = 0; say(world, city, 'peace', `น้ำลดแล้วที่${city.name}`); }
     plagueDay(world, city);
     if (world.day < EVENTS.grace) continue;
@@ -66,19 +68,19 @@ export function eventsEndOfDay(world) {
       say(world, city, 'bandit', `พรานเห็นโจรป่าซุ่มอยู่ในป่าใกล้${city.name} คืนนี้อาจบุกเข้าเมือง เตรียมทหารเฝ้ากำแพง`);
     }
     const F = EVENTS.fire;
-    if (pop >= 12 && r.next() < F.lightning * (city.drought ? EVENTS.drought.fire : 1)) city.fireAt = world.time + r.next() * K.DAY;
+    if (pop >= 12 && r.next() < F.lightning * (city.drought ? EVENTS.drought.fire : 1) * (isStorm(sky) ? WEATHER.lightning : 1)) city.fireAt = world.time + r.next() * K.DAY;
     const P = EVENTS.plague;
     if (pop >= P.minPop && !city.villagers().some((v) => v.sick)) {
       const crowded = pop >= K.housing(city) - 2 ? P.crowded : 1;
-      if (r.next() < P.chance * crowded) startPlague(world, city);
+      if (r.next() < P.chance * crowded * SEASONS.plague[season]) startPlague(world, city);
     }
     const D = EVENTS.drought;
-    if (!city.drought && !city.flood && r.next() < D.chance) {
+    if (!city.drought && !city.flood && !isWet(sky) && r.next() < D.chance * SEASONS.drought[season]) {
       city.drought = rint(r, D.days);
       say(world, city, 'drought', `ภัยแล้งที่${city.name} ไร่ได้ผลผลิตน้อยลง และไฟติดง่ายขึ้น (${city.drought} วัน)`);
     }
     const W = EVENTS.flood;
-    if (!city.drought && !city.flood && nearRiver(world, city) && r.next() < W.chance) startFlood(world, city);
+    if (!city.drought && !city.flood && nearRiver(world, city) && r.next() < W.chance * SEASONS.flood[season] * (isWet(sky) ? 2 : 1)) startFlood(world, city);
   }
 }
 
@@ -321,13 +323,14 @@ function burn(world, city, b, dt) {
   const f = b.fire;
   f.burn -= dt;
   f.growT -= dt;
-  if (f.growT <= 0) { f.growT = F.grow; f.hp = Math.min(F.max, f.hp + 1); }
+  const wet = isWet(weatherToday(world, city));
+  if (f.growT <= 0) { f.growT = F.grow; if (!wet) f.hp = Math.min(F.max, f.hp + 1); } // rain and snow keep it from growing
   f.callT -= dt;
   if (f.callT <= 0) { f.callT = 3; callCrew(world, city, b); }
   f.spreadT -= dt;
   if (f.spreadT <= 0) {
     f.spreadT = F.spreadEvery;
-    const p = F.spread * (city.drought ? EVENTS.drought.fire : 1);
+    const p = F.spread * (city.drought ? EVENTS.drought.fire : 1) * (wet ? WEATHER.damp : 1);
     for (const o of nearBy(world, b)) {
       if (!o.b.fire && isFlammable(o.b) && world.rng.next() < p * (o.d > 1 ? F.gap : 1)) {
         startFire(world, o.city, o.b);

@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.32 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.33 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -54,7 +54,7 @@
 | Town management | in progress | MVP | ผู้เล่นสั่งสร้างอาคารเองจากเมนูสร้าง (ตัววางแผนอัตโนมัติยังทำงานคู่กัน ปิดได้) · ยังไม่มีลำดับงานและภาษี | [village-sim](features/village-sim/design.md) |
 | Heroes (RPG) | idea | MVP | ชาวบ้านบางคนกลายเป็นฮีโร่ มีเลเวล ค่าสถานะ นิสัย และอุปกรณ์ 3 ช่อง | — |
 | Monsters and combat | idea | MVP | สัตว์ประหลาดเกิดในป่าและภูเขา ต่อสู้แบบ real-time อัตโนมัติ | — |
-| Seasons and weather | idea | later | ฤดูกาลเปลี่ยนสีพื้นดินและผลผลิต · ฝนและหิมะจาก pixelfx | — |
+| Seasons and weather | implemented | MVP | 4 ฤดู ฤดูละ 6 วัน: ไร่ให้ผลตามฤดู (หนาวเหลือ 25%) บ้านเผาฟืนในฤดูหนาว · อากาศรายเมือง ฝน พายุฟ้าคะนอง หิมะ พายุหิมะ มีผลต่อไฟ ภัยแล้ง น้ำท่วม และการเดิน · พื้นดิน ต้นไม้ และหลังคาเปลี่ยนตามฤดู | [design](features/seasons/design.md) |
 | Kingdom AI and diplomacy | implemented | MVP | เมืองของผู้เล่นอื่นบริหารตัวเอง (ทหาร เรือ ซื้อวัสดุด้วยทอง) · ความสัมพันธ์ขึ้นลงตามพรมแดน นิสัยผู้นำ การค้า และของขวัญ · ประกาศสงคราม ทัพบุกปล้น ขอสงบศึก ค่าปฏิกรรม · แท็บการทูตและคำสั่งบุกเมืองให้ผู้เล่น | [design](features/kingdom-ai/design.md) |
 | Colonies and revolt | implemented | MVP | นครที่มีประชากร 80 แตกหมู่บ้านลูกของผู้เล่นเดียวกัน · ส่งบรรณาการทองและอาหารทุก 3 วัน (ตั้งอัตราได้) · ความภักดีตามความสุข อัตราบรรณาการ และทหารประจำ · ต่ำกว่า 20 ชาวบ้านลุกฮือสู้ทหาร ปราบได้หรือแยกตัวเป็นผู้เล่นใหม่ | [design](features/colonies/design.md) |
 | Multiplayer rooms | in progress | MVP | ล็อกอินชื่อและรหัส เข้าห้องด้วยรหัสห้อง (คนแรกตั้ง) สูงสุด 7 คน คนละเมืองในโลกเดียวกัน ไม่มีเมือง AI · lockstep ผ่าน Cloudflare Worker · คนที่ออก AI ดูแลเมืองให้ (ไม่เริ่มสงคราม) กลับมาเห็นรายงานสิ่งที่เปลี่ยน | [design](features/multiplayer/design.md) |
@@ -106,6 +106,8 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.33 (2026-12-13):** [seasons](features/seasons/design.md): ฤดูกาล 4 ฤดูและสภาพอากาศรายเมือง พื้นดินและต้นไม้เปลี่ยนตามฤดู ฝน หิมะ สายฟ้า
+
 **0.32 (2026-12-13):** [events](features/events/design.md): เหตุร้าย 5 แบบ: โจรป่าบุกกลางคืน ไฟไหม้ลาม โรคระบาด ภัยแล้ง น้ำท่วม · ชิปเตือนในแท็บภาพรวม
 
 **0.31 (2026-12-13):** [building-art](features/building-art/design.md): ไร่และนาข้าวเติบโต 5 ขั้น เอนตามลม เกี่ยวแล้วมีฝุ่นฟาง · [city-panel](features/city-panel/design.md): แผงทุกแท็บเลื่อนได้ (แท็บสัตว์จมบนมือถือ)

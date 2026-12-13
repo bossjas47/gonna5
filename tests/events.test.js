@@ -1,3 +1,4 @@
+import { SEASONS } from '../src/rules/seasons.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepTicks, clock, DAY, TICK, cityStats } from '../src/rules/city.js';
@@ -138,7 +139,7 @@ test('drought: fields give less and the town eats into its store; a flood drowns
   const house = c.buildings.find((b) => b.type === 'house' && b.done);
   m.river[idx(m, house.x + 1, house.y)] = 1;
   c.res.food = 100;
-  w.day = Math.max(w.day, EVENTS.grace);
+  w.day = 4 * SEASONS.days + EVENTS.grace; // a spring morning of the second year (no floods in winter)
   withEvents({ flood: { chance: 1, hits: 1 }, drought: { chance: 0 }, bandits: { chance: 0 }, plague: { chance: 0 }, fire: { lightning: 0 } }, () => eventsEndOfDay(w));
   assert.ok(c.flood > 0);
   assert.equal(fieldYield(c, 'paddy'), 0);

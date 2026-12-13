@@ -13,8 +13,11 @@ import Minimap from './Minimap.js';
 import { fogOf, fogAt, revealAll, knownBuildings, explored, VISIBLE, UNSEEN } from '../rules/fog.js';
 import { CHUNK } from '../terrain/bake.js';
 import DayNight from './DayNight.js';
+import WeatherLayer from './WeatherLayer.js';
+import { seasonOf, weatherToday, seasonStats } from '../rules/seasons.js';
+import { lookKey } from '../terrain/shader.js';
 import { torchSpots } from '../art/torches.js';
-import { makeProps, VARIANTS } from '../terrain/props.js';
+import { makeProps, VARIANTS, snowCap } from '../terrain/props.js';
 import { makeBuildings, makePens, penKey, HOUSE_VARIANTS, CROP_STAGES } from '../art/buildings.js';
 import { makeAnimals, animalKey, AW, AH, AFOOT, ACOLS } from '../art/animals.js';
 import { isYoungAnimal } from '../rules/animals.js';
@@ -110,8 +113,12 @@ export default class PlayScene extends Phaser.Scene {
       drop: (c) => this.eachTile(c, (x, y) => this.clearProps(x, y)),
     });
     this.fog = new FogLayer(this, this.world, this.me, 9e6);
-    this.makePropTextures();
+    this.look = this.seasonLook();
+    this.terrain.setLook(this.look);
+    this.makePropTextures(this.look);
+    this.weather = new WeatherLayer(this, this.dayNight, 8.9e6); // under the fog
     this.makeBuildingTextures();
+    if (this.look.snow) this.snowBuildings(this.look); // a game that starts in winter
     this.makeVillagerTextures();
     this.makeAnimalTextures();
     this.makeShipTextures();
@@ -188,12 +195,24 @@ export default class PlayScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- map drawing
 
-  makePropTextures() {
-    for (const [key, p] of Object.entries(makeProps())) {
+  /**
+   * The land's look for the season (terrain/shader.js LOOK): which season, and how deep the snow lies. Snow
+   * settles over the first days of winter and is gone by the second day of spring.
+   */
+  seasonLook() {
+    const s = seasonOf(this.world);
+    const snow = s.index === 3 ? [0.35, 0.55, 0.75][Math.min(2, s.day - 1)] : s.index === 0 && s.day === 1 ? 0.3 : 0;
+    return { season: s.index, snow };
+  }
+
+  /** Prop textures for a season: drawn into the same canvases, so every tree on the map changes with them. */
+  makePropTextures(look) {
+    for (const [key, p] of Object.entries(makeProps(look))) {
       const k = `p-${key}`;
-      if (this.textures.exists(k)) this.textures.remove(k);
-      this.textures.createCanvas(k, p.w, p.h).context.putImageData(new ImageData(p.rgba, p.w, p.h), 0, 0);
-      this.textures.get(k).refresh();
+      const tex = this.textures.exists(k) ? this.textures.get(k) : this.textures.createCanvas(k, p.w, p.h);
+      tex.context.clearRect(0, 0, p.w, p.h);
+      tex.context.putImageData(new ImageData(p.rgba, p.w, p.h), 0, 0);
+      tex.refresh();
       this.propOrigin ??= {};
       this.propOrigin[k] = [p.ox / p.w, p.oy / p.h];
     }
@@ -201,7 +220,8 @@ export default class PlayScene extends Phaser.Scene {
 
   makeBuildingTextures() {
     this.artOrigin ??= {};
-    for (const [key, b] of Object.entries(makeBuildings())) {
+    this.buildingArt = makeBuildings();
+    for (const [key, b] of Object.entries(this.buildingArt)) {
       const k = `b-${key}`;
       if (this.textures.exists(k)) this.textures.remove(k);
       this.textures.createCanvas(k, b.w, b.h).context.putImageData(new ImageData(b.rgba, b.w, b.h), 0, 0);
@@ -214,6 +234,18 @@ export default class PlayScene extends Phaser.Scene {
         this.textures.createCanvas(`${k}-emit`, b.w, b.h).context.putImageData(new ImageData(b.emit, b.w, b.h), 0, 0);
         this.textures.get(`${k}-emit`).refresh();
       }
+    }
+  }
+
+  /** Snow on the roofs (and every other top edge) in winter; the plain art again when it melts. */
+  snowBuildings(look) {
+    let n = 0;
+    for (const [key, b] of Object.entries(this.buildingArt)) {
+      const art = look.snow > 0 ? snowCap(b, look.snow, ++n * 7) : b;
+      const tex = this.textures.get(`b-${key}`);
+      tex.context.clearRect(0, 0, b.w, b.h);
+      tex.context.putImageData(new ImageData(art.rgba, b.w, b.h), 0, 0);
+      tex.refresh();
     }
   }
 
@@ -1551,6 +1583,17 @@ export default class PlayScene extends Phaser.Scene {
     return { x: cam.scrollX + cam.width / 2 - w / 2, y: cam.scrollY + cam.height / 2 - h / 2, width: w, height: h };
   }
 
+  /** The town whose weather shows: the one whose hall is nearest the middle of the view. */
+  weatherCity(view) {
+    const { tx, ty } = worldToTile(view.x + view.width / 2, view.y + view.height / 2);
+    let best = null, bd = Infinity;
+    for (const c of this.world.cities) {
+      const d = Math.max(Math.abs(c.hall.x - tx), Math.abs(c.hall.y - ty));
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+
   /** The player sees tile-space point (x, y) now (not just remembers it). */
   sees(x, y) {
     return fogAt(this.world, this.me, Math.floor(x), Math.floor(y)) === VISIBLE;
@@ -1567,6 +1610,14 @@ export default class PlayScene extends Phaser.Scene {
       if (this.terrain.chunkAt(x, y)) this.drawProps(x, y);
     }
     const view = this.view();
+    const look = this.seasonLook();
+    if (lookKey(look) !== lookKey(this.look)) { // a new season, or more snow: the ground and the trees change
+      if (look.snow !== this.look.snow) this.snowBuildings(look);
+      this.look = look;
+      this.terrain.setLook(look);
+      this.makePropTextures(look);
+    }
+    this.weather.update(weatherToday(this.world, this.weatherCity(view)), view, delta / 1000);
     this.terrain.update(view, this.cameras.main.zoom < 1 ? 12 : 6); // zoomed out: four times the ground, bake faster
     this.fog.update(view);
     this.minimap.update(delta / 1000, view);
@@ -1620,6 +1671,7 @@ export default class PlayScene extends Phaser.Scene {
       this.uiTimer = 250;
       const c = clock(this.world);
       this.ui.setDay(this.world.day, c.hour);
+      this.ui.setSky({ ...seasonStats(this.world, this.weatherCity(this.view())), cold: this.me.cold ?? 0 });
       if (this.buildCity) {
         this.refreshBuild();
         if (this.ghost) this.aimBuild(...Object.values(tileToWorld(this.ghost.x + 0.5, this.ghost.y + 0.5)), true);

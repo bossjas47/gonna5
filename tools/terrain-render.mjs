@@ -10,6 +10,8 @@ const seed = Number(process.argv[2] ?? 4);
 const zoom = Number(process.argv[3] ?? 1);
 const map = generateMap({ seed });
 const ctx = prepare(map);
+if (process.env.LOOK) ctx.look = JSON.parse(process.env.LOOK); // a season: LOOK='{"season":3,"snow":0.6}'
+const tag = process.env.LOOK ? `-s${ctx.look.season}-${ctx.look.snow}` : '';
 const rect = tileBounds(0, 0, map.w, map.h);
 const t0 = performance.now();
 const rgba = bakeRect(ctx, rect);
@@ -32,11 +34,11 @@ const bg = (src) => { // fill transparent with the background so the PNG matches
 };
 
 mkdirSync('records/terrain', { recursive: true });
-writeFileSync(`records/terrain/map-${seed}.png`, encodePNG(rect.w * zoom, rect.h * zoom, up(bg(rgba), rect.w, rect.h, zoom)));
+writeFileSync(`records/terrain/map-${seed}${tag}.png`, encodePNG(rect.w * zoom, rect.h * zoom, up(bg(rgba), rect.w, rect.h, zoom)));
 // close-up: a 240x135 window around the map centre at 4x
 const cw = 240, ch = 135, cx = Math.floor(rect.w / 2 - cw / 2 + (Number(process.argv[4] ?? 0))), cy = Math.floor(rect.h / 2 - ch / 2 + (Number(process.argv[5] ?? 0)));
 const crop = new Uint8ClampedArray(cw * ch * 4);
 const src = bg(rgba);
 for (let y = 0; y < ch; y++) crop.set(src.subarray(((cy + y) * rect.w + cx) * 4, ((cy + y) * rect.w + cx + cw) * 4), y * cw * 4);
-writeFileSync(`records/terrain/crop-${seed}.png`, encodePNG(cw * 4, ch * 4, up(crop, cw, ch, 4)));
+writeFileSync(`records/terrain/crop-${seed}${tag}.png`, encodePNG(cw * 4, ch * 4, up(crop, cw, ch, 4)));
 console.log(`seed ${seed}: ${rect.w}x${rect.h}px baked in ${ms} ms -> records/terrain/`);

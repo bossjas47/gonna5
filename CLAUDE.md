@@ -55,6 +55,8 @@ Phaser 4.3 changelog before relying on it.
   - `roads.js`: dirt paths worn by villagers' steps and stone roads the player drags (`map.road`, numbers in `ROADS`), faster walking; bound via `bindRoads()`.
   - `events.js`: hard times (numbers in `EVENTS`): bandit raids at night (species `bandit` in `world.animals`), fires that spread between wooden
     buildings (the `fire` job douses them), plague, drought, flood; `eventStats()` for the UI. `createWorld({ hard: false })` turns them off.
+  - `seasons.js`: 4 seasons of `SEASONS.days` days and per-town weather, both pure functions of (seed, day, town) (no state, no world RNG);
+    field food, winter firewood, walking in snow, and the season's odds for events.js.
   - `absence.js`: a player who leaves an online room (`away`) hands their towns to the kingdom AI (no wars), and on `back` gets a report of what changed.
   - `commands.js`: every world-changing action as a command (`applyCommand`) with ownership checks, and `worldHash`. Online it is the only way
     to change the world (lockstep): rules must stay deterministic and use only exactly-rounded math (`dist` from iso.js; no hypot, sin, cos, pow).
@@ -74,7 +76,7 @@ Phaser 4.3 changelog before relying on it.
   Harbor, shipyard and the pier on their dock tile are in buildings.js (`NAVY=1 npm run buildings:render`); the rice paddy on a river: `RIVER=1`.
 - `src/art/lights.js`, `src/art/torches.js` — night lights (torch post, flame, halo) and the sky grade by hour; preview
   `npm run daynight:render` (`HOURS='6,9,13,18.5,21,0'`).
-- `src/scenes/` — `DayNight` (graded main camera + unfiltered light camera; create it first, pass lights to
+- `src/scenes/` — `WeatherLayer` (rain, snow, lightning over the view; dims `DayNight.weather`), `DayNight` (graded main camera + unfiltered light camera; create it first, pass lights to
   `dayNight.light(go)`), `TerrainLayer` (streams chunks of explored land around the camera within a frame budget, partial re-bake on tile change), `FogLayer` (low-res fog canvas over the view), `Minimap` (draws the fogged world into the UI's minimap canvas; tap/drag jumps the camera, 5 zooms), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
 - `src/art/icons.js` — UI icons: 10x10 pixel maps painted with pixelfx into 12x12 icons with an outline, shown at 2x

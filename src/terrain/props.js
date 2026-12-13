@@ -6,6 +6,10 @@ import { dq } from './shader.js';
 const C = {
   pine: ramp(['#060907', '#0b120c', '#101a11', '#162317', '#1d2d1d', '#263826']),
   oak: ramp(['#07080a', '#0d120c', '#131c10', '#1a2514', '#223019', '#2b3b1f']),
+  oakSpring: ramp(['#07090a', '#0e140c', '#152011', '#1d2b15', '#26371a', '#314420']),
+  oakAutumn: ramp(['#0d0806', '#1e0f08', '#33170b', '#4b220e', '#653112', '#7c4318']),
+  blossom: ramp(['#5e4a5c', '#7a6276']),
+  snow: ramp(['#5b636d', '#7e858d', '#a3a9af']),
   bark: ramp(['#0c0806', '#17100b', '#221810', '#2e2116']),
   dead: ramp(['#100d0b', '#1c1814', '#29231d', '#363027']),
   rock: ramp(['#0a0b0d', '#121417', '#1a1d20', '#23272a', '#2e3236', '#3a3e42', '#474b4e']),
@@ -94,13 +98,19 @@ function pine(seed) {
   return { w, h, ox: Math.round(cx), oy: 31, rgba: img };
 }
 
-function oak(seed) {
+function oak(seed, season = 1) {
   const w = 24, h = 30;
+  if (season === 3) return bareOak(seed, w, h);
+  const leaf = season === 0 ? C.oakSpring : season === 2 ? C.oakAutumn : C.oak;
   const list = [];
   for (let i = 0; i < 6; i++) list.push({ x: 7 + rand(seed, i, 1) * 10, y: 6 + rand(seed, i, 2) * 9, r: 4 + rand(seed, i, 3) * 3 });
   const inside = (x, y) => (y < 21 ? blobs(list, x, y) : -1);
-  const canopy = withOutline(w, h, inside, (x, y, l) => dq(C.oak, l + fbm(x / 2.5, y / 2.5, seed, 2) * 0.3, x, y));
-  canopy.edge = C.oak[0];
+  const canopy = withOutline(w, h, inside, (x, y, l) => {
+    if (season === 0 && l > 0.45 && rand(x, y, seed + 3) < 0.07) return dq(C.blossom, l, x, y); // a few blossoms
+    if (season === 2 && rand(x, y, seed + 3) < 0.1) return dq(C.oakAutumn, l + 0.35, x, y); // leaves turning gold
+    return dq(leaf, l + fbm(x / 2.5, y / 2.5, seed, 2) * 0.3, x, y);
+  });
+  canopy.edge = leaf[0];
   const img = paint(w, h, (x, y, out) => {
     const c = canopy(x, y, out);
     if (c) return c;
@@ -108,6 +118,46 @@ function oak(seed) {
     return shadowAt(x, y, 14, 26, 9, 3, out);
   });
   return { w, h, ox: 12, oy: 26, rgba: img };
+}
+
+/** An oak in winter: the same trunk with bare limbs spreading where the canopy was. */
+function bareOak(seed, w, h) {
+  const limbs = [[11.5, 26, 11.5, 9], [11.5, 17, 6, 9], [11.5, 14, 17, 7], [11.5, 19, 17, 14], [6, 10, 4, 6], [17, 8, 19, 4], [11.5, 12, 9, 4], [8, 13, 5, 13]]
+    .map(([x0, y0, x1, y1], i) => [x0, y0, x1 + (rand(seed, i) - 0.5) * 2, y1 + (rand(seed, i, 2) - 0.5) * 2]);
+  const onLimb = (x, y) =>
+    limbs.some(([x0, y0, x1, y1], i) => {
+      const t = clamp(((x + 0.5 - x0) * (x1 - x0) + (y + 0.5 - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2));
+      return Math.hypot(x + 0.5 - (x0 + (x1 - x0) * t), y + 0.5 - (y0 + (y1 - y0) * t)) < (i === 0 ? 1.2 : 0.6);
+    });
+  const img = paint(w, h, (x, y, out) => {
+    if (onLimb(x, y)) return onLimb(x - 1, y) ? C.bark[1] : C.bark[3];
+    return shadowAt(x, y, 14, 26, 7, 2.4, out);
+  });
+  return { w, h, ox: 12, oy: 26, rgba: img };
+}
+
+/**
+ * Snow settled on a painted prop: the top pixel of every solid column run gets snow (with chance AMOUNT), the one
+ * under it too when the cover is deep. Shadows (translucent) stay bare.
+ */
+export function snowCap(p, amount, seed) {
+  const { w, h, rgba } = p;
+  const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && rgba[(y * w + x) * 4 + 3] === 255;
+  const out = new Uint8ClampedArray(rgba);
+  const put = (x, y, c) => {
+    const i = (y * w + x) * 4;
+    out[i] = c & 255; out[i + 1] = (c >>> 8) & 255; out[i + 2] = (c >>> 16) & 255; out[i + 3] = 255;
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!solid(x, y) || solid(x, y - 1)) continue;
+      if (rand(x, y, seed + 91) >= amount + 0.15) continue;
+      const lit = solid(x + 1, y) && !solid(x - 1, y) ? 2 : rand(x, y, seed + 93) < 0.5 ? 2 : 1;
+      put(x, y, C.snow[lit]);
+      if (solid(x, y + 1) && rand(x, y, seed + 95) < amount - 0.2) put(x, y + 1, C.snow[lit - 1]);
+    }
+  }
+  return { ...p, rgba: out };
 }
 
 function deadTree(seed) {
@@ -285,10 +335,14 @@ function scrub(seed) {
   return { w, h, ox: 6, oy: 6, rgba: img };
 }
 
-/** All prop textures by key. Variants of the same kind share a prefix: tree0..tree5, rock0..1, bush0. */
-export function makeProps() {
-  return {
-    tree0: pine(11), tree1: pine(23), tree2: pine(37), tree3: oak(5), tree4: oak(19), tree5: deadTree(3),
+/**
+ * All prop textures by key. Variants of the same kind share a prefix: tree0..tree5, rock0..1, bush0.
+ * look (src/terrain/shader.js LOOK): oaks blossom in spring, turn in autumn and stand bare in winter; snow caps
+ * everything but the desert plants. Each key keeps its size in every season, so the scene repaints in place.
+ */
+export function makeProps(look = { season: 1, snow: 0 }) {
+  const all = {
+    tree0: pine(11), tree1: pine(23), tree2: pine(37), tree3: oak(5, look.season), tree4: oak(19, look.season), tree5: deadTree(3),
     rock0: rock(7), rock1: rock(29),
     iron0: oreRock(7, 'iron'), iron1: oreRock(29, 'iron'),
     silver0: oreRock(7, 'silver'), silver1: oreRock(29, 'silver'),
@@ -298,6 +352,11 @@ export function makeProps() {
     cactus0: cactus(51, 1), cactus1: cactus(57, 2),
     scrub0: scrub(61), scrub1: scrub(67),
   };
+  if (look.snow > 0) {
+    let n = 0;
+    for (const k of Object.keys(all)) if (!/^(cactus|scrub)/.test(k)) all[k] = snowCap(all[k], look.snow, ++n * 13);
+  }
+  return all;
 }
 
 export const VARIANTS = { tree: 6, rock: 2, bush: 1, sapling: 2, iron: 2, silver: 2, gold: 2, cactus: 2, scrub: 2 };
