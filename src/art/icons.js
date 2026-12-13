@@ -275,6 +275,18 @@ const MAPS = {
     '...mmmM...',
     '...k..k...',
   ],
+  sapling: [
+    '....e.....',
+    '...eEe.e..',
+    '..eeEeeE..',
+    '.eeeEEeE..',
+    '..eEeEE...',
+    '...eWE....',
+    '....W.....',
+    '..MMWMM...',
+    '.MbbbbbM..',
+    '..bbbbb...',
+  ],
   died: [
     '...ssss...',
     '..sssssS..',

@@ -17,7 +17,10 @@
 - [x] จำนวนคลังสินค้าไม่เกินสูงสุดของระดับ ตลอด 20 วัน (rule 8) (`tests/city.test.js` "storehouses stop at the per-level limit")
 - [x] กำแพงเมือง seed 1: วงเมืองสร้างครบ มีประตู 4 บาน หอคอยเฉพาะที่มุม ไม่มีใครยืนในกำแพงตลอด 30 วัน เลื่อนเป็นนครแล้ววงเก่าหายไป วงใหม่ที่รัศมี 10 มีเฉพาะประตูที่เดินผ่านได้ (rule 12) (`tests/city.test.js` "the town walls itself in…")
 - [x] ประตูและอาคารที่เดินผ่านได้: เทสต์ "buildings are solid…" ยอมให้ยืนบนประตูเท่านั้น (rule 3) (`tests/city.test.js` "buildings are solid…")
-- [x] โบสถ์หินสร้างแค่ 1 แห่งภายในวันที่ 16 (rule 13) (`tests/city.test.js` "a stone church goes up…") — ผลความสุข +10 ยังไม่มีเทสต์แยก
+- [x] โบสถ์หินสร้างแค่ 1 แห่งภายในวันที่ 16 (rule 13) (`tests/city.test.js` "a stone church goes up…")
+- [ ] ผลความสุข +10 ของโบสถ์ — ยังไม่มีเทสต์แยก
 - [x] กองคาราวานมา ซื้อไม้ส่วนเกิน (≤ 200) ได้ทองตามราคา แล้วออกไป (rule 14) (`tests/city.test.js` "a merchant caravan walks in…")
+- [x] ป่าที่ถูกตัดงอกกลับ: ต้นกล้าไม่งอกในเมือง และโตเป็นต้นไม้ภายใน 8 วัน (rule 15) (`tests/city.test.js` "felled forest grows back…")
+- [x] คนปลูกป่าปลูกเฉพาะแถบนอกอาณาเขต จำนวนคนไม่เกินเพดาน และต้นกล้าไม่ถูกนับเป็นทรัพยากร (rule 2, 15) (`tests/city.test.js` "foresters plant just outside…")
 - [ ] การอดอาหารทำให้มีคนตาย (rule 7) — ยังไม่มีเทสต์
 - [ ] ประสิทธิภาพที่ 100+ คน — ยังไม่วัด

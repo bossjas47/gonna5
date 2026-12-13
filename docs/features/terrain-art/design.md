@@ -22,6 +22,7 @@
    - ต้นไม้ 6 แบบ: สน 3 · โอ๊ก 2 · ต้นไม้ตาย 1 · ไทล์ป่ามี 1–2 ต้น
    - หิน 2 แบบ มีมอสและรอยแตก
    - พุ่มไม้ผลสีแดงหม่น
+   - ต้นกล้า 2 ขั้น: หน่ออ่อนมีไม้ค้ำ และต้นสนเล็กสูงครึ่งเข่า · สีเขียวสดกว่าป่าเก่าเล็กน้อยให้เห็นแนวที่ปลูกใหม่ · ดินที่เพิ่งพรวนที่โคน
 7. **Bake:** chunk ละ 16×16 ไทล์ ลง `CanvasTexture` · เมื่อตัดไม้หรือขุดหินจนหมด จะ bake ใหม่เฉพาะพิกเซลรอบไทล์นั้น (±1 ไทล์)
 8. ทุกอย่างกำหนดผลได้จาก seed ของแผนที่ (ไม่ใช้ `Math.random`)
 9. **พรีวิว:** `npm run terrain:render -- <seed>` และ `npm run props:render` เขียน PNG ลง `records/terrain/` สำหรับลูป render → ดู → แก้
@@ -47,5 +48,6 @@
 - [ASSUMPTION] ไม่มีไฟส่องสว่างกลางคืนใน MVP · คบเพลิงจาก pixelfx `fire/torch` น่าจะทำให้เมืองดูอบอุ่นท่ามกลางความมืด
 
 ## History
+- 2026-12-13: saplings (two growth stages).
 - 2026-12-13: designed.
 - 2026-12-13: implemented as a per-pixel shader instead of per-biome tile painters (D-007); dark medieval palette; 3 look rounds for ground, 2 for props.

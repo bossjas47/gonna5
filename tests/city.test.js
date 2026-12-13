@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK, wallRing, CARAVAN } from '../src/rules/city.js';
+import { createWorld, stepWorld, drainEvents, cityStats, storageCap, maxStorehouses, BUILDINGS, LEVELS, bfs, clock, isWalkable, isChild, isElder, ELDER_DAYS, HOURS, DAY, TICK, wallRing, CARAVAN, FOREST } from '../src/rules/city.js';
 import { T } from '../src/rules/mapgen.js';
 
 const run = (seed, minutes) => {
@@ -229,7 +229,13 @@ test('the town walls itself in: 4 gates you walk through, towers on the corners,
   }
   assert.ok(townRing, 'the town finished its wall ring');
   const { pieces, plan } = townRing;
-  assert.equal(pieces.filter((b) => b.type === 'gate').length, 4, '4 gates');
+  // one gate per side of the ring that is on the map (seed 1's town sits near the east edge: 3 gates)
+  const gates = pieces.filter((b) => b.type === 'gate');
+  assert.equal(gates.length, plan.filter((p) => p.type === 'gate').length);
+  assert.ok(gates.length >= 3 && gates.length <= 4, `${gates.length} gates`);
+  for (const side of [(b) => b.y - c.hall.y === -7, (b) => b.y - c.hall.y === 7, (b) => b.x - c.hall.x === -7, (b) => b.x - c.hall.x === 7]) {
+    assert.ok(gates.filter(side).length <= 1, 'at most one gate a side');
+  }
   // a corner on water or rock gets no tower
   assert.equal(pieces.filter((b) => b.type === 'tower').length, plan.filter((p) => p.type === 'tower').length);
   for (const b of pieces) assert.equal(b.type === 'tower', Math.abs(b.x - c.hall.x) === 7 && Math.abs(b.y - c.hall.y) === 7);
@@ -274,4 +280,47 @@ test('a merchant caravan walks in, buys the surplus for gold and leaves', () => 
   assert.ok(traded.gold >= traded.wood * CARAVAN.price.wood, `for ${traded.gold} gold`);
   assert.ok(c.res.wood >= Math.floor(storageCap(c) * CARAVAN.keep) - 1 || traded.wood === CARAVAN.max, 'keeps half the store');
   assert.equal(w.caravans.length, 0, 'and left');
+});
+
+test('felled forest grows back: trees sow saplings outside the towns, a sapling becomes a tree', () => {
+  const w = createWorld({ seed: 3 });
+  const c = w.cities[0];
+  const m = w.map;
+  // clear every tree near the town, keep the ones far away
+  const far = (i) => Math.max(Math.abs((i % m.w) - c.hall.x), Math.abs(((i / m.w) | 0) - c.hall.y)) > 16;
+  for (let i = 0; i < m.w * m.h; i++) if (m.tile[i] === T.FOREST && !far(i)) { m.tile[i] = T.GRASS; m.amount[i] = 0; }
+  const sown = new Set();
+  let grown = 0;
+  for (let t = 0; t < DAY * 8; t += TICK) {
+    stepWorld(w, TICK);
+    for (const [i] of w.saplings) {
+      if (sown.has(i)) continue;
+      sown.add(i);
+      const x = i % m.w, y = (i / m.w) | 0;
+      assert.ok(Math.max(Math.abs(x - c.hall.x), Math.abs(y - c.hall.y)) > LEVELS[c.level].radius + 1, 'never inside the town');
+    }
+    for (const i of sown) if (!w.saplings.has(i) && m.tile[i] === T.FOREST && m.amount[i] > 0) grown++, sown.delete(i);
+  }
+  assert.ok(grown > 0, 'saplings grew into trees');
+});
+
+test('foresters plant just outside the territory when the trees nearby run low', () => {
+  const w = createWorld({ seed: 1 });
+  const c = w.cities[0];
+  const m = w.map;
+  for (let i = 0; i < m.w * m.h; i++) if (m.tile[i] === T.FOREST) { m.tile[i] = T.GRASS; m.amount[i] = 0; } // a bare map
+  let planters = 0;
+  for (let t = 0; t < DAY * 3; t += TICK) {
+    stepWorld(w, TICK);
+    planters = Math.max(planters, w.villagers.filter((v) => v.job === 'plant').length);
+    assert.equal(c.res.plant, undefined, 'a sapling is never banked as a resource');
+  }
+  assert.ok(planters >= 1, 'someone took up planting');
+  assert.ok(planters <= 1 + Math.floor(w.villagers.length / FOREST.perPlanters), 'within the cap');
+  const r = LEVELS[c.level].radius;
+  assert.ok(w.saplings.size >= 5, `${w.saplings.size} saplings planted`);
+  for (const [i] of w.saplings) {
+    const d = Math.max(Math.abs((i % m.w) - c.hall.x), Math.abs(((i / m.w) | 0) - c.hall.y));
+    assert.ok(d > r + 1 && d <= r + FOREST.plantBand, `planted at ring ${d}`);
+  }
 });

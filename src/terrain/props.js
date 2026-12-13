@@ -156,13 +156,47 @@ function bush(seed) {
   return { w, h, ox: 7, oy: 9, rgba: img };
 }
 
+/** A young tree: stage 0 a sprout with a stake, stage 1 a knee-high pine. */
+function sapling(seed, stage) {
+  const w = stage ? 12 : 9, h = stage ? 19 : 11;
+  const cx = w / 2;
+  const base = h - 3;
+  const tiers = stage
+    ? [{ y0: 2, y1: 8, half: 2.4 }, { y0: 5, y1: 12, half: 3.8 }, { y0: 9, y1: 15, half: 4.8 }]
+    : [{ y0: 2, y1: 6.5, half: 2.6 }];
+  const inside = (x, y) => {
+    let v = -1;
+    for (const t of tiers) {
+      if (y < t.y0 || y > t.y1) continue;
+      const half = ((y - t.y0) / (t.y1 - t.y0)) * t.half + 0.5;
+      const dx = x + 0.5 - cx;
+      if (Math.abs(dx) <= half) v = Math.max(v, 0.75 - (dx / half) * 0.35 - ((y - t.y0) / 7) * 0.5);
+    }
+    return v;
+  };
+  // a young tree is a fresher green than the old forest, so new planting reads at a glance
+  const green = ramp(['#0a110a', '#142113', '#1d2f19', '#273d20', '#324c27']);
+  const crown = withOutline(w, h, inside, (x, y, l) => dq(green, l + fbm(x / 2, y / 2, seed, 2) * 0.2, x, y));
+  crown.edge = green[0];
+  const img = paint(w, h, (x, y, out) => {
+    const c = crown(x, y, out);
+    if (c) return c;
+    if (y > tiers[tiers.length - 1].y1 - 1 && y <= base && Math.abs(x + 0.5 - cx) < 0.8) return C.bark[2];
+    if (!stage && x === Math.floor(cx) + 2 && y >= 3 && y <= base) return C.dead[2]; // a stake
+    if (y >= base && y <= base + 1 && Math.abs(x + 0.5 - cx) < 2.5) return C.bark[1]; // turned earth
+    return shadowAt(x, y, cx + 1, base + 1, stage ? 5 : 3.5, 1.4, out);
+  });
+  return { w, h, ox: Math.floor(cx), oy: base + 1, rgba: img };
+}
+
 /** All prop textures by key. Variants of the same kind share a prefix: tree0..tree5, rock0..1, bush0. */
 export function makeProps() {
   return {
     tree0: pine(11), tree1: pine(23), tree2: pine(37), tree3: oak(5), tree4: oak(19), tree5: deadTree(3),
     rock0: rock(7), rock1: rock(29),
     bush0: bush(13),
+    sapling0: sapling(41, 0), sapling1: sapling(43, 1),
   };
 }
 
-export const VARIANTS = { tree: 6, rock: 2, bush: 1 };
+export const VARIANTS = { tree: 6, rock: 2, bush: 1, sapling: 2 };

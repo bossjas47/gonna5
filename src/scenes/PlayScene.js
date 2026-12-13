@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
 import { T, idx } from '../rules/mapgen.js';
-import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS } from '../rules/city.js';
+import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChild, isElder, BUILDINGS, FOREST } from '../rules/city.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
 import DayNight from './DayNight.js';
@@ -151,10 +151,12 @@ export default class PlayScene extends Phaser.Scene {
       if (h(9) % 3) spots.push(['tree', 5, -2, 1]);
     } else if (t === T.STONE && map.amount[i] > 0) spots.push(['rock', 0, 0, 0]);
     else if (map.berries[i] > 0) spots.push(['bush', 0, 0, 0]);
+    else if (this.world.saplings.has(i)) spots.push(['sapling', 0, 0, 0]);
     if (!spots.length) return;
     const c = tileToWorld(x + 0.5, y + 0.5);
     const list = spots.map(([kind, dx, dy, n]) => {
-      const key = `p-${kind}${h(n) % VARIANTS[kind]}`;
+      const stage = kind === 'sapling' ? (this.world.saplings.get(i) > Math.ceil(FOREST.saplingDays / 2) ? 0 : 1) : 0;
+      const key = kind === 'sapling' ? `p-sapling${stage}` : `p-${kind}${h(n) % VARIANTS[kind]}`;
       const [ox, oy] = this.propOrigin[key];
       // jitter and mirror each prop so fields of trees and boulders don't read as a grid
       const jx = (h(n + 3) % 7) - 3;

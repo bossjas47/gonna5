@@ -1,7 +1,7 @@
 // City development sim: villagers gather, build and grow their city on their own.
 // Plain module, no Phaser: the scene reads this state, draws it and calls stepWorld().
 import { Rng } from './rng.js';
-import { generateMap, T, idx, inBounds } from './mapgen.js';
+import { generateMap, T, idx, inBounds, NODE_AMOUNT } from './mapgen.js';
 import { townName, personName } from './names.js';
 
 export const TICK = 0.1; // seconds per sim step (10 Hz)
@@ -47,10 +47,17 @@ export const JOBS = {
   wood: { name: 'ตัดไม้', time: 3 },
   stone: { name: 'ขุดหิน', time: 4 },
   food: { name: 'หาอาหาร', time: 2 },
+  plant: { name: 'ปลูกป่า', time: 3 },
   build: { name: 'ก่อสร้าง', time: 0 },
   idle: { name: 'ว่าง', time: 0 },
 };
 
+/**
+ * Forests: a planted or self-sown sapling grows into a full tree after SAPLING_DAYS. Each day every tree may sow
+ * a neighbouring grass tile outside the towns (SPREAD). Foresters plant saplings just outside the territory while
+ * fewer than TARGET trees and saplings stand within REACH tiles of the hall beyond the territory edge.
+ */
+export const FOREST = { saplingDays: 4, spread: 0.03, target: 60, reach: 10, plantBand: 8, perPlanters: 12 };
 export const MEALS = 2; // food each villager eats per day
 export const WALL_REFUND = 0.5; // share of a torn-down wall's stone that comes back
 /** Merchant caravans: one visit every few days once the city has a market; they buy what is above KEEP of the cap. */
@@ -100,6 +107,7 @@ export function createWorld({ seed = 1, w = 48, h = 48 } = {}) {
     gates: new Set(), // tile indices of city gates: built, but walkable
     caravans: [],
     reserved: new Map(), // tile index -> gatherers heading there
+    saplings: new Map(), // tile index -> days of growth left (the tile stays grass until it is a tree)
     cities: [],
     villagers: [],
     events: [], // events since the scene last drained them
@@ -209,6 +217,7 @@ function placeBuilding(world, city, type, x, y, done = false, dir) {
   city.buildings.push(b);
   const i = idx(world.map, x, y);
   world.occ[i] = b.id;
+  world.saplings.delete(i); // a young tree in the way is dug up
   if (type === 'gate') world.gates.add(i);
   else blockTile(world, x, y);
   return b;
@@ -396,8 +405,11 @@ export function wallRing(world, city, r = LEVELS[city.level].radius) {
   };
   const gates = new Set();
   for (const [sx, sy, ax, ay] of [[0, -r, 1, 0], [0, r, 1, 0], [-r, 0, 0, 1], [r, 0, 0, 1]]) {
-    for (const o of [0, 1, -1, 2, -2, 3, -3]) {
-      if (open(hx + sx + ax * o, hy + sy + ay * o)) {
+    const offsets = [0, 1, -1, 2, -2, 3, -3];
+    // a gate already standing on this side stays the gate (a rock mined out later must not open a second one)
+    const built = offsets.find((o) => city.buildings.some((b) => b.type === 'gate' && b.x === hx + sx + ax * o && b.y === hy + sy + ay * o));
+    for (const o of built !== undefined ? [built] : offsets) {
+      if (built !== undefined || open(hx + sx + ax * o, hy + sy + ay * o)) {
         gates.add(`${hx + sx + ax * o},${hy + sy + ay * o}`);
         break;
       }
@@ -440,6 +452,7 @@ function planWall(world, city) {
   if (!p || !affordable(city, p.type)) return;
   const m = world.map;
   const i = idx(m, p.x, p.y);
+  if (world.saplings.delete(i)) world.tileChanges.push({ x: p.x, y: p.y });
   if (m.tile[i] === T.FOREST || m.berries[i] > 0) {
     // clear the trees and bushes under the wall
     world.reserved.delete(i); // gatherers on their way find nothing and come back
@@ -522,10 +535,38 @@ function jobScores(world, city) {
     food: !room('food') ? 0 : city.res.food < pop * 4 ? 2.5 : 0.6,
     wood: !room('wood') ? 0 : city.res.wood < 40 ? 1.6 : 0.6,
     stone: !room('stone') ? 0 : city.level >= 1 && city.res.stone < 60 ? 1.6 : city.level >= 1 || city.res.stone < 20 ? 0.8 : 0.25, // the wall eats stone
+    plant: (city.forest ?? 0) < FOREST.target && planters(world, city) < 1 + Math.floor(pop / FOREST.perPlanters) ? 1.2 : 0,
   };
 }
 
-const RESERVE_LIMIT = { wood: 2, stone: 2, food: 1 };
+const RESERVE_LIMIT = { wood: 2, stone: 2, food: 1, plant: 1 };
+
+const planters = (world, city) => world.villagers.filter((v) => v.cityId === city.id && v.job === 'plant').length;
+const ringDist = (city, x, y) => Math.max(Math.abs(x - city.hall.x), Math.abs(y - city.hall.y));
+
+/** Trees and saplings in the band just outside the territory, where foresters work; cached every plan tick. */
+function forestNear(world, city) {
+  const m = world.map;
+  const r = LEVELS[city.level].radius;
+  let n = 0;
+  for (let y = city.hall.y - r - FOREST.reach; y <= city.hall.y + r + FOREST.reach; y++) {
+    for (let x = city.hall.x - r - FOREST.reach; x <= city.hall.x + r + FOREST.reach; x++) {
+      if (!inBounds(m, x, y)) continue;
+      const i = idx(m, x, y);
+      if ((m.tile[i] === T.FOREST && m.amount[i] > 0) || world.saplings.has(i)) n++;
+    }
+  }
+  return n;
+}
+
+/** Grass where a forester may plant: outside the territory (and its wall), free, not already sown. */
+function plantable(world, city, x, y) {
+  const m = world.map;
+  const i = idx(m, x, y);
+  const d = ringDist(city, x, y);
+  const r = LEVELS[city.level].radius;
+  return d > r + 1 && d <= r + FOREST.plantBand && m.tile[i] === T.GRASS && !world.occ[i] && !m.berries[i] && !world.saplings.has(i);
+}
 
 function findWork(world, city, v, job) {
   const m = world.map;
@@ -541,14 +582,16 @@ function findWork(world, city, v, job) {
     if ((world.reserved.get(i) ?? 0) >= RESERVE_LIMIT[job]) return false;
     if (job === 'wood') return m.tile[i] === T.FOREST && m.amount[i] > 0;
     if (job === 'stone') return m.tile[i] === T.STONE && m.amount[i] > 0;
+    if (job === 'plant') return plantable(world, city, x, y);
     return m.berries[i] > 0 || (world.occ[i] && isFarmOf(city, world.occ[i]));
   };
-  return bfs(world, sx, sy, isTarget);
+  return bfs(world, sx, sy, isTarget, job === 'plant' ? SEARCH_RADIUS + 6 : SEARCH_RADIUS);
 }
 
 const isFarmOf = (city, id) => city.buildings.some((b) => b.id === id && b.type === 'farm' && b.done);
 
 function chooseJob(world, city, v) {
+  if (v.carry?.kind === 'plant') v.carry = null; // an unplanted sapling goes back to the nursery
   const { hour } = clock(world);
   if (isBedTime(hour)) return goToBed(world, city, v);
   if (!isWorkTime(hour) || isChild(v)) return stroll(world, city, v); // children play by the hall all day
@@ -567,6 +610,7 @@ function chooseJob(world, city, v) {
     v.target = { x: found.tx, y: found.ty };
     const ti = idx(world.map, found.tx, found.ty);
     if (job !== 'build') world.reserved.set(ti, (world.reserved.get(ti) ?? 0) + 1);
+    if (job === 'plant') v.carry = { kind: 'plant', n: 1 }; // a sapling from the hall's nursery
     return;
   }
   v.job = 'idle';
@@ -614,6 +658,16 @@ function harvest(world, city, v) {
   let kind = v.job;
   let got = 0;
   const load = CARRY + (traitOf(v).carry ?? 0);
+  if (v.job === 'plant') {
+    if (plantable(world, city, x, y)) {
+      world.saplings.set(i, FOREST.saplingDays);
+      world.tileChanges.push({ x, y });
+      v.xp += 1;
+    }
+    release(world, v);
+    v.carry = null;
+    return;
+  }
   if (v.job === 'food') {
     if (m.berries[i] > 0) {
       got = Math.min(load, m.berries[i]);
@@ -684,6 +738,11 @@ function stepVillager(world, city, v, dt) {
       if (v.waitT <= 0 || isBedTime(clock(world).hour)) chooseJob(world, city, v); // bedtime does not wait
       break;
     case 'toWork':
+      if (isBedTime(clock(world).hour)) { // a long walk out ran into the night: leave it for tomorrow
+        release(world, v);
+        chooseJob(world, city, v);
+        break;
+      }
       if (walk(world, v, dt)) {
         v.phase = 'working';
         v.workT = JOBS[v.job].time / (traitOf(v).speed ?? 1);
@@ -705,6 +764,11 @@ function stepVillager(world, city, v, dt) {
         }
         s.progress += dt * (traitOf(v).speed ?? 1) * (traitOf(v).buildSpeed ?? 1);
         if (s.progress >= BUILDINGS[s.type].buildTime) finishBuilding(world, city, s);
+        break;
+      }
+      if (isBedTime(clock(world).hour)) {
+        release(world, v);
+        chooseJob(world, city, v);
         break;
       }
       v.workT -= dt;
@@ -730,7 +794,7 @@ function stepVillager(world, city, v, dt) {
       break;
     case 'toHall':
       if (walk(world, v, dt)) {
-        if (v.carry) {
+        if (v.carry && v.carry.kind !== 'plant') {
           gain(city, v.carry.kind, v.carry.n);
           v.xp += 1;
         }
@@ -990,6 +1054,7 @@ function tick(world) {
     city.planTimer -= TICK;
     if (city.planTimer <= 0) {
       city.planTimer = 2;
+      city.forest = forestNear(world, city);
       planConstruction(world, city);
     }
     stepBirths(world, city, TICK);
@@ -1007,6 +1072,35 @@ function tick(world) {
   if (day !== world.day) {
     world.day = day;
     for (const city of world.cities) endOfDay(world, city);
+    growForests(world);
+  }
+}
+
+/** Saplings grow a day (a grown one becomes a forest tile); then every tree may sow a neighbouring grass tile. */
+function growForests(world) {
+  const m = world.map;
+  for (const [i, left] of [...world.saplings]) {
+    if (left > 1) {
+      world.saplings.set(i, left - 1);
+      if (left - 1 === Math.ceil(FOREST.saplingDays / 2)) world.tileChanges.push({ x: i % m.w, y: (i / m.w) | 0 }); // the next stage of growth
+      continue;
+    }
+    world.saplings.delete(i);
+    if (m.tile[i] !== T.GRASS || world.occ[i]) continue;
+    m.tile[i] = T.FOREST;
+    m.amount[i] = NODE_AMOUNT.forest;
+    world.tileChanges.push({ x: i % m.w, y: (i / m.w) | 0 });
+  }
+  const inTown = (x, y) => world.cities.some((c) => ringDist(c, x, y) <= LEVELS[c.level].radius + 1);
+  for (let i = 0; i < m.w * m.h; i++) {
+    if (m.tile[i] !== T.FOREST || m.amount[i] <= 0) continue;
+    if (world.rng.next() >= FOREST.spread) continue;
+    const x = (i % m.w) + world.rng.int(-1, 1), y = ((i / m.w) | 0) + world.rng.int(-1, 1);
+    if (!inBounds(m, x, y)) continue;
+    const j = idx(m, x, y);
+    if (m.tile[j] !== T.GRASS || world.occ[j] || m.berries[j] || world.saplings.has(j) || inTown(x, y)) continue;
+    world.saplings.set(j, FOREST.saplingDays);
+    world.tileChanges.push({ x, y });
   }
 }
 
@@ -1046,7 +1140,7 @@ export function leaderLevel(xp) {
 
 export function cityStats(world, city) {
   const people = city.villagers();
-  const jobs = { wood: 0, stone: 0, food: 0, build: 0, idle: 0 };
+  const jobs = { wood: 0, stone: 0, food: 0, build: 0, plant: 0, idle: 0 };
   let children = 0;
   for (const v of people) {
     if (isChild(v)) children += 1;
@@ -1084,6 +1178,9 @@ export function cityStats(world, city) {
     ageDays: world.day - city.foundedDay,
     territory: territory(world, city).length,
     jobs,
+    forest: city.forest ?? 0,
+    forestTarget: FOREST.target,
+    saplings: world.saplings.size,
     sleeping: people.filter((v) => v.phase === 'sleep' && !isChild(v)).length,
     children,
     leader: leader && {

@@ -12,6 +12,7 @@
    - **หิน:** เสื้อและฮู้ดสีเทา จอบขุด · แบกก้อนหิน
    - **อาหาร:** เสื้อเขียวหม่น หมวกฟาง ตะกร้าที่แขน · ถือตะกร้าผลเบอร์รี่
    - **ก่อสร้าง:** เสื้อเทาน้ำเงิน ผ้ากันเปื้อนหนัง ค้อน
+   - **ปลูกป่า:** เสื้อเขียวสนเข้ม หมวกหนังมีปีกสั้น พลั่วด้ามไม้สีอ่อน · ท่าทำงานยกพลั่วแล้วเหยียบลงดิน · ตอนเดินไปปลูกถือต้นกล้าพร้อมก้อนรากไว้ข้างหน้าระดับเอว
    - **ว่าง:** เสื้อเทาฟ้าซีด
    - **ผู้นำ:** ผ้าคลุมแดงเข้ม และมงกุฎทองแบบบาง ทับชุดของงานที่ทำอยู่
    - **คนแก่ (อายุ ≥ 45 วัน):** ผมหงอกสีเทาอ่อน ผมเต็มกว่าคนหนุ่ม และมีเคราสั้นที่คาง · คนขุดหินที่แก่แล้วไม่สวมฮู้ด จะได้เห็นผมหงอก · มีครบทุกงานและชุดผู้นำ (ชีตชื่อ `vil-<job>-<variant>-old`) · รูปผู้นำในแผงก็ผมหงอกด้วย
@@ -39,6 +40,7 @@
 - ยังไม่มีท่าตายหรือท่าเกิด (ใช้เอฟเฟกต์ pixelfx แทน)
 
 ## History
+- 2026-12-13: forester outfit (spade, cap, a sapling carried at the waist; 2 look rounds: the sapling first hid the face).
 - 2026-12-13: elder sheets (grey hair, short chin beard, miners' hood down); a full lower-face beard read as a mask and was cut to the chin.
 - 2026-12-13: child sheets (short body, adult-size head, ochre tunic; red was too close to the leader's cloak).
 - 2026-12-13: designed and implemented; 4 look rounds (brighter skin and cloth, tighter arm swing, lighter tools, slimmer log, thin circlet).

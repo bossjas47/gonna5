@@ -21,9 +21,10 @@ const JOB_ROWS = [
   ['stone', 'pick', 'ขุดหิน'],
   ['food', 'basket', 'หาอาหาร'],
   ['build', 'build', 'ก่อสร้าง'],
+  ['plant', 'sapling', 'ปลูกป่า'],
   ['idle', 'idle', 'ว่าง'],
 ];
-const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', idle: 'idle' };
+const JOB_ICON = { wood: 'axe', stone: 'pick', food: 'basket', build: 'build', plant: 'sapling', idle: 'idle' };
 const TABS = [
   ['overview', 'castle', 'ภาพรวม'],
   ['resources', 'crate', 'ทรัพยากร'],
@@ -83,7 +84,7 @@ function overview(s) {
         <span class="who" data-tip="ผู้นำ ${esc(s.leader?.name ?? '—')}">${ico('crown')}</span>
       </div>
       <div class="grid g4">
-        ${cell('pop', s.pop, `ประชากร ${s.pop} (เด็ก ${s.children}) · ที่อยู่ ${s.housing}`)}
+        ${cell('pop', s.pop, `ประชากร ${s.pop} (เด็ก ${s.children}) · ที่อยู่ ${s.housing} · เกิดแล้ว ${s.born}`)}
         ${cell('house', s.houses, 'บ้าน')}
         ${cell('farm', s.farms, 'ไร่')}
         ${cell('market', s.markets, `ตลาด · ${caravanTip(s)}`)}
@@ -99,10 +100,9 @@ function overview(s) {
     </div>
     <div class="ov-side grid g2">
       ${JOB_ROWS.map(([k, i, l]) =>
-        k === 'idle' && s.sleeping ? cell('sleep', s.sleeping, 'นอนหลับ') : cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], l),
+        k === 'idle' && s.sleeping ? cell('sleep', s.sleeping, 'นอนหลับ') : cell(i, k === 'idle' ? s.jobs.idle - s.sleeping : s.jobs[k], k === 'plant' ? `${l} · ต้นไม้รอบเมือง ${s.forest} (เป้า ${s.forestTarget}) · ต้นกล้า ${s.saplings}` : l),
       ).join('')}
       ${cell('child', s.children, 'เด็ก (เล่นอยู่รอบศาลากลาง ยังไม่ทำงาน)')}
-      ${cell('born', s.born, 'เกิด')}
       ${cell('died', s.died, 'ตาย')}
     </div>
   </div>`;

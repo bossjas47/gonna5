@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.12 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.13 · **Updated:** 2026-12-13 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -88,6 +88,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.13 (2026-12-13):** ป่างอกใหม่เองและมีงานปลูกป่านอกกำแพง ([village-sim](features/village-sim/design.md), [villager-art](features/villager-art/design.md), [terrain-art](features/terrain-art/design.md))
 **0.12 (2026-12-13):** กำแพงเมือง (หอคอยมุม ประตู 4 บาน เดินผ่านได้แค่ประตู สร้างวงใหม่เมื่อเป็นนคร) · โบสถ์หิน · กองคาราวานพ่อค้ามาซื้อวัสดุส่วนเกินแลกทอง ([village-sim](features/village-sim/design.md), [building-art](features/building-art/design.md), [villager-art](features/villager-art/design.md))
 **0.11 (2026-12-13):** คลังสินค้า: เมืองสร้างเองเมื่อคลังใกล้เต็ม ([village-sim](features/village-sim/design.md), [building-art](features/building-art/design.md))
 **0.10 (2026-12-13):** คนแก่ (อายุ 45 วันขึ้นไป) ผมหงอกและเดินช้าลง ×0.7 ([village-sim](features/village-sim/design.md), [villager-art](features/villager-art/design.md))
