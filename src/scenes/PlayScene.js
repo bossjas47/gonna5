@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { tileToWorld, worldToTile, isoDepth, TILE_W, TILE_H } from '../rules/iso.js';
 import { T, idx } from '../rules/mapgen.js';
-import { createWorld, stepWorld, drainEvents, territory, cityStats } from '../rules/city.js';
+import { createWorld, stepWorld, drainEvents, territory, cityStats, BUILDINGS } from '../rules/city.js';
 import FxLayer from '../fx/FxLayer.js';
 import TerrainLayer from './TerrainLayer.js';
 import { makeProps, VARIANTS } from '../terrain/props.js';
+import { makeBuildings, HOUSE_VARIANTS } from '../art/buildings.js';
 import { BG } from '../terrain/palette.js';
 import { createUi } from '../ui/ui.js';
 import { PAL } from 'pixelfx';
@@ -42,6 +43,7 @@ export default class PlayScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(BG);
     this.terrain = new TerrainLayer(this, map, GROUND_DEPTH);
     this.makePropTextures();
+    this.makeBuildingTextures();
     this.props = new Map(); // tile index -> [tree / rock / bush sprites]
     for (let y = 0; y < map.h; y++) {
       for (let x = 0; x < map.w; x++) this.drawProps(x, y);
@@ -77,6 +79,24 @@ export default class PlayScene extends Phaser.Scene {
       this.propOrigin ??= {};
       this.propOrigin[k] = [p.ox / p.w, p.oy / p.h];
     }
+  }
+
+  makeBuildingTextures() {
+    this.artOrigin ??= {};
+    for (const [key, b] of Object.entries(makeBuildings())) {
+      const k = `b-${key}`;
+      if (this.textures.exists(k)) this.textures.remove(k);
+      this.textures.createCanvas(k, b.w, b.h).context.putImageData(new ImageData(b.rgba, b.w, b.h), 0, 0);
+      this.textures.get(k).refresh();
+      this.artOrigin[k] = [b.ox / b.w, b.oy / b.h];
+    }
+  }
+
+  /** Texture key for a building: a house picks one of its variants, a site shows its build stage. */
+  buildingKey(b) {
+    if (!b.done) return `b-site${Math.min(2, Math.floor((b.progress / BUILDINGS[b.type].buildTime) * 3))}`;
+    if (b.type === 'house') return `b-house${((b.x * 31 + b.y * 17) >>> 0) % HOUSE_VARIANTS}`;
+    return `b-${b.type}`;
   }
 
   /** Trees, rocks and berry bushes standing on tile (x, y). Forest tiles get one or two trees. */
@@ -138,20 +158,18 @@ export default class PlayScene extends Phaser.Scene {
   syncBuildings() {
     for (const city of this.world.cities) {
       for (const b of city.buildings) {
+        const key = this.buildingKey(b);
         let s = this.buildingSprites.get(b.id);
-        const key = b.done ? `b-${b.type}` : 'b-site';
-        if (!s) {
-          const flat = b.type === 'farm' && b.done;
-          const p = flat ? tileToWorld(b.x, b.y) : tileToWorld(b.x + 0.5, b.y + 0.5);
-          s = this.add.image(p.x, p.y + (flat ? 0 : 4), key);
-          s.setOrigin(0.5, flat ? 0 : 1).setDepth(flat ? GROUND_DEPTH + 2e5 : isoDepth(b.x + 0.5, b.y + 0.5));
-          this.buildingSprites.set(b.id, s);
-        } else if (s.texture.key !== key) {
-          s.destroy();
-          this.buildingSprites.delete(b.id);
-          this.syncBuildings();
-          return;
-        }
+        if (s && s.texture.key === key) continue;
+        if (s) s.destroy();
+        const p = tileToWorld(b.x + 0.5, b.y + 0.5);
+        const [ox, oy] = this.artOrigin[key];
+        const flat = b.type === 'farm' && b.done;
+        s = this.add
+          .image(p.x, p.y, key)
+          .setOrigin(ox, oy)
+          .setDepth(flat ? GROUND_DEPTH + 2e5 : isoDepth(b.x + 0.5, b.y + 0.5));
+        this.buildingSprites.set(b.id, s);
       }
     }
   }

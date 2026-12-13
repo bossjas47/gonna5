@@ -38,6 +38,8 @@ Phaser 4.3 changelog before relying on it.
 - `src/terrain/` — pixelfx-painted ground (per-pixel shader `shader.js`, `bake.js`, dark `palette.js`) and props
   (`props.js`: trees, rocks, bushes). Pure JS: preview with `npm run terrain:render -- <seed>` / `npm run props:render`
   (PNGs in `records/terrain/`), then look and refine before touching the game.
+- `src/art/buildings.js` — buildings painted with pixelfx as iso pixel shaders (faces mapped back to u/v/z,
+  per-face textures). Preview on terrain: `npm run buildings:render` (`CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
 - `src/scenes/` — `TerrainLayer` (chunk textures, partial re-bake on tile change), `BootScene` (placeholder buildings/people), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
 - `src/ui/` — HTML overlay: top bar (day, speed), event toasts, city panel (tabs: overview, resources, leader, log).

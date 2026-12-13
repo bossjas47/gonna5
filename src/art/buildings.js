@@ -1,0 +1,392 @@
+// Medieval buildings painted in code with pixelfx, in the terrain's dark palette.
+// Each building is a per-pixel shader over iso geometry: a pixel is mapped back onto the faces it could lie on
+// (front roof, gable, walls, back roof, shadow) in front-to-back order, and the first face it hits is shaded
+// with that face's own texture coordinates (u along the wall, z up the wall, s down the roof slope).
+import { createFrame, painterFor, composite, fbm, noise2, rand, ramp, clamp } from 'pixelfx';
+import { dq } from '../terrain/shader.js';
+
+const C = {
+  daub: ramp(['#2e2a23', '#3a352c', '#463f34', '#524a3d', '#5e5546']),
+  timber: ramp(['#0f0a07', '#17100b', '#21170f', '#2b1f15', '#36281b']),
+  thatch: ramp(['#16130d', '#1f1b12', '#2a2418', '#352e1e', '#413824', '#4d432b', '#5a4e32']),
+  stone: ramp(['#18161a', '#211e1f', '#2b2726', '#36312e', '#423b36', '#4e463f', '#5b5249']),
+  slate: ramp(['#0c0e12', '#12161b', '#191e24', '#20262d', '#283038', '#313a43']),
+  glow: ramp(['#2a1a0a', '#4e3112', '#74491a', '#9a6424', '#bf8432']),
+  cloth: ramp(['#2a0f0f', '#3b1615', '#4d1e1b', '#5f2622']),
+  ochre: ramp(['#2e2512', '#3e3218', '#4f401f', '#605027']),
+  soil: ramp(['#120e0a', '#19130e', '#211912', '#2a2017', '#33271c']),
+  crop: ramp(['#252916', '#30341c', '#3c3f22', '#4a4a29', '#585430']),
+  iron: ramp(['#0e0f11', '#1a1c1f', '#272a2e']),
+};
+const SHADOW = (105 << 24) >>> 0; // black, ~41% alpha: real translucency
+const EDGE = C.timber[0];
+
+/** Paint w x h with fn(x, y) -> color | 0 through a pixelfx frame; returns { w, h, ox, oy, rgba }. */
+function paint(w, h, ox, oy, fn) {
+  const frame = createFrame(w, h);
+  const p = painterFor(frame);
+  p.place(0, 0);
+  p.shade(0, 0, w - 1e-6, h - 1e-6, (x, y) => fn(Math.floor(x), Math.floor(y), x, y));
+  const rgba = composite(frame, new Uint8ClampedArray(w * h * 4), null);
+  outline(rgba, w, h);
+  return { w, h, ox, oy, rgba };
+}
+
+/** Darken opaque pixels that touch transparency, so silhouettes read on dark ground. */
+function outline(rgba, w, h) {
+  const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && rgba[(y * w + x) * 4 + 3] > 200;
+  const edge = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (solid(x, y) && (!solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1))) edge.push((y * w + x) * 4);
+  for (const i of edge) {
+    rgba[i] = (rgba[i] * 0.55) | 0;
+    rgba[i + 1] = (rgba[i + 1] * 0.55) | 0;
+    rgba[i + 2] = (rgba[i + 2] * 0.55) | 0;
+  }
+}
+
+// ---------------------------------------------------------------- iso geometry
+// Footprint coords (u, v) in [-1, 1] on the ground; k = px per half-unit. Screen: x = cx + (u - v) k,
+// y = cy + (u + v) k / 2 - z. The visible walls are the front-left (v = +1) and front-right (u = +1).
+
+function Geo(cx, cy, k) {
+  return {
+    cx, cy, k,
+    /** pixel on the plane v = v1: returns { u, z } */
+    onV(px, py, v1) {
+      const u = (px - cx) / k + v1;
+      return { u, z: cy + ((u + v1) * k) / 2 - py };
+    },
+    /** pixel on the plane u = u1: returns { v, z } */
+    onU(px, py, u1) {
+      const v = u1 - (px - cx) / k;
+      return { v, z: cy + ((u1 + v) * k) / 2 - py };
+    },
+    /** pixel on the ground (z = z0): returns { u, v } */
+    ground(px, py, z0 = 0) {
+      const a = (px - cx) / k;
+      const b = (2 * (py + z0 - cy)) / k;
+      return { u: (a + b) / 2, v: (b - a) / 2 };
+    },
+    /**
+     * Gable roof with the ridge along u at v = vr. The front plane runs from the ridge (s = 0, height H + R)
+     * down to the eave at v = ve (s = 1, height H). Returns { u, s } for the front plane.
+     */
+    roofFront(px, py, H, R, vr, ve) {
+      const dv = ve - vr;
+      const s = (py - cy - (px - cx) / 2 + H + R - vr * k) / (dv * k + R);
+      const v = vr + s * dv;
+      return { u: (px - cx) / k + v, s };
+    },
+    roofBack(px, py, H, R, vr, vb) {
+      return this.roofFront(px, py, H, R, vr, vb); // the same plane maths, sloping the other way
+    },
+  };
+}
+
+// ---------------------------------------------------------------- textures
+
+function thatch(x, y, u, s, k, seed, shade = 0) {
+  const streak = noise2(u * k * 0.9, s * 3, seed) * 0.25;
+  let v = 0.55 - s * 0.25 + streak + fbm(u * 3, s * 3, seed + 1, 2) * 0.15 + shade;
+  if (s > 0.86) v -= 0.3; // ragged eave in shadow
+  if (s < 0.08) v -= 0.15; // ridge cap
+  if (rand(x, y, seed + 3) < 0.05) v -= 0.2;
+  return dq(C.thatch, v, x, y);
+}
+
+function slate(x, y, u, s, k, seed, shade = 0) {
+  const row = Math.floor(s * 7);
+  const off = row % 2 ? 0.5 : 0;
+  const joint = Math.abs(((u * k) / 3 + off) % 1) < 0.18 || (s * 7) % 1 < 0.14;
+  let v = 0.55 - s * 0.2 + shade + noise2(row, Math.floor((u * k) / 3 + off), seed) * 0.15;
+  if (joint) v -= 0.3;
+  if (s < 0.06) v -= 0.2;
+  return dq(C.slate, v, x, y);
+}
+
+/** Timber-framed daub wall. u in [-1, 1] along the wall, z up, H wall height, lit: + for the bright face. */
+function halfTimber(x, y, u, z, H, k, seed, lit) {
+  const pu = (u + 1) * k; // px along the wall
+  const W = 2 * k;
+  const beam =
+    pu < 1.2 || pu > W - 1.2 || z > H - 1.4 || z < 1.2 || Math.abs(pu - W / 2) < 0.7 || Math.abs(z - H * 0.55) < 0.6;
+  const brace = Math.abs(pu - z * 0.9 - 1) < 0.7 && pu < W / 2 && z < H * 0.55;
+  if (beam || brace) return dq(C.timber, 0.55 + lit * 0.4 + noise2(pu, z, seed) * 0.15, x, y);
+  let v = 0.55 + lit * 0.45 + fbm(pu / 3, z / 3, seed + 2, 2) * 0.3 - (z < 3 ? 0.25 : 0); // dirt splash low
+  return dq(C.daub, v, x, y);
+}
+
+function ashlar(x, y, u, z, k, seed, lit) {
+  const pu = (u + 1) * k;
+  const row = Math.floor(z / 3);
+  const off = row % 2 ? 2 : 0;
+  const joint = z % 3 < 0.8 || (pu + off) % 4 < 0.8;
+  let v = 0.5 + lit * 0.4 + noise2(row, Math.floor((pu + off) / 4), seed) * 0.2 - (z < 2 ? 0.15 : 0);
+  if (joint) v -= 0.35;
+  return dq(C.stone, v, x, y);
+}
+
+function planks(x, y, a, b, seed, lit = 0) {
+  const line = (a * 3) % 1 < 0.25;
+  return dq(C.timber, 0.5 + lit * 0.3 - (line ? 0.3 : 0) + noise2(a * 6, b, seed) * 0.1, x, y);
+}
+
+function windowGlow(x, y, a, b) {
+  const mullion = Math.abs(a) < 0.12 || Math.abs(b) < 0.12;
+  if (mullion) return C.timber[1];
+  return dq(C.glow, 0.55 - b * 0.25, x, y); // warmer at the bottom, like a hearth inside
+}
+
+// ---------------------------------------------------------------- buildings
+
+/** Cottage: half-timbered walls, thatched gable roof, door, lit window, optional chimney. */
+function cottage(seed) {
+  const w = 44, h = 46, cx = 22, cy = 34;
+  const k = 6.5 + rand(seed, 1) * 1;
+  const H = 8 + Math.floor(rand(seed, 2) * 2);
+  const R = 7 + Math.floor(rand(seed, 3) * 2);
+  const g = Geo(cx, cy, k);
+  const chimney = rand(seed, 4) < 0.7;
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // chimney: a stone stack through the ridge, drawn only above the roof surface
+    if (chimney) {
+      const roofZ = (v) => H + R * (1 - Math.abs(v) / 1.25);
+      const cl = g.onV(px, py, 0.15);
+      if (cl.u > -0.65 && cl.u < -0.3 && cl.z > roofZ(0.15) - 0.5 && cl.z < H + R + 4) {
+        if (cl.z > H + R + 3) return C.stone[1];
+        return ashlar(x, y, cl.u, cl.z, k, seed, 0.15);
+      }
+      const cr = g.onU(px, py, -0.3);
+      if (cr.v > -0.2 && cr.v < 0.15 && cr.z > roofZ(cr.v) - 0.5 && cr.z < H + R + 4) return ashlar(x, y, cr.v, cr.z, k, seed, -0.3);
+    }
+    // front roof plane (overhangs the walls)
+    const f = g.roofFront(px, py, H, R, 0, 1.25);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -1.2 && f.u <= 1.2) return thatch(x, y, f.u, f.s, k, seed);
+    // right gable end and wall (u = 1, the shaded face)
+    const r = g.onU(px, py, 1);
+    if (r.v >= -1 && r.v <= 1 && r.z >= 0) {
+      const top = H + R * (1 - Math.abs(r.v)) * 0.8;
+      if (r.z <= top) {
+        if (Math.abs(r.v) < 0.28 && r.z > 3.5 && r.z < 6.5) return windowGlow(x, y, r.v / 0.28, (r.z - 5) / 1.5);
+        if (r.z > H) return planks(x, y, r.v, r.z, seed, -0.3); // boarded gable
+        return halfTimber(x, y, -r.v, r.z, H, k, seed, -0.35);
+      }
+    }
+    // left wall (v = 1, the lit face) with the door
+    const l = g.onV(px, py, 1);
+    if (l.u >= -1 && l.u <= 1 && l.z >= 0 && l.z <= H) {
+      if (l.u > -0.55 && l.u < -0.12 && l.z < 6) {
+        if (l.z > 5.2 || l.u < -0.5 || l.u > -0.17) return C.timber[0]; // door frame
+        return planks(x, y, l.u * 2, l.z, seed + 9, -0.25);
+      }
+      return halfTimber(x, y, l.u, l.z, H, k, seed, 0.15);
+    }
+    const b = g.roofBack(px, py, H, R, 0, -1.25);
+    if (b.s >= 0 && b.s <= 1 && b.u >= -1.2 && b.u <= 1.2) return thatch(x, y, b.u, b.s, k, seed, -0.25);
+    const gr = g.ground(px, py);
+    if (gr.v > -1.1 && gr.v < 1.15 && gr.u > -1.1 && gr.u < 1.9) return SHADOW;
+    return 0;
+  });
+}
+
+/** Town hall: a stone longhouse with a slate roof, arched double door, and a bell tower at the back. */
+function hall(seed) {
+  const w = 56, h = 72, cx = 28, cy = 58;
+  const k = 8.5, H = 11, R = 9;
+  const g = Geo(cx, cy, k);
+  const T = { u0: 0.3, u1: 1, v0: -1, v1: -0.35, H: H + R + 10, R: 9 }; // tower box and its pyramid roof
+  const tg = Geo(cx, cy, k);
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    const f = g.roofFront(px, py, H, R, 0, 1.2);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -1.15 && f.u <= 1.15) return slate(x, y, f.u, f.s, k, seed);
+    const r = g.onU(px, py, 1);
+    if (r.v >= -1 && r.v <= 1 && r.z >= 0) {
+      const top = H + R * (1 - Math.abs(r.v)) * 0.85;
+      if (r.z <= top) {
+        if (Math.abs(r.v - 0.45) < 0.08 && r.z > 4 && r.z < 8) return windowGlow(x, y, 0.5, (r.z - 6) / 2);
+        if (Math.abs(r.v + 0.2) < 0.08 && r.z > 4 && r.z < 8) return windowGlow(x, y, 0.5, (r.z - 6) / 2);
+        return ashlar(x, y, -r.v, r.z, k, seed, -0.35);
+      }
+    }
+    const l = g.onV(px, py, 1);
+    if (l.u >= -1 && l.u <= 1 && l.z >= 0 && l.z <= H) {
+      const du = l.u + 0.15;
+      const arch = 7 + Math.sqrt(Math.max(0, 1 - (du / 0.32) ** 2)) * 2.5;
+      if (Math.abs(du) < 0.32 && l.z < arch) {
+        if (Math.abs(du) < 0.03) return C.timber[0];
+        if (Math.abs(l.z - 3.5) < 0.5) return C.iron[2]; // iron strap
+        return planks(x, y, du * 3, l.z, seed + 5, 0.15);
+      }
+      if (Math.abs(du) < 0.4 && l.z < arch + 1) return C.stone[1]; // arch stones
+      if (Math.abs(Math.abs(du) - 0.55) < 0.07 && l.z > 6 && l.z < 8) return l.z > 7 ? C.glow[4] : C.glow[2]; // wall torches
+      return ashlar(x, y, l.u, l.z, k, seed, 0.2);
+    }
+    // bell tower
+    const tr = tg.onU(px, py, T.u1);
+    if (tr.v >= T.v0 && tr.v <= T.v1 && tr.z >= H && tr.z <= T.H) {
+      if (tr.z > T.H - 6 && tr.z < T.H - 1.5 && Math.abs(tr.v - (T.v0 + T.v1) / 2) < 0.18) return C.timber[0]; // belfry opening
+      return ashlar(x, y, -tr.v, tr.z, k, seed + 1, -0.35);
+    }
+    const tl = tg.onV(px, py, T.v1);
+    if (tl.u >= T.u0 && tl.u <= T.u1 && tl.z >= H && tl.z <= T.H) {
+      if (tl.z > T.H - 6 && tl.z < T.H - 1.5 && Math.abs(tl.u - (T.u0 + T.u1) / 2) < 0.15) return C.timber[0];
+      return ashlar(x, y, tl.u, tl.z, k, seed + 1, 0.2);
+    }
+    // tower's pyramid roof: two visible faces meeting at the apex
+    const ax = cx + (((T.u0 + T.u1) / 2) - ((T.v0 + T.v1) / 2)) * k;
+    const ay = cy + (((T.u0 + T.u1) / 2 + (T.v0 + T.v1) / 2) * k) / 2 - T.H - T.R;
+    const baseY = cy + ((T.u1 + T.v1) * k) / 2 - T.H; // front corner of the tower top
+    const halfW = ((T.u1 - T.u0) * k) + 1.5;
+    if (py >= ay && py <= baseY + 1 && Math.abs(px - ax) <= ((py - ay) / (baseY - ay)) * halfW) {
+      const lit = px < ax ? 0.15 : -0.25;
+      return slate(x, y, px - ax, (py - ay) / (baseY - ay + 1), 2, seed + 2, lit);
+    }
+    // a pennant on the tower spire
+    if (Math.abs(px - ax) < 0.6 && py < ay && py > ay - 6) return C.iron[1];
+    if (px > ax && px < ax + 6 - (ay - 5 - py) * 0 && py > ay - 6 && py < ay - 3 && px - ax < 6 - Math.abs(py - (ay - 4.5)) * 2)
+      return dq(C.cloth, 0.6, x, y);
+    const b = g.roofBack(px, py, H, R, 0, -1.2);
+    if (b.s >= 0 && b.s <= 1 && b.u >= -1.15 && b.u <= 1.15) return slate(x, y, b.u, b.s, k, seed, -0.25);
+    const gr = g.ground(px, py);
+    if (gr.v > -1.1 && gr.v < 1.1 && gr.u > -1.1 && gr.u < 2.1) return SHADOW;
+    return 0;
+  });
+}
+
+/** Market: a striped cloth awning on four posts over a plank counter with goods. */
+function market(seed) {
+  const w = 48, h = 44, cx = 24, cy = 32;
+  const k = 7.5, H = 10, R = 5;
+  const g = Geo(cx, cy, k);
+  const posts = [[-1, 1], [1, 1], [1, -1]];
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    const f = g.roofFront(px, py, H, R, 0, 1.2);
+    if (f.s >= 0 && f.s <= 1 && f.u >= -1.15 && f.u <= 1.15) {
+      const stripe = Math.floor((f.u + 2) * 2.5) % 2;
+      const v = 0.6 - f.s * 0.3 + (f.s > 0.9 ? -0.2 : 0) + noise2(f.u * 8, f.s * 4, seed) * 0.1;
+      return dq(stripe ? C.cloth : C.ochre, v, x, y);
+    }
+    const r = g.onU(px, py, 1.15);
+    if (r.v >= -1.2 && r.v <= 1.2 && r.z > H - 0.5 && r.z <= H + R * (1 - Math.abs(r.v) / 1.2)) return dq(C.cloth, 0.2, x, y);
+    // counter (a low plank box) with goods on top
+    const cl = g.onV(px, py, 0.9);
+    if (cl.u >= -0.85 && cl.u <= 0.85 && cl.z >= 0 && cl.z <= 4) return planks(x, y, cl.u * 2, cl.z, seed, 0.15);
+    const cr = g.onU(px, py, 0.85);
+    if (cr.v >= 0.2 && cr.v <= 0.9 && cr.z >= 0 && cr.z <= 4) return planks(x, y, cr.v * 2, cr.z, seed, -0.25);
+    const top = g.ground(px, py, 4);
+    if (top.u >= -0.85 && top.u <= 0.85 && top.v >= 0.2 && top.v <= 0.9) {
+      const lump = noise2(top.u * 5, top.v * 5, seed + 3);
+      if (lump > 0.15) return dq(rand(Math.floor(top.u * 4), 1, seed) < 0.5 ? C.crop : C.ochre, 0.4 + lump, x, y);
+      return planks(x, y, top.u * 2, top.v, seed, 0.3);
+    }
+    for (const [pu, pv] of posts) {
+      const p = g.onV(px, py, pv);
+      if (Math.abs(p.u - pu) < 0.09 && p.z >= 0 && p.z <= H) return C.timber[pu > 0 && pv < 0 ? 1 : 2];
+    }
+    // barrels by the counter
+    const gr = g.ground(px, py);
+    const bx = cx + (-1.05 - 0.35) * k;
+    const by = cy + ((-1.05 + 0.35) * k) / 2;
+    if (Math.abs(px - bx) < 2.6 && py > by - 6 && py < by + 1) {
+      const band = Math.abs(py - (by - 2)) < 0.5 || Math.abs(py - (by - 5)) < 0.5;
+      return band ? C.iron[1] : dq(C.timber, 0.6 - (px - bx) * 0.12, x, y);
+    }
+    if (gr.v > -1.1 && gr.v < 1.25 && gr.u > -1.2 && gr.u < 1.8) return SHADOW;
+    return 0;
+  });
+}
+
+/** Farm: a flat field of furrows with a dull wheat crop and a low wattle fence on the two front edges. */
+function farm(seed) {
+  const w = 34, h = 22, cx = 17, cy = 10;
+  const k = 8;
+  const g = Geo(cx, cy, k);
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    // fence posts and rail along the front edges
+    const fl = g.onV(px, py, 0.95);
+    if (fl.u >= -0.95 && fl.u <= 0.95 && fl.z >= 0 && fl.z <= 3) {
+      const post = ((fl.u + 1) * k) % 4 < 1;
+      if (post || Math.abs(fl.z - 2) < 0.5) return dq(C.timber, post ? 0.7 : 0.5, x, y);
+    }
+    const fr = g.onU(px, py, 0.95);
+    if (fr.v >= -0.95 && fr.v <= 0.95 && fr.z >= 0 && fr.z <= 3) {
+      const post = ((fr.v + 1) * k) % 4 < 1;
+      if (post || Math.abs(fr.z - 2) < 0.5) return dq(C.timber, post ? 0.4 : 0.3, x, y);
+    }
+    const gr = g.ground(px, py);
+    if (Math.abs(gr.u) > 0.95 || Math.abs(gr.v) > 0.95) return 0;
+    const furrow = ((gr.v + 1) * k * 0.75) % 2;
+    if (furrow < 1) {
+      if (rand(x, y, seed) < 0.55) return dq(C.crop, 0.45 + fbm(gr.u * 4, gr.v * 4, seed, 2) * 0.6 + rand(x, y, seed + 1) * 0.2, x, y);
+      return dq(C.soil, 0.5, x, y);
+    }
+    return dq(C.soil, 0.3 + fbm(gr.u * 6, gr.v * 6, seed + 2, 2) * 0.3, x, y);
+  });
+}
+
+/** Construction site in three stages: 0 foundation and logs, 1 timber frame, 2 frame with half the walls. */
+function site(stage, seed) {
+  const w = 44, h = 46, cx = 22, cy = 34;
+  const k = 7, H = 9;
+  const g = Geo(cx, cy, k);
+  const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+  return paint(w, h, cx, cy, (x, y, px, py) => {
+    if (stage >= 1) {
+      for (const [pu, pv] of corners) {
+        const p = g.onV(px, py, pv);
+        if (Math.abs(p.u - pu) < 0.09 && p.z >= 0 && p.z <= H) return C.timber[pu > 0 ? 1 : 3];
+      }
+      const tl = g.onV(px, py, 1);
+      if (tl.u >= -1 && tl.u <= 1 && Math.abs(tl.z - H) < 0.6) return C.timber[3];
+      const tr = g.onU(px, py, 1);
+      if (tr.v >= -1 && tr.v <= 1 && Math.abs(tr.z - H) < 0.6) return C.timber[1];
+      const bl = g.onV(px, py, -1);
+      if (bl.u >= -1 && bl.u <= 1 && Math.abs(bl.z - H) < 0.6) return C.timber[1];
+      if (stage >= 2) {
+        if (tl.u >= -1 && tl.u <= 1 && tl.z >= 0 && tl.z <= H * 0.5) return halfTimber(x, y, tl.u, tl.z, H, k, seed, 0.15);
+        if (tr.v >= -1 && tr.v <= 1 && tr.z >= 0 && tr.z <= H * 0.35) return halfTimber(x, y, -tr.v, tr.z, H, k, seed, -0.35);
+        // a diagonal rafter pair
+        const rr = g.onV(px, py, 0);
+        if (Math.abs(rr.z - (H + (1 - Math.abs(rr.u)) * 6)) < 0.7 && Math.abs(rr.u) < 1) return C.timber[2];
+      }
+    }
+    // stone foundation course
+    const fl = g.onV(px, py, 1);
+    if (fl.u >= -1 && fl.u <= 1 && fl.z >= 0 && fl.z <= 1.5) return ashlar(x, y, fl.u, fl.z + 1, k, seed, 0.2);
+    const fr = g.onU(px, py, 1);
+    if (fr.v >= -1 && fr.v <= 1 && fr.z >= 0 && fr.z <= 1.5) return ashlar(x, y, -fr.v, fr.z + 1, k, seed, -0.3);
+    // log pile beside it
+    const lx = cx - 2.15 * k + 4;
+    const ly = cy + 3;
+    for (let i = 0; i < 3; i++) {
+      const ry = ly - i * 2 - (i === 2 ? 0 : 0);
+      const rx = lx + (i === 2 ? 2 : i * 4);
+      if (py > ry - 2 && py <= ry && px > rx - 3 && px < rx + (i === 2 ? 3 : 3)) {
+        return Math.abs(px - (rx - 2.5)) < 0.8 ? dq(C.ochre, 0.7, x, y) : dq(C.timber, 0.6, x, y);
+      }
+    }
+    const gr = g.ground(px, py);
+    if (Math.abs(gr.u) <= 1 && Math.abs(gr.v) <= 1) return dq(C.soil, 0.45 + fbm(gr.u * 5, gr.v * 5, seed, 2) * 0.4, x, y);
+    return 0;
+  });
+}
+
+/** All building textures by key. */
+export function makeBuildings() {
+  return {
+    house0: cottage(3),
+    house1: cottage(17),
+    house2: cottage(41),
+    hall: hall(5),
+    market: market(9),
+    farm: farm(13),
+    site0: site(0, 21),
+    site1: site(1, 21),
+    site2: site(2, 21),
+  };
+}
+
+export const HOUSE_VARIANTS = 3;
+export { EDGE };
