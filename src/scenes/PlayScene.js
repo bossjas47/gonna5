@@ -1056,8 +1056,32 @@ export default class PlayScene extends Phaser.Scene {
       this.zoomAt(z, c.wx, c.wy, cam.width / 2, cam.height / 2);
       drag = null;
     };
-    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') fingers.set(e.pointerId, at(e)); }, true);
-    window.addEventListener('pointermove', (e) => { if (fingers.has(e.pointerId)) fingers.set(e.pointerId, at(e)); }, true);
+    // the pinch runs on these native events alone: browsers differ on whether Phaser's touch events come before
+    // or after them, so Phaser's handlers only stand aside while two fingers are down
+    const beginPinch = () => {
+      const [a, b] = touching();
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      pinch = { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom: cam.zoom, ...this.screenToWorld(mx, my) };
+      this.roadPaint = null;
+      this.mouseAtk = false;
+      drag = null;
+      this.box.clear();
+    };
+    const onDown = (e) => {
+      if (e.pointerType !== 'touch') return;
+      fingers.set(e.pointerId, at(e));
+      if (fingers.size === 2) beginPinch();
+    };
+    const onMove = (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, at(e));
+      if (!pinch || fingers.size < 2) return;
+      const [a, b] = touching();
+      const z = Phaser.Math.Clamp(pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, ZOOMS[0], ZOOMS[ZOOMS.length - 1]);
+      this.zoomAt(z, pinch.wx, pinch.wy, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    };
+    canvas.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointermove', onMove, true);
     const lift = (e) => {
       if (!fingers.delete(e.pointerId)) return;
       if (pinch && !fingers.size) endPinch();
@@ -1068,23 +1092,15 @@ export default class PlayScene extends Phaser.Scene {
     window.addEventListener('blur', reset);
     document.addEventListener('visibilitychange', reset);
     this.events.once('shutdown', () => {
+      canvas.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', lift, true);
       window.removeEventListener('pointercancel', lift, true);
       window.removeEventListener('blur', reset);
       document.removeEventListener('visibilitychange', reset);
     });
     this.input.on('pointerdown', (ptr) => {
-      const two = touching();
-      if (two.length === 2) {
-        const [a, b] = two;
-        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-        pinch = { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom: cam.zoom, ...this.screenToWorld(mx, my) };
-        this.roadPaint = null;
-        drag = null;
-        this.box.clear();
-        return;
-      }
-      if (pinch) return;
+      if (pinch || fingers.size >= 2) return;
       if (this.buildType === 'road' && this.buildCity) { // the road tool paints instead of panning
         this.roadPaint = [];
         this.paintRoad(ptr.worldX, ptr.worldY);
@@ -1101,14 +1117,7 @@ export default class PlayScene extends Phaser.Scene {
       drag = { x: ptr.x, y: ptr.y, wx: ptr.worldX, wy: ptr.worldY, sx: cam.scrollX, sy: cam.scrollY, moved: false, boxing };
     });
     this.input.on('pointermove', (ptr) => {
-      if (pinch) {
-        const two = touching();
-        if (two.length < 2) return;
-        const [a, b] = two;
-        const z = Phaser.Math.Clamp(pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, ZOOMS[0], ZOOMS[ZOOMS.length - 1]);
-        this.zoomAt(z, pinch.wx, pinch.wy, (a.x + b.x) / 2, (a.y + b.y) / 2);
-        return;
-      }
+      if (pinch) return; // the native listeners zoom
       if (this.kingMode) {
         if (ptr.isDown) this.aim = { wx: ptr.worldX, wy: ptr.worldY };
         return;
