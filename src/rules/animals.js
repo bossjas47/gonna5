@@ -4,6 +4,7 @@
 import { dist } from './iso.js';
 import { T, idx, inBounds, WORLD } from './mapgen.js';
 import { Rng } from './rng.js';
+import { MOBS } from './monsters.js';
 
 export const SPECIES = {
   cow: { name: 'วัว', young: 'ลูกวัว', tame: true, hp: 8, speed: 0.55, meat: 20, product: { food: 3 }, breed: 0.3, litter: 1, herds: 2, herdSize: 3, habitat: 'grass' },
@@ -13,6 +14,8 @@ export const SPECIES = {
   pig: { name: 'หมู', young: 'ลูกหมู', tame: true, hp: 6, speed: 0.5, meat: 15, product: {}, breed: 0.5, litter: 2, herds: 2, herdSize: 3, habitat: 'forest' },
   bear: { name: 'หมี', young: 'ลูกหมี', tame: false, hostile: true, hp: 16, speed: 0.5, chase: 1.6, meat: 30, product: {}, breed: 0.15, litter: 1, herds: 2, herdSize: 1, habitat: 'forest', kill: 'ถูกหมีขย้ำตาย' },
   // raiders out of the woods at night (events.js): fought like a bear, but never wild game, never bred, drawn as people
+  // monsters broken out of a gate (dungeon.js): numbers per monster (monsters.js), drawn by kind
+  mob: { name: 'มอนสเตอร์', young: 'มอนสเตอร์', tame: false, hostile: true, raider: true, hp: 30, speed: 2, chase: 2, meat: 0, product: {}, breed: 0, litter: 0, herds: 0, herdSize: 0, habitat: 'forest', kill: 'ถูกมอนสเตอร์จากประตูมิติฆ่าตาย' },
   bandit: { name: 'โจรป่า', young: 'โจรป่า', tame: false, hostile: true, raider: true, hp: 10, speed: 0.9, chase: 1.4, meat: 0, product: {}, breed: 0, litter: 0, herds: 0, herdSize: 0, habitat: 'forest', kill: 'ถูกโจรป่าฆ่าตาย' },
 };
 export const SPECIES_KEYS = Object.keys(SPECIES).filter((k) => !SPECIES[k].raider); // the animals of the land
@@ -372,7 +375,8 @@ export function stepAnimals(world, dt) {
   for (const a of [...world.animals]) {
     a.swingT = Math.max(0, (a.swingT ?? 0) - dt);
     if (a.state === 'wild') {
-      if (SPECIES[a.species].raider) K.banditStep(world, a, dt);
+      if (a.mob) K.mobStep(world, a, dt);
+      else if (SPECIES[a.species].raider) K.banditStep(world, a, dt);
       else if (SPECIES[a.species].hostile) bearStep(world, a, dt);
       else graze(world, a, dt);
     } else if (a.state === 'led') {
@@ -652,8 +656,8 @@ export function workOnAnimal(world, city, v, dt, speed) {
   v.xp += SPECIES[a.species].hostile ? 5 : 1;
   if (SPECIES[a.species].raider) { // what he stole goes straight back to the store
     v.carry = null;
-    const loot = K.banditFell(world, a);
-    K.logEvent(world, city, 'army', `${v.name} ล้มโจรป่าได้${loot ? ' ยึดของที่ขโมยคืนมา' : ''}`, Math.floor(a.x), Math.floor(a.y));
+    const loot = a.mob ? K.mobFell(world, a) : K.banditFell(world, a);
+    K.logEvent(world, city, 'army', `${v.name} ล้ม${a.mob ? MOBS[a.mob].name : 'โจรป่า'}ได้${loot ? ' ยึดของที่ขโมยคืนมา' : ''}`, Math.floor(a.x), Math.floor(a.y));
     return 'home';
   }
   v.carry = { kind: 'food', n: SPECIES[a.species].meat };

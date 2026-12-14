@@ -5,7 +5,8 @@ import { Rng } from './rng.js';
 import { generateMap, T, idx, inBounds, NODE_AMOUNT, WORLD } from './mapgen.js';
 import { scratch, astar } from './path.js';
 import { bindFog, stepFog, fogOf } from './fog.js';
-import { bindKing, stepKings, crownKing } from './king.js';
+import { bindKing, stepKings, crownKing, kingsEndOfDay } from './king.js';
+import { bindDungeon, stepDungeons, dungeonEndOfDay, outsideStep, mobFell, sendToPenalty } from './dungeon.js';
 import { bindRoads, tread, roadSpeed, roadsEndOfDay, setRoad, STONE, ROADS } from './roads.js';
 import { bindKingdom, govern, kingdomEndOfDay, noteTrade, countLoss, countPlunder, diplomacyStats, foreignStats } from './kingdom.js';
 import { townName, personName } from './names.js';
@@ -1594,6 +1595,8 @@ bindAnimals({
   },
   banditStep: (...a) => banditStep(...a),
   banditFell: (...a) => banditFell(...a),
+  mobStep: (...a) => outsideStep(...a),
+  mobFell: (...a) => mobFell(...a),
   sendHunter(world, city, v, bear) {
     release(world, v);
     if (v.carry?.kind === 'plant') v.carry = null;
@@ -1692,6 +1695,14 @@ bindRoads({
   isWalkable: (...a) => isWalkable(...a),
   spend: (...a) => spend(...a),
   logEvent: (...a) => logEvent(...a),
+});
+bindDungeon({
+  isWalkable: (...a) => isWalkable(...a),
+  bfs: (...a) => bfs(...a),
+  logEvent: (...a) => logEvent(...a),
+  gain: (...a) => gain(...a),
+  radius: (city) => LEVELS[city.level].radius,
+  nearestWalkable: (...a) => nearestWalkable(...a),
 });
 bindKing({
   nearestWalkable: (...a) => nearestWalkable(...a),
@@ -2001,6 +2012,7 @@ function tick(world) {
   stepAnimals(world, TICK);
   if (world.hard) stepEvents(world, TICK);
   stepKings(world, TICK);
+  stepDungeons(world, TICK);
   stepFog(world, TICK);
   for (const v of world.villagers) {
     const city = world.cities.find((c) => c.id === v.cityId);
@@ -2016,6 +2028,8 @@ function tick(world) {
     roadsEndOfDay(world);
     if (world.ai) kingdomEndOfDay(world);
     colonyEndOfDay(world);
+    dungeonEndOfDay(world);
+    kingsEndOfDay(world, sendToPenalty);
   }
 }
 

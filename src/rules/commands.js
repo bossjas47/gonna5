@@ -7,7 +7,8 @@ import { setDraft, orderSoldiers } from './military.js';
 import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFleet, disbandFleet } from './naval.js';
 import { declareWar, offerPeace, sendGift } from './kingdom.js';
 import { setTribute, aidColony } from './colony.js';
-import { kingOf, steerKing, RACES } from './king.js';
+import { kingOf, steerKing, RACES, spendPoint, castSkill } from './king.js';
+import { useGate } from './dungeon.js';
 import { goAway, comeBack } from './absence.js';
 import { playerRoad } from './roads.js';
 
@@ -38,8 +39,26 @@ export function applyCommand(world, cmd) {
       return { why: 'โหมดหลายคนปรับความเร็วไม่ได้' };
     case 'kin': {
       const k = kingOf(world, p);
-      if (k && !k.dead) steerKing(k, num(cmd.mx), num(cmd.my), !!cmd.atk, num(cmd.fx), num(cmd.fy));
+      if (k && !k.dead) {
+        steerKing(k, num(cmd.mx), num(cmd.my), !!cmd.atk, num(cmd.fx), num(cmd.fy));
+        if (k.daily && (cmd.mx || cmd.my || cmd.atk)) k.daily.active = true; // played today: the quest counts
+      }
       return {};
+    }
+    case 'kcast': { // a skill of the system (slot 0-4)
+      const k = kingOf(world, p);
+      if (!k) return { why: 'ยังไม่มีราชา' };
+      const why = castSkill(k, Math.floor(num(cmd.slot, -1)));
+      if (!why && k.daily) k.daily.active = true;
+      return { why };
+    }
+    case 'kstat': { // spend a stat point
+      const k = kingOf(world, p);
+      return { why: k ? spendPoint(k, String(cmd.stat)) : 'ยังไม่มีราชา' };
+    }
+    case 'kgate': { // step into the gate in reach, or out of the dungeon
+      const k = kingOf(world, p);
+      return { why: k ? useGate(world, k) : 'ยังไม่มีราชา' };
     }
     case 'ksk':
       return { why: 'ราชาไม่มีสกิลแล้ว' }; // removed: older room logs may still hold it
@@ -108,7 +127,9 @@ export function worldHash(world) {
   const add = (n) => { h = Math.imul(h ^ (Math.round(n * 1000) | 0), 16777619) >>> 0; };
   add(world.time); add(world.villagers.length); add(world.animals.length); add(world.nextId);
   for (const v of world.villagers) { add(v.id); add(v.x); add(v.y); add(v.hp ?? 0); }
-  for (const k of world.kings ?? []) { add(k.id); add(k.x); add(k.y); add(k.hp); add(k.xp); }
+  for (const k of world.kings ?? []) { add(k.id); add(k.x); add(k.y); add(k.hp); add(k.xp); add(k.mana ?? 0); add(k.dg ?? 0); add(k.points ?? 0); }
+  for (const g of world.portals ?? []) { add(g.id); add(g.rank); }
+  for (const id in world.dungeons ?? {}) for (const m of world.dungeons[id].mobs) { add(m.id); add(m.x); add(m.y); add(m.hp); }
   for (const c of world.cities) for (const r of ['food', 'wood', 'stone', 'gold']) add(c.res[r] ?? 0);
   for (const s of world.ships ?? []) { add(s.id); add(s.x); add(s.y); }
   add(world.roadN ?? 0); add(world.away?.length ?? 0);

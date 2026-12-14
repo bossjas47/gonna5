@@ -20,6 +20,8 @@
     "daynight:render": "node tools/daynight-render.mjs",
     "icons:render": "node tools/icons-render.mjs",
     "ships:render": "node tools/ships-render.mjs",
+    "hunter:balance": "node tools/hunter-balance.mjs",
+    "monsters:render": "node tools/monsters-render.mjs",
     "deploy": "vite build && node tools/inline-dist.mjs && wrangler deploy -c wrangler.inline.jsonc"
   },
   "dependencies": {

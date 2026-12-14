@@ -4,7 +4,7 @@
 // hold the barracks, patrol a fixed route, scatter over an area, hunt, or stand watch on the town wall.
 // No Phaser here; city.js binds the helpers it shares (see bindMilitary).
 import { dist } from './iso.js';
-import { soldierVsKing, hurtKing, KING, RACES } from './king.js';
+import { soldierVsKing, hurtKing, KING, onKing } from './king.js';
 import { T, idx, inBounds, ORE, ORE_KINDS } from './mapgen.js';
 import { Rng } from './rng.js';
 import { findAnimalWork, huntBear, dismount, SPECIES } from './animals.js';
@@ -823,7 +823,7 @@ function nearestFoe(world, city, v) {
 
 function strike(world, city, v, foe) {
   v.swingT = 0.3;
-  if (foe.race) return hurtKing(world, foe, hitPower(v) * COMBAT.hit * KING.vsSoldier * 10 / (10 + RACES[foe.race].armor), v);
+  if (foe.race) return hurtKing(world, foe, onKing(foe, hitPower(v) * COMBAT.hit * KING.vsSoldier), v);
   foe.hp -= hitPower(v) * COMBAT.hit;
   foe.hurtT = 1;
   if (foe.hp > 0) return;
