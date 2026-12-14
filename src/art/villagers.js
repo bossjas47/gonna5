@@ -77,7 +77,7 @@ const SHADOW = (100 << 24) >>> 0;
 // ---------------------------------------------------------------- race kings
 // The king of each player is the leader's build in a race outfit: tunic, cloak, skin, blade, crown or hood,
 // horns or wings. Kept dark like the rest; only the eyes and the crown catch light.
-export const KING_RACES = ['ice', 'fire', 'dragon', 'shadow', 'necro', 'demon', 'human'];
+export const KING_RACES = ['ice', 'fire', 'giant', 'shadow', 'necro', 'dragon', 'demon'];
 const KING_LOOK = {
   ice: {
     tunic: ramp(['#0c1420', '#4a6a86', '#6a8eaa', '#9cc0d8']), cloak: ramp(['#060d1c', '#1a3460', '#244478', '#335a96']),
@@ -112,9 +112,11 @@ const KING_LOOK = {
     blade: ramp(['#200404', '#a01c10', '#e0401c', '#ffa060']), horn: ramp(['#0a0806', '#3c342a', '#564a3a', '#786852']),
     wings: ramp(['#060202', '#2a0a0a', '#3c1010', '#521818']), eye: ramp(['#000', '#c0a010', '#ffe030', '#fff8b0']),
   },
-  human: {
-    tunic: ramp(['#0a0e1c', '#22306a', '#2c3e86', '#3a50a6']), cloak: P.cloak,
-    blade: ramp(['#0e0f11', '#6a7078', '#9098a2', '#d0d8e0']), crown: P.gold, spikes: [1.8, 2.6, 1.8],
+  giant: { // drawn 1.3x by the scene: hide and fur, a stone club, a crown of bone
+    skin: ramp(['#1a140e', '#6a5440', '#826a52', '#9c8466']),
+    tunic: ramp(['#0e0a06', '#3e2c1a', '#503a22', '#644a2c']), cloak: ramp(['#080604', '#24201a', '#302a22', '#3e362c']),
+    blade: ramp(['#141210', '#5a5650', '#76716a', '#9a948a']), crown: ramp(['#1e1c16', '#8c8670', '#aaa48a', '#d6cfb0']),
+    spikes: [3, 2.2, 3], horn: ramp(['#1a1612', '#8a8068', '#aaa286', '#d6cfb0']), eye: ramp(['#000', '#a06010', '#e09020', '#ffd080']),
   },
 };
 

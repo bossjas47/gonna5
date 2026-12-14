@@ -90,7 +90,7 @@ export default class PlayScene extends Phaser.Scene {
     } else {
       this.world = createWorld({ seed: this.seed, w: size, h: size, cities });
       this.me = this.world.cities[0];
-      crownKing(this.world, this.me, data.name ?? 'ราชา', data.race ?? 'human'); // offline: the first town's king is ours
+      crownKing(this.world, this.me, data.name ?? 'ราชา', data.race ?? 'giant'); // offline: the first town's king is ours
     }
     this.myP = this.me.player ?? 0;
     fogOf(this.world, this.me);

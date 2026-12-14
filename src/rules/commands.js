@@ -7,7 +7,7 @@ import { setDraft, orderSoldiers } from './military.js';
 import { queueShip, cancelShip, setTroops, setSupplyDays, orderShips, createFleet, disbandFleet } from './naval.js';
 import { declareWar, offerPeace, sendGift } from './kingdom.js';
 import { setTribute, aidColony } from './colony.js';
-import { kingOf, steerKing, RACES, spendPoint, castSkill } from './king.js';
+import { kingOf, steerKing, raceKey, spendPoint, castSkill } from './king.js';
 import { useGate } from './dungeon.js';
 import { goAway, comeBack } from './absence.js';
 import { playerRoad } from './roads.js';
@@ -27,7 +27,7 @@ export function applyCommand(world, cmd) {
   switch (cmd.c) {
     case 'join': {
       if (world.cities.some((o) => (o.player ?? 0) === p)) return {};
-      const race = RACES[cmd.race] ? cmd.race : 'human';
+      const race = raceKey(cmd.race);
       const town = foundPlayerTown(world, p, String(cmd.name ?? '').slice(0, 24) || `ผู้เล่น ${p + 1}`, race);
       return town ? { town: town.id } : { why: 'แผนที่เต็มแล้ว ไม่มีที่ตั้งเมือง' };
     }
@@ -45,10 +45,11 @@ export function applyCommand(world, cmd) {
       }
       return {};
     }
-    case 'kcast': { // a skill of the system (slot 0-4)
+    case 'kcast': { // a skill of his race (slot 0-4), aimed at tile point (ax, ay) or at the nearest foe
       const k = kingOf(world, p);
       if (!k) return { why: 'ยังไม่มีราชา' };
-      const why = castSkill(k, Math.floor(num(cmd.slot, -1)));
+      const aim = cmd.ax !== undefined && cmd.ay !== undefined;
+      const why = castSkill(k, Math.floor(num(cmd.slot, -1)), aim ? num(cmd.ax) : NaN, aim ? num(cmd.ay) : NaN);
       if (!why && k.daily) k.daily.active = true;
       return { why };
     }
@@ -129,6 +130,9 @@ export function worldHash(world) {
   for (const v of world.villagers) { add(v.id); add(v.x); add(v.y); add(v.hp ?? 0); }
   for (const k of world.kings ?? []) { add(k.id); add(k.x); add(k.y); add(k.hp); add(k.xp); add(k.mana ?? 0); add(k.dg ?? 0); add(k.points ?? 0); }
   for (const g of world.portals ?? []) { add(g.id); add(g.rank); }
+  for (const a of world.allies ?? []) { add(a.id); add(a.x); add(a.y); }
+  for (const z of world.kzones ?? []) { add(z.id); add(z.t); }
+  for (const s of world.kshots ?? []) { add(s.id); add(s.x); add(s.y); }
   for (const id in world.dungeons ?? {}) for (const m of world.dungeons[id].mobs) { add(m.id); add(m.x); add(m.y); add(m.hp); }
   for (const c of world.cities) for (const r of ['food', 'wood', 'stone', 'gold']) add(c.res[r] ?? 0);
   for (const s of world.ships ?? []) { add(s.id); add(s.x); add(s.y); }

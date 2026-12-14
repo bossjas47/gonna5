@@ -35,7 +35,7 @@ function randomCode() {
 /** Show the screen; resolves with { online: false, name, race } or an online session (net/session.js). */
 export function showLogin() {
   return new Promise((resolve) => {
-    let race = KING_RACES.includes(store.get('race')) ? store.get('race') : 'human';
+    let race = KING_RACES.includes(store.get('race')) ? store.get('race') : 'giant';
     const root = document.createElement('div');
     root.className = 'login';
     root.innerHTML = `

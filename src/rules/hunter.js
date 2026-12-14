@@ -1,7 +1,9 @@
 // The hunter system around each king: a rank from E to S, five stats raised with points from levels and daily
 // quests, mana and skills the system grants at set levels, and the daily quest (with a penalty zone for a king
 // who was out that day and did not finish it). Pure numbers and state on the king; king.js runs combat and
-// dungeon.js the penalty zone. No Phaser; deterministic (no Math.random, exactly rounded math only).
+// dungeon.js the penalty zone; the skills are each race's kit (races.js). No Phaser; deterministic (no Math.random, exactly rounded math only).
+
+import { kitOf } from './races.js';
 
 export const STATS = ['str', 'agi', 'vit', 'sen', 'int'];
 export const STAT_NAME = { str: 'แรง', agi: 'ว่องไว', vit: 'อึด', sen: 'สัมผัส', int: 'ปัญญา' };
@@ -9,8 +11,7 @@ export const STAT_NAME = { str: 'แรง', agi: 'ว่องไว', vit: '�
 export const HUNTER = {
   base: 10, // every stat starts here (plus the race's lean)
   lean: { // a race leans to one stat (or a little of each)
-    ice: { int: 2 }, fire: { str: 2 }, dragon: { vit: 2 }, shadow: { agi: 2 }, necro: { int: 2 }, demon: { str: 2 },
-    human: { str: 1, vit: 1 },
+    ice: { int: 2 }, fire: { str: 2 }, giant: { vit: 2 }, shadow: { agi: 2 }, necro: { int: 2 }, dragon: { vit: 1, str: 1 }, demon: { str: 2 },
   },
   perLevel: 5, // stat points a level up gives
   maxLevel: 100,
@@ -39,19 +40,6 @@ export const RANKS = [
 export const rankIndex = (level) => RANKS.reduce((r, R, i) => (level >= R.from ? i : r), 0);
 export const rankOf = (level) => RANKS[rankIndex(level)].key;
 
-/**
- * Skills the system grants at set levels (a slot each, keys 1-5). mana and cd in seconds; mult times attack (x power);
- * r: reach in tiles. dash: a burst along the facing, unhurt while it lasts. whirl: everything around him. step: behind
- * the nearest foe, a sure crit. rage: a buff. quake: a cone that stuns.
- */
-export const SKILLS = [
-  { key: 'dash', name: 'พุ่งหลบ', level: 1, mana: 8, cd: 2.5, dist: 3, guard: 0.35, desc: 'พุ่งไปข้างหน้า 3 ไทล์ ไม่โดนโจมตีระหว่างพุ่ง' },
-  { key: 'whirl', name: 'ดาบวงเดือน', level: 4, mana: 18, cd: 6, mult: 1.6, r: 1.9, desc: 'หมุนฟันรอบตัว โดนทุกตัวในระยะ 1.9 ไทล์' },
-  { key: 'step', name: 'ก้าวเงา', level: 10, mana: 26, cd: 9, mult: 2.6, r: 6, desc: 'หายตัวไปโผล่หลังศัตรูที่ใกล้ที่สุด (6 ไทล์) แล้วแทงคริติคอล' },
-  { key: 'rage', name: 'เลือดเดือด', level: 18, mana: 35, cd: 30, time: 8, atk: 0.35, speed: 0.25, desc: '8 วินาที: โจมตีแรงขึ้น 35% เดินและฟันเร็วขึ้น 25%' },
-  { key: 'quake', name: 'แผ่นดินแยก', level: 28, mana: 50, cd: 14, mult: 2.8, r: 4, stun: 1.5, desc: 'กระแทกพื้นเป็นรูปกรวย 4 ไทล์ ศัตรูมึน 1.5 วินาที' },
-];
-export const skillByKey = Object.fromEntries(SKILLS.map((s) => [s.key, s]));
 
 /**
  * The daily quest: a new one every DAYS game days (a game day is two minutes, so this is a quest every six); all three
@@ -74,6 +62,7 @@ export function statsOf(k) {
     k.mana ??= 0;
     k.cds ??= {};
     k.buffs ??= {};
+    k.bfx ??= {};
     k.mana = maxMana(k);
   }
   return k.stat;
@@ -82,10 +71,17 @@ export function statsOf(k) {
 const above = (k, s) => statsOf(k)[s] - HUNTER.base;
 
 export const hpOf = (raceHp, k) => Math.round(raceHp + above(k, 'vit') * HUNTER.hp + (k.level - 1) * HUNTER.hpLevel);
-export const atkOf = (raceAtk, k) => raceAtk * (1 + above(k, 'str') * HUNTER.atk) * (1 + (k.buffs?.rage > 0 ? skillByKey.rage.atk : 0)) + (k.level - 1) * HUNTER.atkLevel;
-export const armorOf = (raceArmor, k) => raceArmor + above(k, 'vit') * HUNTER.armor;
-export const rateOf = (raceRate, k) => Math.max(HUNTER.minRate, raceRate / ((1 + above(k, 'agi') * HUNTER.rate) * (k.buffs?.rage > 0 ? 1 + skillByKey.rage.speed : 1)));
-export const speedOf = (raceSpeed, k) => raceSpeed * (1 + Math.min(HUNTER.maxSpeed, above(k, 'agi') * HUNTER.speed)) * (k.buffs?.rage > 0 ? 1 + skillByKey.rage.speed : 1);
+/** The sum of field f over the king's buffs that are running (k.bfx holds what each buff gives). */
+export function bsum(k, f) {
+  let n = 0;
+  if (!k.buffs || !k.bfx) return n;
+  for (const b in k.buffs) if (k.buffs[b] > 0 && k.bfx[b]?.[f]) n += k.bfx[b][f];
+  return n;
+}
+export const atkOf = (raceAtk, k) => raceAtk * (1 + above(k, 'str') * HUNTER.atk) * (1 + bsum(k, 'atk')) + (k.level - 1) * HUNTER.atkLevel;
+export const armorOf = (raceArmor, k) => (raceArmor + above(k, 'vit') * HUNTER.armor) * (1 + bsum(k, 'armor'));
+export const rateOf = (raceRate, k) => Math.max(HUNTER.minRate, raceRate / ((1 + above(k, 'agi') * HUNTER.rate) * (1 + bsum(k, 'speed'))));
+export const speedOf = (raceSpeed, k) => raceSpeed * (1 + Math.min(HUNTER.maxSpeed, above(k, 'agi') * HUNTER.speed)) * (1 + bsum(k, 'speed'));
 export const critOf = (k) => Math.min(HUNTER.critMax, HUNTER.crit + above(k, 'sen') * HUNTER.critPer);
 export const maxMana = (k) => Math.round(HUNTER.mana + above(k, 'int') * HUNTER.manaPer + (k.level - 1) * HUNTER.manaLevel);
 export const manaRegen = (k) => HUNTER.manaRegen + above(k, 'int') * HUNTER.manaRegenPer;
@@ -102,8 +98,8 @@ export function addStat(k, stat) {
   return '';
 }
 
-/** The skills a king of this level has, in slot order. */
-export const skillsAt = (level) => SKILLS.filter((s) => level >= s.level);
+/** The skills a king of this level and race has, in slot order. */
+export const skillsAt = (level, race) => kitOf(race).filter((s) => level >= s.level);
 
 /** A new daily quest for king k. */
 export function newDaily(k, day) {

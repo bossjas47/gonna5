@@ -6,6 +6,7 @@ import { generateMap, T, idx, inBounds, NODE_AMOUNT, WORLD } from './mapgen.js';
 import { scratch, astar } from './path.js';
 import { bindFog, stepFog, fogOf } from './fog.js';
 import { bindKing, stepKings, crownKing, kingsEndOfDay } from './king.js';
+import { stepShots, stepZones, stepAllies, stepStatuses, stepCorpses } from './skills.js';
 import { bindDungeon, stepDungeons, dungeonEndOfDay, outsideStep, mobFell, sendToPenalty } from './dungeon.js';
 import { bindRoads, tread, roadSpeed, roadsEndOfDay, setRoad, STONE, ROADS } from './roads.js';
 import { bindKingdom, govern, kingdomEndOfDay, noteTrade, countLoss, countPlunder, diplomacyStats, foreignStats } from './kingdom.js';
@@ -2012,7 +2013,12 @@ function tick(world) {
   stepAnimals(world, TICK);
   if (world.hard) stepEvents(world, TICK);
   stepKings(world, TICK);
+  stepShots(world, TICK);
+  stepZones(world, TICK);
+  stepAllies(world, TICK);
   stepDungeons(world, TICK);
+  stepStatuses(world, TICK);
+  stepCorpses(world, TICK);
   stepFog(world, TICK);
   for (const v of world.villagers) {
     const city = world.cities.find((c) => c.id === v.cityId);

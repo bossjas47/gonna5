@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createWorld, stepTicks } from '../src/rules/city.js';
 import { applyCommand, worldHash } from '../src/rules/commands.js';
 import { kingOf, kingHp, kingAtk, gainXp, xpToNext, kingsEndOfDay, RACES, kingStats } from '../src/rules/king.js';
-import { HUNTER, SKILLS, DAILY, RANKS, rankOf, maxMana, statsOf } from '../src/rules/hunter.js';
+import { HUNTER, DAILY, RANKS, rankOf, maxMana, statsOf } from '../src/rules/hunter.js';
+import { kitOf } from '../src/rules/races.js';
 import { openGate, dungeonOf, makeDungeon, dungeonEndOfDay, sendToPenalty, GATE, PENALTY, stepDungeons } from '../src/rules/dungeon.js';
 import { MOBS, POOL } from '../src/rules/monsters.js';
 import { newAnimal } from '../src/rules/animals.js';
@@ -42,13 +43,13 @@ test('hunter: ranks by level; level up past a rank and at a skill level says so 
   assert.equal(kingStats(w, 0).rank, 'D');
   const sys = w.events.filter((e) => e.type === 'system').map((e) => e.text).join('\n');
   assert.match(sys, /แรงค์ D/);
-  assert.match(sys, new RegExp(SKILLS[1].name));
+  assert.match(sys, new RegExp(kitOf('demon')[1].name));
   assert.equal(k.points, HUNTER.perLevel * (RANKS[1].from - 1));
 });
 
 test('skills: locked until their level; cost mana, go on cooldown; dash moves him and nothing lands meanwhile', () => {
   const { w, k } = joined();
-  assert.ok(applyCommand(w, { p: 0, c: 'kcast', slot: 1 }).why, 'whirl is locked at level 1');
+  assert.ok(applyCommand(w, { p: 0, c: 'kcast', slot: 1 }).why, 'slot 2 is locked at level 1');
   const x0 = k.x, y0 = k.y;
   k.fx = 1; k.fy = 0;
   assert.equal(applyCommand(w, { p: 0, c: 'kcast', slot: 0 }).why, '');
@@ -67,8 +68,8 @@ test('skills: locked until their level; cost mana, go on cooldown; dash moves hi
   });
 });
 
-test('skills: the whirl strikes every foe around him', () => {
-  const { w, k } = joined();
+test('skills: a giant stomp strikes every foe around him', () => {
+  const { w, k } = joined(5, 'giant');
   levelTo(w, k, 4);
   const around = [[1, 0], [-1, 0], [0, 1]].map(([dx, dy]) => {
     const a = newAnimal(w, 'sheep', Math.floor(k.x), Math.floor(k.y), 5);

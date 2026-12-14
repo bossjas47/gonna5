@@ -9,6 +9,7 @@ import { T, idx, inBounds } from './mapgen.js';
 import { Rng } from './rng.js';
 import { RANKS, rankIndex } from './hunter.js';
 import { MOBS, MOB, POOL, BOSS, makeMob, mobXpOf } from './monsters.js';
+import { TRAITS, STATUS, slowMul } from './races.js';
 import { hurtKing, gainXp, onKing } from './king.js';
 import { newAnimal, walkPath, hurt } from './animals.js';
 
@@ -151,6 +152,7 @@ export function outsideStep(world, a, dt) {
     a.swingT = 0.35;
     const o = foeOf(world, a);
     if (!o || dist(o.x - a.x, o.y - a.y) > M.reach + 0.5) return;
+    if (a.st?.blindT > 0 && world.rng.chance(STATUS.blind)) return; // lost in the smoke
     if (o.race) hurtKing(world, o, onKing(o, a.atk), a);
     else hurt(world, o, Math.max(2, Math.round(a.atk * MOB.villagerHit)), a);
     return;
@@ -196,13 +198,13 @@ const foeOf = (world, a) => {
   const v = world.villagers.find((o) => o.id === a.targetId);
   if (v) return v.aboard || v.phase === 'sleep' ? null : v;
   const k = world.kings?.find((o) => o.id === a.targetId);
-  return k && !k.dead && !k.dg ? k : null;
+  return k && !k.dead && !k.dg && !(k.hidden && dist(k.x - a.x, k.y - a.y) > TRAITS.shadow.seen) ? k : null;
 };
 
 function nearestPrey(world, a, r) {
   let best = null, bd = r;
   for (const k of world.kings ?? []) {
-    if (k.dead || k.dg) continue;
+    if (k.dead || k.dg || k.hidden) continue;
     const d = dist(k.x - a.x, k.y - a.y);
     if (d < bd) { bd = d; best = k; }
   }
@@ -566,7 +568,7 @@ function stepMob(world, dg, m, kings, dt) {
   if (m.stunT > 0) { m.stunT -= dt; if (m.state === 'windup' || m.state === 'slam') m.state = 'chase'; return; }
   let k = kings.find((o) => o.id === m.targetId);
   if (m.state === 'idle') {
-    k = kings.find((o) => dist(o.x - m.x, o.y - m.y) <= M.sense && sight(dg, m, o));
+    k = kings.find((o) => !o.hidden && dist(o.x - m.x, o.y - m.y) <= M.sense && sight(dg, m, o));
     if (!k) return;
     wake(dg, m, k);
   }
@@ -575,6 +577,7 @@ function stepMob(world, dg, m, kings, dt) {
     m.targetId = k.id;
   }
   const d = dist(k.x - m.x, k.y - m.y);
+  if (k.hidden && d > TRAITS.shadow.seen && m.state === 'chase') { m.state = 'idle'; m.targetId = 0; return; } // lost him
   if (M.boss && !m.called && m.hp < m.maxHp / 2) { // calls its kin at half health
     m.called = true;
     for (let i = 0; i < 3; i++) {
@@ -606,7 +609,7 @@ function stepMob(world, dg, m, kings, dt) {
     if (M.ranged) {
       const g = d || 1;
       dg.shots.push({ x: m.x, y: m.y, vx: ((k.x - m.x) / g) * GATE.shot, vy: ((k.y - m.y) / g) * GATE.shot, life: (M.reach + 2) / GATE.shot, dmg: m.atk, from: m.id });
-    } else if (d <= M.reach + 0.5) hurtKing(world, k, onKing(k, m.atk), m);
+    } else if (d <= M.reach + 0.5 && !(m.st?.blindT > 0 && world.rng.chance(STATUS.blind))) hurtKing(world, k, onKing(k, m.atk), m);
     return;
   }
   if (m.state === 'recover') {
@@ -624,7 +627,7 @@ function stepMob(world, dg, m, kings, dt) {
     m.t = M.windup;
     return;
   }
-  approach(dg, m, k, M.speed, dt);
+  approach(dg, m, k, M.speed * slowMul(m), dt);
 }
 
 /** Monsters don't stand inside each other. */

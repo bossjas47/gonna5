@@ -3,8 +3,9 @@
 // them; the player drafts or calls for volunteers, and orders soldiers (picked by squad, company or a drag box) to
 // hold the barracks, patrol a fixed route, scatter over an area, hunt, or stand watch on the town wall.
 // No Phaser here; city.js binds the helpers it shares (see bindMilitary).
+import { elementMult } from './races.js';
 import { dist } from './iso.js';
-import { soldierVsKing, hurtKing, KING, onKing } from './king.js';
+import { soldierVsKing, hurtKing, KING, onKing, raceOfCity } from './king.js';
 import { T, idx, inBounds, ORE, ORE_KINDS } from './mapgen.js';
 import { Rng } from './rng.js';
 import { findAnimalWork, huntBear, dismount, SPECIES } from './animals.js';
@@ -823,8 +824,9 @@ function nearestFoe(world, city, v) {
 
 function strike(world, city, v, foe) {
   v.swingT = 0.3;
-  if (foe.race) return hurtKing(world, foe, onKing(foe, hitPower(v) * COMBAT.hit * KING.vsSoldier), v);
-  foe.hp -= hitPower(v) * COMBAT.hit;
+  const mine = raceOfCity(world, city);
+  if (foe.race) return hurtKing(world, foe, onKing(foe, hitPower(v) * COMBAT.hit * KING.vsSoldier * elementMult(mine, foe.race)), v);
+  foe.hp -= hitPower(v) * COMBAT.hit * elementMult(mine, raceOfCity(world, byCity(world, foe.cityId)));
   foe.hurtT = 1;
   if (foe.hp > 0) return;
   const them = byCity(world, foe.cityId);

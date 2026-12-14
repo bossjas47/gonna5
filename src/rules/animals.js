@@ -5,6 +5,7 @@ import { dist } from './iso.js';
 import { T, idx, inBounds, WORLD } from './mapgen.js';
 import { Rng } from './rng.js';
 import { MOBS } from './monsters.js';
+import { slowMul } from './races.js';
 
 export const SPECIES = {
   cow: { name: 'วัว', young: 'ลูกวัว', tame: true, hp: 8, speed: 0.55, meat: 20, product: { food: 3 }, breed: 0.3, litter: 1, herds: 2, herdSize: 3, habitat: 'grass' },
@@ -146,7 +147,7 @@ export function spawnWildlife(world) {
 // ---------------------------------------------------------------- movement
 
 export function walkPath(a, speed, dt) {
-  let budget = speed * dt;
+  let budget = speed * dt * slowMul(a);
   while (budget > 0 && a.path.length) {
     const [cx, cy] = a.path[0];
     const tx = cx + 0.5, ty = cy + 0.5;
@@ -374,6 +375,7 @@ function rallyPosse(world) {
 export function stepAnimals(world, dt) {
   for (const a of [...world.animals]) {
     a.swingT = Math.max(0, (a.swingT ?? 0) - dt);
+    if (a.stunT > 0 && !a.mob) { a.stunT -= dt; continue; } // stunned or frozen by a king's skill
     if (a.state === 'wild') {
       if (a.mob) K.mobStep(world, a, dt);
       else if (SPECIES[a.species].raider) K.banditStep(world, a, dt);

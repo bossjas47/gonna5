@@ -35,7 +35,7 @@ test('lockstep: two machines applying the same commands at the same ticks stay i
   assert.equal(run(), run());
 });
 
-test('king: walks with input, kills a wild animal for meat and XP; kings have no skills', () => {
+test('king: walks with input, kills a wild animal for meat and XP; the old skill command does nothing', () => {
   const w = mp(5);
   applyCommand(w, { p: 0, c: 'join', name: 'A', race: 'fire' });
   const k = kingOf(w, 0);
@@ -46,7 +46,6 @@ test('king: walks with input, kills a wild animal for meat and XP; kings have no
   applyCommand(w, { p: 0, c: 'kin', mx: 0, my: 0 });
   const a = newAnimal(w, 'sheep', Math.floor(k.x) + 1, Math.floor(k.y), 5);
   a.x = k.x + 1; a.y = k.y;
-  w.animals.push(a);
   const food = w.cities[0].res.food;
   applyCommand(w, { p: 0, c: 'kin', mx: 0, my: 0, atk: true });
   stepTicks(w, 30);
