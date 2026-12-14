@@ -5,9 +5,13 @@ import { createWorld, stepWorld, drainEvents, territory, cityStats, clock, isChi
 import { applyCommand } from '../rules/commands.js';
 import { roadBlock } from '../rules/roads.js';
 import { crownKing, kingOf, kingStats, kingHp } from '../rules/king.js';
+import { kitOf } from '../rules/races.js';
 import { createKingHud } from '../ui/kinghud.js';
 import FxLayer from '../fx/FxLayer.js';
-import DungeonView from './DungeonView.js';
+import DungeonView, { RACE_FX, RACE_SCALE, statusTint } from './DungeonView.js';
+
+// a running buff shows on the king (the first that matches)
+const BUFF_TINT = [['wyrm', 0xffb070], ['bloodrite', 0xff6a6a], ['blaze', 0xffa860], ['iceskin', 0xb8e8ff], ['mountain', 0xc8b8a0], ['scales', 0xffe090], ['fury', 0xff9a8a]];
 import TerrainLayer from './TerrainLayer.js';
 import FogLayer from './FogLayer.js';
 import Minimap from './Minimap.js';
@@ -173,10 +177,13 @@ export default class PlayScene extends Phaser.Scene {
     this.makeKingTextures();
     this.kingSprites = new Map(); // king id -> { body, bar, x, y, swing }
     this.dview = new DungeonView(this); // gates, dungeons, monsters (rules/dungeon.js)
+    this.aimG = this.add.graphics().setDepth(-3e4); // a dragged skill's aim, on the floor
+    this.aiming = null;
     this.hud = createKingHud({
       stick: (x, y) => { this.stick = [x, y]; },
       attack: (on) => { this.touchAtk = on; },
-      cast: (slot) => this.exec({ c: 'kcast', slot }),
+      cast: (slot, d) => this.castAt(slot, d),
+      aim: (slot, d) => { this.aiming = slot < 0 ? null : { slot, d }; },
       stat: (stat) => this.exec({ c: 'kstat', stat }),
       gate: () => this.exec({ c: 'kgate' }),
     });
@@ -190,7 +197,7 @@ export default class PlayScene extends Phaser.Scene {
       const k = e.key.toLowerCase();
       if (k === 'k') return this.setKingMode(!this.kingMode);
       if (!this.kingMode) return;
-      if (k >= '1' && k <= '5') return this.exec({ c: 'kcast', slot: Number(k) - 1 });
+      if (k >= '1' && k <= '5') return this.castAt(Number(k) - 1, 'mouse');
       if (k === 'e') return this.exec({ c: 'kgate' });
       if (k === 'c') return this.hud.toggleStats();
       this.keys.add(k === ' ' ? 'space' : k);
@@ -1589,6 +1596,77 @@ export default class PlayScene extends Phaser.Scene {
     this.exec({ c: 'kin', mx, my, atk, fx, fy });
   }
 
+  /** Skill `slot` of my king: from the button's drag (d = { x, y, f } screen direction and reach), from the mouse
+   * (d = 'mouse': keys 1-5) or auto-aimed (d = null). */
+  castAt(slot, d) {
+    const k = kingOf(this.world, this.myP);
+    if (!k) return;
+    const t = this.aimTile(k, slot, d);
+    this.exec(t ? { c: 'kcast', slot, ax: t.x, ay: t.y } : { c: 'kcast', slot });
+  }
+
+  /** The tile point skill `slot` would be aimed at (dungeon-local inside one), or null for self and auto aim. */
+  aimTile(k, slot, d) {
+    const s = kitOf(k.race)[slot];
+    if (!s || s.aim === 'self' || !d) return null;
+    const range = s.range ?? s.dist ?? 0;
+    let x, y;
+    if (d === 'mouse') {
+      const ptr = this.input.activePointer;
+      const t = worldToTile(ptr.worldX, ptr.worldY + 6); // the pointer is on a body; its feet are a little below
+      x = t.tx - (k.dg ? this.dview.DX : 0);
+      y = t.ty;
+      const n = Math.hypot(x - k.x, y - k.y);
+      if (n > range && n > 0) { x = k.x + ((x - k.x) / n) * range; y = k.y + ((y - k.y) / n) * range; }
+    } else {
+      let mx = d.x / 32 + d.y / 16, my = d.y / 16 - d.x / 32; // a screen direction to tiles
+      const n = Math.hypot(mx, my) || 1;
+      const r = Math.max(1, range * d.f);
+      x = k.x + (mx / n) * r;
+      y = k.y + (my / n) * r;
+    }
+    return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+  }
+
+  /** While a skill button is dragged: its range around the king and where it will land (a line, a circle or a cone). */
+  drawAim() {
+    const g = this.aimG;
+    g.clear();
+    if (!this.aiming || !this.kingMode) return;
+    const k = kingOf(this.world, this.myP);
+    const s = k && !k.dead && kitOf(k.race)[this.aiming.slot];
+    if (!s) return;
+    const F = RACE_FX[k.race] ?? RACE_FX.giant;
+    const at = (x, y) => this.dview.at(x, y, k.dg);
+    const p = at(k.x, k.y);
+    const range = s.range ?? s.dist ?? s.r ?? 1;
+    g.lineStyle(1, F.c, 0.5).strokeEllipse(p.x, p.y, range * 45.2, range * 22.6);
+    if (s.aim === 'self') {
+      g.fillStyle(F.c, 0.18).fillEllipse(p.x, p.y, (s.r || range) * 45.2, (s.r || range) * 22.6);
+      return;
+    }
+    const t = this.aimTile(k, this.aiming.slot, this.aiming.d);
+    if (!t) return; // a tap: the nearest foe
+    const q = at(t.x, t.y);
+    if (s.aim === 'circle') {
+      g.lineStyle(1, F.c, 0.6).lineBetween(p.x, p.y, q.x, q.y);
+      g.fillStyle(F.c, 0.25).fillEllipse(q.x, q.y, (s.r || 1) * 45.2, (s.r || 1) * 22.6);
+      g.lineStyle(1, F.hi, 0.9).strokeEllipse(q.x, q.y, (s.r || 1) * 45.2, (s.r || 1) * 22.6);
+    } else if (s.aim === 'cone') {
+      const a0 = Math.atan2(t.y - k.y, t.x - k.x), half = s.kind === 'channel' ? 1.05 : 1.37;
+      g.fillStyle(F.c, 0.22).beginPath().moveTo(p.x, p.y);
+      for (let i = 0; i <= 10; i++) {
+        const a = a0 - half + (2 * half * i) / 10, e = at(k.x + Math.cos(a) * range, k.y + Math.sin(a) * range);
+        g.lineTo(e.x, e.y);
+      }
+      g.closePath().fillPath();
+    } else { // line or target: an arrow to the point
+      g.lineStyle(3, F.c, 0.35).lineBetween(p.x, p.y, q.x, q.y);
+      g.lineStyle(1, F.hi, 0.9).lineBetween(p.x, p.y, q.x, q.y);
+      g.fillStyle(F.hi, 0.9).fillEllipse(q.x, q.y, 8, 4);
+    }
+  }
+
   /** Kings on the map: smoothed between sim ticks, a walk / swing / idle frame, a health bar; ours leads the camera. */
   syncKings(dt) {
     const seen = new Set();
@@ -1639,17 +1717,21 @@ export default class PlayScene extends Phaser.Scene {
         .setPosition(p.x, p.y)
         .setDepth(at.d + 1)
         .setVisible(vis);
-      if (k.guardT > 0) s.body.setTint(0x9ad0ff).setAlpha(0.6);
-      else s.body.setAlpha(1);
-      if (k.guardT > 0) { /* tinted above */ } else if (k.buffs?.rage > 0) s.body.setTint(0xff8a6a);
-      else if (k.hurtT > 0) s.body.setTint(0xff9090);
+      const scale = RACE_SCALE(k);
+      s.body.setScale(scale).setAlpha(k.guardT > 0 ? 0.6 : k.hidden ? (mine ? 0.45 : 0.18) : 1);
+      const st = statusTint(k), buff = BUFF_TINT.find(([b]) => k.buffs?.[b] > 0);
+      if (k.hurtT > 0) s.body.setTint(0xff9090);
+      else if (st >= 0) s.body.setTint(st);
+      else if (k.guardT > 0) s.body.setTint(0x9ad0ff);
+      else if (buff) s.body.setTint(buff[1]);
       else s.body.clearTint();
       s.bar.clear();
       if (vis) {
         const f = Math.max(0, Math.min(1, k.hp / kingHp(k)));
-        s.bar.fillStyle(0x0b0c0f, 0.85).fillRect(p.x - 7, p.y - 24, 14, 3);
-        s.bar.fillStyle(mine ? 0x8fcf6f : 0xe0564f, 1).fillRect(p.x - 6, p.y - 23, Math.round(12 * f), 1);
-        if (mine) s.bar.fillStyle(0xe8c25a, 1).fillTriangle(p.x - 2, p.y - 29, p.x + 2, p.y - 29, p.x, p.y - 26); // ours
+        const top = p.y - Math.round(24 * scale);
+        s.bar.fillStyle(0x0b0c0f, 0.85).fillRect(p.x - 7, top, 14, 3);
+        s.bar.fillStyle(mine ? 0x8fcf6f : 0xe0564f, 1).fillRect(p.x - 6, top + 1, Math.round(12 * f), 1);
+        if (mine) s.bar.fillStyle(0xe8c25a, 1).fillTriangle(p.x - 2, top - 5, p.x + 2, top - 5, p.x, top - 2); // ours
       }
       if (mine && this.kingMode) { // the camera leads toward him (or his hall while he waits to rise)
         const cam = this.cameras.main;
@@ -1737,6 +1819,7 @@ export default class PlayScene extends Phaser.Scene {
     this.syncShips((delta / 1000) * simRate);
     this.syncKings(delta / 1000);
     this.dview.update(delta / 1000);
+    this.drawAim();
     this.seeThroughTrees(delta / 1000);
     if (this.picked.size) { // the dead and the discharged drop out
       const alive = new Set(soldiersOf(this.world, this.me).map((v) => v.id));

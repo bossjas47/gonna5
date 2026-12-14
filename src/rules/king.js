@@ -556,7 +556,9 @@ export function kingStats(world, player) {
     trait: { name: TRAITS[k.race].name, desc: TRAITS[k.race].desc },
     beats: ELEMENTS[(ELEMENTS.indexOf(k.race) + 1) % ELEMENTS.length],
     weak: ELEMENTS[(ELEMENTS.indexOf(k.race) + ELEMENTS.length - 1) % ELEMENTS.length],
-    buffs: Object.keys(k.buffs).filter((b) => k.buffs[b] > 0).map((b) => ({ key: b, left: r1(k.buffs[b]) })),
+    beatsName: RACES[ELEMENTS[(ELEMENTS.indexOf(k.race) + 1) % ELEMENTS.length]].th,
+    weakName: RACES[ELEMENTS[(ELEMENTS.indexOf(k.race) + ELEMENTS.length - 1) % ELEMENTS.length]].th,
+    buffs: Object.keys(k.buffs).filter((b) => k.buffs[b] > 0).map((b) => ({ key: b, left: r1(k.buffs[b]), name: b === 'fury' ? 'โทสะ' : kitOf(k.race).find((s) => s.key === b)?.name ?? b })),
     fury: k.buffs.fury > 0 ? k.fury : 0, hidden: !!k.hidden, chan: k.chan?.key ?? '',
     guard: k.guardT > 0, castN: k.castN ?? 0, castKey: k.castKey ?? '',
     daily: q && {

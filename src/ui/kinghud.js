@@ -18,8 +18,10 @@ function portraitUrl(race) {
   return portraits.get(race);
 }
 
-/** handlers: stick(x, y) screen direction -1..1 (0, 0 = stop), attack(on), cast(slot), stat(key), gate(). */
-export function createKingHud({ stick, attack, cast = () => {}, stat = () => {}, gate = () => {} }) {
+/** handlers: stick(x, y) screen direction -1..1 (0, 0 = stop), attack(on), cast(slot, dir) (dir = { x, y, f }: a screen
+ * direction and how far, 0..1, from dragging the button; null = a tap, aim at the nearest foe), aim(slot, dir) while a
+ * button is dragged (null when the drag ends), stat(key), gate(). */
+export function createKingHud({ stick, attack, cast = () => {}, aim = () => {}, stat = () => {}, gate = () => {} }) {
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const root = document.createElement('div');
   root.className = `khud${touch ? ' touch' : ''}`;
@@ -32,6 +34,7 @@ export function createKingHud({ stick, attack, cast = () => {}, stat = () => {},
         <div class="kbar hp"><i></i><span data-khp></span></div>
         <div class="kbar mp"><i></i><span data-kmp></span></div>
         <div class="kbar xp"><i></i></div>
+        <div class="kbuffs" data-kbuffs></div>
       </div>
       <button class="kstatbtn" title="หน้าต่างสถานะ (C)"><i class="ico i-system"></i><b data-kpts hidden></b></button>
     </div>
@@ -48,6 +51,7 @@ export function createKingHud({ stick, attack, cast = () => {}, stat = () => {},
       <div class="kwhead">[ ระบบ ] สถานะ <button class="kwx">×</button></div>
       <div class="kwbody">
         <div class="kwtop" data-kwtop></div>
+        <div class="kwtrait" data-kwtrait></div>
         <div class="kwstats" data-kwstats></div>
         <div class="kwmore" data-kwmore></div>
         <div class="kwq" data-kwq></div>
@@ -90,8 +94,34 @@ export function createKingHud({ stick, attack, cast = () => {}, stat = () => {},
     pad.addEventListener('pointercancel', end);
   }
 
+  // drag a skill button to aim it (a line, a circle or a cone shows in the world); a tap or a short drag auto-aims
+  const DRAG = { min: 12, max: 90 }; // px: under min is a tap; max is full range
   for (const b of root.querySelectorAll('.ksk')) {
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); cast(Number(b.dataset.slot)); });
+    let st = null;
+    const dirOf = (e) => {
+      const dx = e.clientX - st.x, dy = e.clientY - st.y, n = Math.hypot(dx, dy);
+      return n < DRAG.min ? null : { x: dx / n, y: dy / n, f: Math.min(1, n / DRAG.max) };
+    };
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (b.classList.contains('off')) return;
+      st = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      b.setPointerCapture(e.pointerId);
+      b.classList.add('aiming');
+      aim(Number(b.dataset.slot), null);
+    });
+    b.addEventListener('pointermove', (e) => { if (st && e.pointerId === st.id) aim(Number(b.dataset.slot), dirOf(e)); });
+    const end = (e, go) => {
+      if (!st || e.pointerId !== st.id) return;
+      const d = dirOf(e);
+      st = null;
+      b.classList.remove('aiming');
+      aim(-1, null);
+      if (go) cast(Number(b.dataset.slot), d);
+    };
+    b.addEventListener('pointerup', (e) => end(e, true));
+    b.addEventListener('pointercancel', (e) => end(e, false));
   }
   const win = $('.kwin');
   const toggle = () => { win.hidden = !win.hidden; if (!win.hidden && last) paintWin(last); };
@@ -110,6 +140,7 @@ export function createKingHud({ stick, attack, cast = () => {}, stat = () => {},
   function paintWin(k) {
     $('[data-kwtop]').innerHTML = `<b style="color:${k.rankColor}">ฮันเตอร์แรงค์ ${k.rank}</b> · เลเวล ${k.level}${k.nextRank ? ` <span>(แรงค์ถัดไปที่เลเวล ${k.nextRank})</span>` : ''}<br>แต้มเหลือ <b class="kwpts">${k.points}</b>`;
     $('[data-kwstats]').innerHTML = k.stats.map((s) => `<div class="kws" title="${esc(STAT_TIP[s.key])}"><span>${esc(s.name)}</span><b>${s.value}</b><button data-stat="${s.key}" ${k.points > 0 ? '' : 'disabled'}>+</button></div>`).join('');
+    $('[data-kwtrait]').innerHTML = k.trait ? `<b>${esc(k.raceName)}</b> · ติดตัว <b>${esc(k.trait.name)}</b><br><small>${esc(k.trait.desc)}</small><br><small>ชนะทาง <b class="ok">${esc(k.beatsName)}</b> (+15%) · แพ้ทาง <b class="pen">${esc(k.weakName)}</b> (-15%)</small>` : '';
     $('[data-kwmore]').innerHTML = `โจมตี <b>${k.atk}</b> · เกราะ <b>${k.armor}</b> · คริ <b>${k.crit}%</b><br>ฟัน <b>${k.rate}</b>/วิ · เดิน <b>${k.speed}</b> · มานา <b>${k.maxMana}</b>`;
     const q = k.daily;
     if (q) {
@@ -154,6 +185,8 @@ export function createKingHud({ stick, attack, cast = () => {}, stat = () => {},
         b.querySelector('s').style.height = `${s.have && s.left > 0 ? (s.left / s.cd) * 100 : 0}%`;
         b.title = `${s.name} · มานา ${s.mana} · คูลดาวน์ ${s.cd} วิ\n${s.desc}`;
       });
+      $('[data-kbuffs]').innerHTML = k.buffs.map((b) => `<span class="kbuff" title="${esc(b.name)}"><i class="ico i-${b.key === 'fury' ? 'bloodrite' : b.key}"></i>${b.key === 'fury' ? `x${k.fury}` : Math.ceil(b.left)}</span>`).join('')
+        + (k.hidden ? '<span class="kbuff" title="ซ่อนตัว"><i class="ico i-smoke"></i>ซ่อน</span>' : '');
       const q = k.daily;
       $('[data-kquest]').innerHTML = q ? (q.done ? '<b class="ok">เควสรายวันสำเร็จ</b>' : `เควสรายวัน · ปราบ ${q.kills}/${q.goal.kills} · เดิน ${q.walk}/${q.goal.walk} · ฟัน ${q.swings}/${q.goal.swings} · เหลือ ${q.hours} ชม.`) : '';
       const dg = k.dungeon, kd = $('.kdg');
