@@ -53,7 +53,11 @@ Phaser 4.3 changelog before relying on it.
   - `colony.js`: colonies (a capital of level 2 with 80 people founds a village of the same player), tribute, loyalty,
     uprising (rebels fight loyal soldiers; unchecked, the village breaks away as a new player); bound via `bindColony()`.
     The player's build menu (`playerBuild`, `placeBlock`, `buildMenu`, `setAutoBuild`) is in city.js.
-  - `king.js`: each player's king (7 races in `RACES`, numbers in `KING`), ARPG sword combat (no skills), levels, respawn; `kingStats()` for the HUD.
+  - `king.js`: each player's king (7 races in `RACES`, numbers in `KING`), ARPG sword combat, skills, levels, respawn; `kingStats()` for the HUD.
+  - `hunter.js`: the hunter system around a king: ranks E–S (`RANKS`), five stats and points (`HUNTER`), system skills with mana (`SKILLS`), the daily quest (`DAILY`).
+  - `dungeon.js`: gates (`world.portals`; `world.gates` is the city-gate tile set) leading to dungeons on their own grids (`world.dungeons`, `k.dg`),
+    the daily quest's penalty zone, gates that break and send monsters (species `mob` in `world.animals`) at the town; numbers in `GATE`, `PENALTY`.
+  - `monsters.js`: monster kinds and bosses (`MOBS`, growth per level in `MOB`, `POOL` and `BOSS` per rank).
   - `roads.js`: dirt paths worn by villagers' steps and stone roads the player drags (`map.road`, numbers in `ROADS`), faster walking; bound via `bindRoads()`.
   - `events.js`: hard times (numbers in `EVENTS`): bandit raids at night (species `bandit` in `world.animals`), fires that spread between wooden
     buildings (the `fire` job douses them), plague, drought, flood; `eventStats()` for the UI. `createWorld({ hard: false })` turns them off.
@@ -71,7 +75,8 @@ Phaser 4.3 changelog before relying on it.
   Preview on terrain: `npm run buildings:render` (`HALLS=1` for the hall tiers; `TIERS=1` for the building tiers; `CAMP=1` for the barracks tiers (tents, palisade fort, stone fort); `ARMY=1` for smelter, smithy and barracks; `CROP='{"x":-90,"y":120,"w":150,"h":110}' ZOOM=6`).
 - `src/art/villagers.js` — villagers painted with pixelfx: posed skeleton per frame, outfit and tool per job, leader cloak.
   Sheets of 2 views x 15 frames (idle, walk x4, work x2, carry x4, swim x4), 16x20, feet at (8, 18). Preview: `npm run villagers:render`
-  (`VARIANTS='0,3' ZOOM=8`; `KINGS=1` for the 7 race kings: `makeKings`, `kingPortrait`).
+  (`VARIANTS='0,3' ZOOM=8`; `KINGS=1` for the 7 race kings: `makeKings`, `kingPortrait`). Gate monsters are the same skeleton (`MOB_LOOK`, `makeMobs`); preview `npm run monsters:render`.
+- `src/art/dungeon.js` — dungeon floor and wall blocks, portal palettes by rank.
 - `src/art/animals.js` — cow, horse, sheep, goat, pig, bear painted as one parametric quadruped, 26x22, feet at (13, 20),
   columns idle, walk x4, graze, rear; young at 0.65. Pens are `makePens()` in buildings.js. Preview: `npm run animals:render`.
 - `src/art/ships.js` — boat, fishing boat, merchant ship and warship painted as one parametric hull with masts and sails,
@@ -80,7 +85,7 @@ Phaser 4.3 changelog before relying on it.
 - `src/art/lights.js`, `src/art/torches.js` — night lights (torch post, flame, halo) and the sky grade by hour; preview
   `npm run daynight:render` (`HOURS='6,9,13,18.5,21,0'`).
 - `src/scenes/` — `WeatherLayer` (rain, snow, lightning over the view; dims `DayNight.weather`), `DayNight` (graded main camera + unfiltered light camera; create it first, pass lights to
-  `dayNight.light(go)`), `TerrainLayer` (streams chunks of explored land around the camera within a frame budget, partial re-bake on tile change), `FogLayer` (low-res fog canvas over the view), `Minimap` (draws the fogged world into the UI's minimap canvas; tap/drag jumps the camera, 5 zooms), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
+  `dayNight.light(go)`), `TerrainLayer` (streams chunks of explored land around the camera within a frame budget, partial re-bake on tile change), `FogLayer` (low-res fog canvas over the view), `DungeonView` (portals, the dungeon a king is in drawn past the map's edge, monsters, damage numbers, skill fx), `Minimap` (draws the fogged world into the UI's minimap canvas; tap/drag jumps the camera, 5 zooms), `BootScene` (hands over to play), `PlayScene` (map, buildings, villagers, territory, camera
   drag/zoom, pixelfx effects on sim events).
 - `src/art/icons.js` — UI icons: 10x10 pixel maps painted with pixelfx into 12x12 icons with an outline, shown at 2x
   as CSS classes `.i-<name>`. No emoji in the UI. Preview: `npm run icons:render`.
@@ -114,6 +119,7 @@ Phaser 4.3 changelog before relying on it.
 - `npm run deploy` — build and deploy the game and room server to Cloudflare (Worker `gonna5`; game files inlined, see docs/features/multiplayer/implementation.md).
   A URL with `?seed`, `?size`, `?cities` or `?offline` skips the login screen and plays offline.
 - `npm run world:render -- <seed> [size] [towns]` — top-down PNG of a whole world in `records/terrain/world-<seed>.png`
+- `npm run hunter:balance` — a king at each level against a room of a gate of his rank (HP lost, deaths)
 - `npm run fx:list -- <words>` — search pixelfx effects
 - `npm run fx:render -- <category/name> [--opts '{...}']` — render a contact sheet to
   `node_modules/pixelfx/records/<category>/<name>/contact.png` (open the PNG to look at it).
