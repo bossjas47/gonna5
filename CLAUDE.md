@@ -54,7 +54,9 @@ Phaser 4.3 changelog before relying on it.
     uprising (rebels fight loyal soldiers; unchecked, the village breaks away as a new player); bound via `bindColony()`.
     The player's build menu (`playerBuild`, `placeBlock`, `buildMenu`, `setAutoBuild`) is in city.js.
   - `king.js`: each player's king (7 races in `RACES`, numbers in `KING`), ARPG sword combat, skills, levels, respawn; `kingStats()` for the HUD.
-  - `hunter.js`: the hunter system around a king: ranks E–S (`RANKS`), five stats and points (`HUNTER`), system skills with mana (`SKILLS`), the daily quest (`DAILY`).
+  - `races.js`: race numbers: skill slots (`SLOTS`), traits (`TRAITS`), the element wheel ±15% (`ELEMENTS`), statuses (`STATUS`), the four-skill kit per race (`KITS`, `kitOf`); `human` is now `giant`.
+  - `skills.js`: what race skills do: aimed casts, bolts (`world.kshots`), zones (`world.kzones`), channels, statuses (`o.st`), corpses, allies (skeletons, clones), bursts for the scene (`world.booms`).
+  - `hunter.js`: the hunter system around a king: ranks E–S (`RANKS`), five stats and points (`HUNTER`), mana, buff sums (`bsum`), the daily quest (`DAILY`).
   - `dungeon.js`: gates (`world.portals`; `world.gates` is the city-gate tile set) leading to dungeons on their own grids (`world.dungeons`, `k.dg`),
     the daily quest's penalty zone, gates that break and send monsters (species `mob` in `world.animals`) at the town; numbers in `GATE`, `PENALTY`.
   - `monsters.js`: monster kinds and bosses (`MOBS`, growth per level in `MOB`, `POOL` and `BOSS` per rank).

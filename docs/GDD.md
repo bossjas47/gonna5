@@ -1,6 +1,6 @@
 # ชื่อชั่วคราว: Realmforge — Game Design Document
 
-**Version:** 0.41 · **Updated:** 2026-12-14 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.42 · **Updated:** 2026-12-14 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 ผู้เล่นเป็น "เทพผู้ปกครอง" ที่มองโลกยุคกลางจากมุม isometric: ปั้นแผ่นดิน เรียกฝนหรือภัยพิบัติ และเลือกอาณาจักรหนึ่งให้ดูแล
@@ -61,7 +61,7 @@
 | Multiplayer rooms | in progress | MVP | ล็อกอินชื่อและรหัส เข้าห้องด้วยรหัสห้อง (คนแรกตั้ง) สูงสุด 7 คน คนละเมืองในโลกเดียวกัน ไม่มีเมือง AI · lockstep ผ่าน Cloudflare Worker · คนที่ออก AI ดูแลเมืองให้ (ไม่เริ่มสงคราม) กลับมาเห็นรายงานสิ่งที่เปลี่ยน | [design](features/multiplayer/design.md) |
 | Kings (player mode) | in progress | MVP | ราชาของเมืองเป็นตัวละครหลัก 7 เผ่า (Ice Fire Dragon Shadow Necro Demon Human) บังคับแบบ ARPG ฟันดาบ เลเวล ฟื้นที่ศาลากลาง · ยังไม่มีไอเท็ม | [design](features/kings/design.md) |
 | Hunter system | implemented | MVP | ระบบฮันเตอร์ของราชา: แรงค์ E–S ค่าสถานะ 5 อย่างลงแต้มเอง สกิล 5 อันใช้มานา เควสรายวันพร้อมโซนลงโทษ · ประตูมิติใกล้เมืองนำไปดันเจียนแผนที่แยก มอนสเตอร์ 7 ชนิด บอส 3 ตัว · ทิ้งไว้นานประตูแตก มอนบุกเมือง | [design](features/hunter-system/design.md) |
-| Races | designed | MVP | 7 เผ่าเป็นอารยธรรม (น้ำแข็ง ไฟ ยักษ์ เงา เนโคร มังกร ปีศาจ): ราชามีคุณสมบัติและสกิลเผ่า 4 อัน · เมืองมีโบนัสและจุดอ่อน อาคารพิเศษ ทหารพิเศษ · ชาวบ้านและอาคารหน้าตาตามเผ่า | [design](features/races/design.md) |
+| Races | in progress | MVP | 7 เผ่าเป็นอารยธรรม (น้ำแข็ง ไฟ ยักษ์ เงา เนโคร มังกร ปีศาจ): ราชามีคุณสมบัติและสกิลเผ่า 4 อัน · เมืองมีโบนัสและจุดอ่อน อาคารพิเศษ ทหารพิเศษ · ชาวบ้านและอาคารหน้าตาตามเผ่า | [design](features/races/design.md) |
 | Roads | implemented | MVP | ทางดินเกิดเองตรงที่ชาวบ้านเดินบ่อย · ถนนหินลากปูจากเมนูสร้าง ไทล์ละหิน 1 · เดินบนถนนเร็วขึ้น | [design](features/roads/design.md) |
 | Hard times | implemented | MVP | โจรป่าบุกกลางคืน (เตือนตอนเช้า ปล้นคลัง จุดไฟ) · ไฟไหม้ลามระหว่างอาคารไม้ ชาวบ้านช่วยดับ · โรคระบาดแพร่ตามบ้านใกล้กัน (โบสถ์ช่วย) · ภัยแล้ง · น้ำท่วมเมืองริมแม่น้ำ | [design](features/events/design.md) |
 | Save and load | idea | later | เซฟ seed + diff ของพื้นดิน + สถานะ sim ลง IndexedDB | — |
@@ -111,6 +111,7 @@
 
 ## Change log
 **0.1 (2026-12-13):** first draft.
+**0.42 (2026-12-14):** [races](features/races/design.md): R1 ราชา 7 เผ่าทำแล้ว: สกิลเผ่า 28 อัน คุณสมบัติ ธาตุแพ้ทาง ±15% สถานะ ลากปุ่มเพื่อเล็ง (บาลานซ์เนโครยังค้าง)
 **0.41 (2026-12-14):** [races](features/races/design.md): ออกแบบ 7 เผ่าแบบอารยธรรม (D-018)
 **0.40 (2026-12-14):** [hunter-system](features/hunter-system/design.md): ระบบฮันเตอร์ แรงค์ ค่าสถานะ สกิล เควสรายวัน ประตูมิติ ดันเจียน มอนสเตอร์และบอส (D-017) · [kings](features/kings/design.md): เลเวลสูงสุด 100 สกิลกลับมา
 **0.39 (2026-12-13):** [town-management](features/town-management/design.md): แท็บบริหาร (ภาษี ลำดับงาน งานเฉลิมฉลอง) · [village-sim](features/village-sim/design.md): เมืองจำว่างานไหนไม่มีในระยะ (sim เร็วขึ้น ~2.6 เท่าบนแผนที่ใหญ่) · แปลงไร่ใหม่เริ่มที่แถวที่ต่อได้ยาว · แก้ไฟคบเพลิงไม่ขยับ และบัฟเฟอร์แสงกลางคืนที่สร้างใหม่ทุกเฟรม

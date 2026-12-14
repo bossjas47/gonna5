@@ -6,7 +6,7 @@
 - [x] A new king has five stats with his race's lean, rank E, full mana; a point raises HP at once (hunter.test.js: `hunter: a new king has five stats…`)
 - [x] Ranks follow level; level-ups past a rank or a skill level post system messages (hunter.test.js: `hunter: ranks by level…`)
 - [x] Skills are locked until their level, cost mana, go on cooldown; dash moves him and blocks damage (hunter.test.js: `skills: locked until their level…`)
-- [x] The whirl hits every foe around him (hunter.test.js: `skills: the whirl strikes every foe around him`)
+- [x] A giant's stomp hits every foe around him (hunter.test.js: `skills: a giant stomp strikes every foe around him`)
 - [x] Daily quest counts walking, swings and kills; done gives points and a heal; unfinished after playing sends him to the penalty zone, which he cannot leave and leaves after 45 s (hunter.test.js: `daily quest: …`)
 - [x] Over 6 ranks × 30 seeds every dungeon room is reachable, the boss is in its room, the exit by the spawn (hunter.test.js: `dungeons: every room is reachable… (sweep)`)
 - [x] A gate opens near the town; inside, monsters come at the king; the boss falls, gold goes to the town, he steps out (hunter.test.js: `gates: one opens near the town…`)
