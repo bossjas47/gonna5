@@ -398,6 +398,19 @@ export default class DungeonView {
       else if (b.key === 'knives') A.lineStyle(1, F.hi, 1).lineBetween(p.x + tx * 2, y + ty * 2, p.x - tx * 3, y - ty * 3);
       else A.fillStyle(F.c, 0.35).fillCircle(p.x, y, big + 1.5).fillStyle(F.hi, 1).fillCircle(p.x, y, big * 0.6);
     }
+    for (const k of world.kings) { // a running buff: a ring of his colour at his feet and motes rising round him
+      if (k.dead || !k.buffs || !this.shows(k.x, k.y, k.dg, mine)) continue;
+      const on = Object.keys(k.buffs).filter((b) => k.buffs[b] > 0 && b !== 'fury');
+      if (!on.length) continue;
+      const F = fxOf(k.race), p = this.at(k.x, k.y, k.dg), sc2 = RACE_SCALE(k);
+      const pulse = 0.5 + 0.5 * Math.sin(now * 6);
+      G.fillStyle(F.c, 0.16 + 0.1 * pulse).fillEllipse(p.x, p.y, 30 * sc2, 15 * sc2);
+      G.lineStyle(1, F.hi, 0.7).strokeEllipse(p.x, p.y, (26 + 4 * pulse) * sc2, (13 + 2 * pulse) * sc2);
+      for (let i = 0; i < 8; i++) {
+        const ph = (now * 0.9 + i / 8) % 1, u = i * 0.785 + now * 1.5;
+        A.fillStyle(i % 2 ? F.c : F.hi, 1 - ph).fillRect(Math.round(p.x + Math.cos(u) * 9 * sc2), Math.round(p.y - 2 + Math.sin(u) * 4 * sc2 - ph * 22 * sc2), 1, 2);
+      }
+    }
     for (const k of world.kings) { // channels: a cone of breath, or a beam to the foe being drained
       if (!k.chan || k.dead || !this.shows(k.x, k.y, k.dg, mine)) continue;
       const s = k.kit?.find((o) => o.key === k.chan.key);
@@ -483,8 +496,6 @@ export default class DungeonView {
         const img = sc.add.image(0, 0, key, '0-0').setOrigin(FOOT[0] / FW, FOOT[1] / FH);
         s = { img, x: a.x, y: a.y, dist: 0, view: 0, flip: false };
         this.allies.set(a.id, s);
-        const p = this.at(a.x, a.y, a.dg);
-        if (this.shows(a.x, a.y, a.dg, mine)) sc.fx.spawn(poof, { x: p.x, y: p.y, palette: a.kind === 'clone' ? SHADOW_PAL : NECRO_PAL, light: 0.3, seed: a.id % 97 });
       }
       s.dist += Math.hypot(a.x - s.x, a.y - s.y);
       s.x = a.x; s.y = a.y;
@@ -504,7 +515,7 @@ export default class DungeonView {
     }
     for (const [id, s] of this.allies) if (!seen.has(id)) {
       const p = this.at(s.x, s.y, this.myDungeon());
-      if (s.img.visible) sc.fx.spawn(poof, { x: p.x, y: p.y, palette: PAL.smoke, light: 0.1, seed: id % 97 });
+      if (s.img.visible) sc.fx.spawn(critHit, { x: p.x, y: p.y - 6, height: 8, light: 0.2, seed: id % 97 }); // a small flash as it goes
       s.img.destroy();
       this.allies.delete(id);
     }
@@ -521,7 +532,7 @@ export default class DungeonView {
         if (key === 'step') { const f = front(10); fx.spawn(critHit, { x: f.x, y: f.y - 8, height: 14, light: 0.4, seed }); }
         break;
       case 'stomp':
-        fx.spawn(groundSlam, { x: p.x, y: p.y, reach: 50, palette: DUST_PAL, light: 0.3, seed });
+        fx.spawn(groundSlam, { x: p.x, y: p.y, reach: 50, palette: PAL.earth, light: 0.5, seed });
         this.scene.cameras.main.shake(180, 0.006);
         break;
       case 'landslide': {
