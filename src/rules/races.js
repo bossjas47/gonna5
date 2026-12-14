@@ -20,7 +20,8 @@ export const SLOTS = [
  * fire: blows burn (dps × attack for time s); a burning foe that falls bursts. giant: every `every`-th swing knocks
  * back and stuns; into a wall: a longer stun and a bonus blow. shadow: the first blow after `ambush` s out of a fight
  * is a crit of `hit`; standing still `hide` s hides him from foes farther than `seen` tiles. necro: kills leave
- * corpses for `corpse` s (raised by his skills) and give `soul` mana. dragon: below `below` of his HP, armour and
+ * corpses for `corpse` s (raised by his skills) and give `soul` mana; one bound skeleton always walks with him (`bound`:
+ * its attack; `back` s after he rises or it is lost, a new one stands up; it goes through gates with him and is not in allyCap). dragon: below `below` of his HP, armour and
  * regeneration surge for `time` s (once per `cd` s). demon: leech of the damage dealt; a kill heals and stacks fury.
  */
 export const TRAITS = {
@@ -28,7 +29,7 @@ export const TRAITS = {
   fire: { name: 'เผาไหม้', dps: 0.2, time: 3, boom: 1.5, boomMult: 0.5, desc: 'ฟันแล้วติดไฟ 3 วิ ศัตรูที่ตายตอนติดไฟระเบิดใส่ตัวข้าง ๆ' },
   giant: { name: 'กระแทก', every: 3, knock: 1.5, stun: 0.5, wallStun: 1, wallMult: 0.5, desc: 'ฟันครั้งที่ 3 ผลักศัตรู 1.5 ไทล์ ชนกำแพงมึนนานขึ้นและเจ็บเพิ่ม' },
   shadow: { name: 'ซุ่มโจมตี', ambush: 3, hit: 2.2, hide: 1.5, seen: 2, desc: 'ไม่ได้สู้ 3 วิ ตีแรกคริติคอล ×2.2 · ยืนนิ่ง 1.5 วิ ศัตรูมองไม่เห็น' },
-  necro: { name: 'เก็บวิญญาณ', corpse: 15, soul: 6, desc: 'ศัตรูที่ล้มทิ้งศพไว้ 15 วิ ให้ปลุกได้ และได้มานา 6' },
+  necro: { name: 'เก็บวิญญาณ', corpse: 15, soul: 6, bound: { atk: 0.9, back: 5 }, desc: 'มีโครงกระดูกคู่กาย 1 ตัวเสมอ (ตายแล้วลุกใหม่ใน 5 วิ) · ศัตรูที่ล้มทิ้งศพไว้ 15 วิ ให้ปลุกได้ และได้มานา 6' },
   dragon: { name: 'เลือดมังกร', below: 0.3, time: 6, armor: 0.4, regen: 3, cd: 60, desc: 'HP ต่ำกว่า 30% เกราะ +40% ฟื้น HP ×3 นาน 6 วิ (ทุก 60 วิ)' },
   demon: { name: 'กระหายเลือด', leech: 0.1, heal: 0.08, fury: 0.05, furyMax: 5, furyTime: 10, desc: 'ดูดเลือด 10% ฆ่าแล้วฟื้น 8% และโจมตี +5% (ซ้อน 5 ครั้ง)' },
 };

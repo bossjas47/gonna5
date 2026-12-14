@@ -12,7 +12,8 @@
 - [x] Raise needs corpses; skeleton kills count for the king (races.test.js: `necromancer: raising needs corpses…`)
 - [x] Dragon blood triggers under 30% HP; demon leech heals (races.test.js: `dragon: dragon blood surges below 30%; demon: leech…`)
 - [x] Every skill of every race replays to the same world hash (races.test.js: `every skill of every race goes off at level 30…`)
-- [ ] Balance: every race within ±20% of the average HP lost (`npm run hunter:balance`: necro 32% against 15–20% for the rest)
+- [x] A necromancer's bound skeleton walks with him from the start, follows him through a gate and stands up again after 5 s (races.test.js: `necromancer: a bound skeleton walks with him…`)
+- [ ] Balance: every race within ±20% of the average HP lost (`npm run hunter:balance`: necro 23% against 15–20% for the rest, the band's top is about 22.6%)
 - [ ] Playtest: drag-to-aim feels right on a phone; each race plays differently
 
 ## How to check by hand

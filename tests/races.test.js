@@ -126,7 +126,8 @@ test('necromancer: raising needs corpses; skeletons fight for him and their kill
   assert.ok(applyCommand(w, { p: 0, c: 'kcast', slot: 2 }).why === '', 'queued');
   const mana = k.mana;
   stepTicks(w, 1);
-  assert.equal((w.allies ?? []).length, 0, 'no corpses, no skeletons');
+  const raised = () => (w.allies ?? []).filter((a) => !a.bound);
+  assert.equal(raised().length, 0, 'no corpses, no skeletons');
   assert.ok(k.mana >= mana - 1, 'most of it back');
   k.cds.raise = 0;
   dg.mobs[0].hp = 1;
@@ -134,14 +135,31 @@ test('necromancer: raising needs corpses; skeletons fight for him and their kill
   assert.equal(w.corpses.length, 1);
   assert.equal(applyCommand(w, { p: 0, c: 'kcast', slot: 2, ax: w.corpses[0].x, ay: w.corpses[0].y }).why, '');
   stepTicks(w, 1);
-  assert.equal(w.allies.length, 1);
-  assert.equal(w.allies[0].kind, 'skeleton');
+  assert.equal(raised().length, 1);
+  assert.equal(raised()[0].kind, 'skeleton');
   const left = dg.mobs[0];
   left.hp = 30; left.stunT = 99;
   const xp = k.xp, level = k.level;
   stepTicks(w, 120);
   assert.ok(!dg.mobs.includes(left), 'the skeleton cut it down');
   assert.ok(k.xp > xp || k.level > level, 'the kill was his');
+});
+
+test('necromancer: a bound skeleton walks with him from the start, follows him through a gate and stands up again', () => {
+  const { w, k } = joined('necro');
+  stepTicks(w, 1); // the first one stands up at once
+  const bound = () => (w.allies ?? []).filter((a) => a.bound && a.by === k.id);
+  assert.equal(bound().length, 1, 'one bound skeleton');
+  assert.ok(bound()[0].life >= 1e9);
+  inDungeon(w, k, [[6, 0]]);
+  stepTicks(w, 1);
+  assert.equal(bound().length, 1);
+  assert.equal(bound()[0].dg, k.dg, 'it went in with him');
+  w.allies = w.allies.filter((a) => !a.bound);
+  stepTicks(w, 40);
+  assert.equal(bound().length, 0, 'not yet');
+  stepTicks(w, 20);
+  assert.equal(bound().length, 1, 'back after 5 s');
 });
 
 test('dragon: dragon blood surges below 30%; demon: leech and a kill heals', () => {

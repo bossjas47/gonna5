@@ -375,7 +375,7 @@ export const allyCap = (k) => 3 + Math.floor(k.level / 10);
 
 function summon(world, k, s, at) {
   world.allies ??= [];
-  const mine = () => world.allies.filter((a) => a.by === k.id && a.kind === s.ally).length;
+  const mine = () => world.allies.filter((a) => a.by === k.id && a.kind === s.ally && !a.bound).length;
   if (s.ally === 'clone') {
     world.allies = world.allies.filter((a) => !(a.by === k.id && a.kind === 'clone'));
     for (let i = 0; i < s.count; i++) {
@@ -401,23 +401,42 @@ function summon(world, k, s, at) {
 /** A cursed foe of a necromancer fell: it rises at once as his (from its corpse), if he has room. */
 export function riseNow(world, k) {
   const c = world.corpses?.[world.corpses.length - 1];
-  if (!c || world.allies?.filter((a) => a.by === k.id && a.kind === 'skeleton').length >= allyCap(k)) return;
+  if (!c || world.allies?.filter((a) => a.by === k.id && a.kind === 'skeleton' && !a.bound).length >= allyCap(k)) return;
   addAlly(world, k, 'skeleton', c.x, c.y, 30, 0.75);
   world.corpses.pop();
 }
 
 function addAlly(world, k, kind, x, y, life, atk) {
   world.allies ??= [];
-  world.allies.push({ id: world.nextId++, by: k.id, kind, dg: k.dg ?? 0, x, y, life, atk, atkT: 0.4, swingT: 0, fx: k.fx, fy: k.fy, moving: false });
+  return world.allies.push({ id: world.nextId++, by: k.id, kind, dg: k.dg ?? 0, x, y, life, atk, atkT: 0.4, swingT: 0, fx: k.fx, fy: k.fy, moving: false });
 }
 
 export const ALLY = { speed: { skeleton: 2.3, clone: 3 }, reach: 1.2, every: 1.1, sight: 7, follow: 2.5 };
 
+/** A necromancer's bound skeleton: always one beside him; `back` s after he rises (or it is gone) a new one stands up. */
+function boundSkeletons(world, dt) {
+  const B = TRAITS.necro.bound;
+  for (const k of world.kings ?? []) {
+    if (k.race !== 'necro' || k.dead) continue;
+    const a = world.allies?.find((o) => o.by === k.id && o.bound);
+    if (a) {
+      if (a.dg !== (k.dg ?? 0)) { a.dg = k.dg ?? 0; a.x = k.x; a.y = k.y; } // through the gate with him
+      continue;
+    }
+    k.boundT = (k.boundT ?? 0) - dt; // the first one stands up at once
+    if (k.boundT > 0) continue;
+    k.boundT = B.back;
+    addAlly(world, k, 'skeleton', k.x, k.y, 1e9, B.atk); // bound: its life never runs down
+    world.allies[world.allies.length - 1].bound = true;
+  }
+}
+
 export function stepAllies(world, dt) {
+  boundSkeletons(world, dt);
   if (!world.allies?.length) return;
   for (const a of [...world.allies]) {
     const k = kingById(world, a.by);
-    a.life -= dt;
+    if (!a.bound) a.life -= dt;
     if (!k || k.dead || (k.dg ?? 0) !== a.dg || a.life <= 0) { world.allies.splice(world.allies.indexOf(a), 1); continue; }
     if (a.swingT > 0) a.swingT -= dt;
     a.atkT -= dt;
