@@ -32,6 +32,8 @@ const INK = '#0b0c10';
 const OURS = { town: '#e8c25a', unit: '#fff1a8', ship: '#efe3c6' };
 const THEIRS = { town: '#c0463a', unit: '#ff8a7a', ship: '#e4a098' };
 
+const GATE_COLORS = ['#b8c6d4', '#7fcf7a', '#e8d25a', '#f0963c', '#e85a4a', '#b07cf0']; // hunter.js RANKS
+
 export default class Minimap {
   /** el: the UI's minimap frame (a canvas, zoom buttons) · onJump(worldX, worldY): centre the camera there. */
   constructor(el, world, city, onJump) {
@@ -266,6 +268,9 @@ export default class Minimap {
       if (!ours && !sees(world, city, sh.x, sh.y)) continue;
       this.dot(sh.x, sh.y, ours ? OURS.ship : THEIRS.ship, 2);
     }
+    // gates (rules/dungeon.js): the system shows them, fog or not; broken-out monsters in sight
+    for (const g of world.portals ?? []) if (!g.cleared) { this.dot(g.x + 0.5, g.y + 0.5, INK, 5); this.dot(g.x + 0.5, g.y + 0.5, GATE_COLORS[g.rank], 3); }
+    for (const a of world.animals) if (a.mob && sees(world, city, a.x, a.y)) this.dot(a.x, a.y, '#e0564f', 2);
     // the camera's view
     const s = this.s;
     const x = (view.x - this.x0) * s, y = (view.y - this.y0) * s;

@@ -7,6 +7,7 @@ import { roadBlock } from '../rules/roads.js';
 import { crownKing, kingOf, kingStats, kingHp } from '../rules/king.js';
 import { createKingHud } from '../ui/kinghud.js';
 import FxLayer from '../fx/FxLayer.js';
+import DungeonView from './DungeonView.js';
 import TerrainLayer from './TerrainLayer.js';
 import FogLayer from './FogLayer.js';
 import Minimap from './Minimap.js';
@@ -171,9 +172,13 @@ export default class PlayScene extends Phaser.Scene {
     this.ui.setSeed(this.seed);
     this.makeKingTextures();
     this.kingSprites = new Map(); // king id -> { body, bar, x, y, swing }
+    this.dview = new DungeonView(this); // gates, dungeons, monsters (rules/dungeon.js)
     this.hud = createKingHud({
       stick: (x, y) => { this.stick = [x, y]; },
       attack: (on) => { this.touchAtk = on; },
+      cast: (slot) => this.exec({ c: 'kcast', slot }),
+      stat: (stat) => this.exec({ c: 'kstat', stat }),
+      gate: () => this.exec({ c: 'kgate' }),
     });
     this.keys = new Set();
     this.stick = [0, 0];
@@ -185,6 +190,9 @@ export default class PlayScene extends Phaser.Scene {
       const k = e.key.toLowerCase();
       if (k === 'k') return this.setKingMode(!this.kingMode);
       if (!this.kingMode) return;
+      if (k >= '1' && k <= '5') return this.exec({ c: 'kcast', slot: Number(k) - 1 });
+      if (k === 'e') return this.exec({ c: 'kgate' });
+      if (k === 'c') return this.hud.toggleStats();
       this.keys.add(k === ' ' ? 'space' : k);
     };
     const up = (e) => this.keys.delete(e.key === ' ' ? 'space' : e.key.toLowerCase());
@@ -578,6 +586,10 @@ export default class PlayScene extends Phaser.Scene {
       seen.add(a.id);
       const rider = a.state === 'ridden' ? riders.get(a.id) : null;
       const ax = rider ? rider.x : a.x, ay = rider ? rider.y : a.y; // the sim moves horses before riders
+      if (a.mob) { // broken out of a gate
+        this.dview.syncOutside(a, dt, !this.dview.myDungeon() && this.sees(a.x, a.y));
+        continue;
+      }
       if (a.species === 'bandit') {
         this.syncBandit(a, dt);
         continue;
@@ -607,6 +619,7 @@ export default class PlayScene extends Phaser.Scene {
         .setDepth(isoDepth(ax, ay) + (rider ? 0.5 : 0.8))
         .setVisible(this.sees(ax, ay));
     }
+    this.dview.pruneOutside(seen);
     for (const [id, s] of this.beasts) {
       if (seen.has(id)) continue;
       s.img.destroy();
@@ -1567,7 +1580,7 @@ export default class PlayScene extends Phaser.Scene {
     const atk = K.has('space') || this.mouseAtk || this.touchAtk;
     let fx = 0, fy = 0;
     if (this.mouseAtk && this.aim) {
-      const p = tileToWorld(k.x, k.y);
+      const p = this.dview.at(k.x, k.y, k.dg);
       [fx, fy] = dir(this.aim.wx - p.x, this.aim.wy - p.y + 8);
     }
     const key = `${mx},${my},${atk},${fx},${fy}`;
@@ -1600,10 +1613,17 @@ export default class PlayScene extends Phaser.Scene {
       let col = COLS.idle;
       if (k.swingT > 0) col = COLS.work + (k.swingT > 0.15 ? 0 : 1);
       else if (k.moving) col = COLS.walk + (Math.floor(s.dist / 0.2) % 4);
-      const p = tileToWorld(s.x, s.y);
+      const myDg = this.dview.myDungeon();
+      if ((s.dg ?? 0) !== (k.dg ?? 0)) { s.dg = k.dg ?? 0; s.x = k.x; s.y = k.y; } // stepped through a gate: no slide
+      const at = this.dview.at(s.x, s.y, k.dg);
+      const p = { x: at.x, y: at.y };
       const mine = k.player === this.myP;
-      const vis = !k.dead && (mine || this.sees(k.x, k.y));
-      if (k.swingT <= 0 && this.inWater(s.x, s.y)) { // a king swims a ford too
+      const vis = !k.dead && (k.dg ?? 0) === myDg && (mine || k.dg || this.sees(k.x, k.y));
+      if ((k.castN ?? 0) !== (s.castN ?? 0)) { // a skill went off
+        if (vis && s.castN !== undefined) this.dview.skillFx(k, k.castKey, p);
+        s.castN = k.castN ?? 0;
+      }
+      if (!k.dg && k.swingT <= 0 && this.inWater(s.x, s.y)) { // a king swims a ford too
         col = COLS.swim + (k.moving ? Math.floor(s.dist / 0.11) % 4 : Math.floor(this.time.now / 450) % 4);
         if (vis && col === COLS.swim && s.col !== col) this.stroke(p.x, p.y, s.flip);
       }
@@ -1617,9 +1637,12 @@ export default class PlayScene extends Phaser.Scene {
         .setTexture(kingSheetKey(k.race), `${s.view}-${col}`)
         .setFlipX(s.flip)
         .setPosition(p.x, p.y)
-        .setDepth(isoDepth(s.x, s.y) + 1)
+        .setDepth(at.d + 1)
         .setVisible(vis);
-      if (k.hurtT > 0) s.body.setTint(0xff9090);
+      if (k.guardT > 0) s.body.setTint(0x9ad0ff).setAlpha(0.6);
+      else s.body.setAlpha(1);
+      if (k.guardT > 0) { /* tinted above */ } else if (k.buffs?.rage > 0) s.body.setTint(0xff8a6a);
+      else if (k.hurtT > 0) s.body.setTint(0xff9090);
       else s.body.clearTint();
       s.bar.clear();
       if (vis) {
@@ -1687,9 +1710,13 @@ export default class PlayScene extends Phaser.Scene {
       this.terrain.setLook(look);
       this.makePropTextures(look);
     }
-    this.weather.update(weatherToday(this.world, this.weatherCity(view)), view, delta / 1000);
-    this.terrain.update(view, this.cameras.main.zoom < 1 ? 12 : 6); // zoomed out: four times the ground, bake faster
-    this.fog.update(view);
+    const inDg = this.dview.myDungeon();
+    this.weather.update(inDg ? 'clear' : weatherToday(this.world, this.weatherCity(view)), view, delta / 1000);
+    if (!inDg) this.terrain.update(view, this.cameras.main.zoom < 1 ? 12 : 6); // zoomed out: four times the ground, bake faster
+    if (inDg) this.fog.img?.setVisible(false); // underground: no fog, the dungeon is all lit by what he carries
+    else this.fog.update(view);
+    if (!inDg && this.wasInDg) this.fog.ver = -1; // back outside: redraw the fog at once
+    this.wasInDg = inDg;
     this.minimap.update(delta / 1000, view);
     const ver = fogOf(this.world, this.me).ver;
     if (ver !== this.fogVer) { // lights of other towns shine only while someone of ours sees them
@@ -1709,16 +1736,18 @@ export default class PlayScene extends Phaser.Scene {
     this.syncAnimals((delta / 1000) * simRate);
     this.syncShips((delta / 1000) * simRate);
     this.syncKings(delta / 1000);
+    this.dview.update(delta / 1000);
     this.seeThroughTrees(delta / 1000);
     if (this.picked.size) { // the dead and the discharged drop out
       const alive = new Set(soldiersOf(this.world, this.me).map((v) => v.id));
       if ([...this.picked].some((id) => !alive.has(id))) this.pick([...this.picked]);
     }
     this.drawMarks();
-    this.dayNight.update(clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // buildings hide lights behind them
+    this.dayNight.update(inDg ? 20 : clock(this.world).hour, delta / 1000, this.buildingSprites.values()); // a dungeon is always night // buildings hide lights behind them
 
     for (const e of drainEvents(this.world)) {
       if (e.cityId !== this.me.id && !this.sees(e.x + 0.5, e.y + 0.5)) continue; // out of sight, out of mind
+      if (e.type === 'system' || e.type === 'gate') { this.ui.toast(e); continue; } // the system speaks: no effect on the map
       if (e.cityId !== this.me.id && (e.type === 'war' || e.type === 'peace')) continue; // both sides log these: ours is enough
       this.ui.toast(e);
       const fx = EVENT_FX[e.type];
@@ -1727,6 +1756,10 @@ export default class PlayScene extends Phaser.Scene {
         this.fx.spawn(fx[0], { x: p.x, y: p.y, ...fx[1] });
       }
       if (e.type === 'levelup') this.cameras.main.shake(200, 0.004);
+      if (e.type === 'system' && /เลเวลอัป|เลื่อนขั้น/.test(e.text) && this.kingMode) {
+        const k = kingOf(this.world, this.myP);
+        if (k) { const p = this.dview.at(k.x, k.y, k.dg); this.fx.spawn(sunburst, { x: p.x, y: p.y - 8, light: 0.6 }); }
+      }
       if (e.type === 'built' || e.type === 'cannon') this.audio.event(e, ...Object.values(tileToWorld(e.x + 0.5, e.y + 0.5)));
       if (e.type === 'cannon') { // a broadside: smoke at the gun, a splash by the target
         const p = tileToWorld(e.x + 0.5, e.y + 0.5), t = tileToWorld(e.tx, e.ty);

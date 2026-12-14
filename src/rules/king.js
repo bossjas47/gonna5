@@ -10,7 +10,7 @@ import {
   statsOf, hpOf, atkOf, armorOf, rateOf, speedOf, critOf, maxMana, manaRegen, powerOf, skillsAt, HUNTER, DAILY,
   newDaily, dailyTick, rankOf, rankIndex, RANKS, STATS, STAT_NAME, SKILLS,
 } from './hunter.js';
-import { dungeonWalkable, dungeonFoes, leaveDungeon, dungeonInfo, mobXp, mobName, mobFell, hurtMob } from './dungeon.js';
+import { dungeonWalkable, dungeonFoes, leaveDungeon, dungeonInfo, gateInfo, mobXp, mobName, mobFell, hurtMob } from './dungeon.js';
 
 export const RACES = {
   ice: { name: 'Ice', th: 'เผ่าน้ำแข็ง', hp: 120, atk: 9, armor: 3, speed: 2.4, rate: 0.9, regen: 1 },
@@ -442,5 +442,6 @@ export function kingStats(world, player) {
       hours: Math.max(0, Math.ceil(((q.until ?? q.day + DAILY.days) * 120 - world.time) / 5)), // 5 s of game time an hour
     },
     dungeon: k.dg ? dungeonInfo(world, k) : null,
+    gate: k.dg || k.dead ? null : gateInfo(world, k),
   };
 }

@@ -112,3 +112,62 @@
 @media (max-height: 500px) {
   .khud .kstick { width: 100px; height: 100px; }
 }
+
+/* the hunter system (rules/hunter.js): rank, mana, skills, the status window, the dungeon banner */
+.khud .kcard { width: 290px; }
+.khud .krank { display: inline-block; min-width: 14px; margin-right: 4px; padding: 0 3px; color: #0b0c10; text-align: center; font-size: 11px; }
+.khud .kbar.mp i { background: #3a7ac0; }
+.khud .kstatbtn { position: relative; align-self: flex-start; width: 30px; height: 30px; padding: 0; background: #0e1a2c; border: 2px solid #3a7ac0; }
+.khud .kstatbtn .ico { margin: 3px; }
+.khud .kstatbtn b { position: absolute; right: -6px; top: -6px; min-width: 14px; padding: 0 2px; background: #e8c25a; color: #0b0c10; font-size: 10px; border-radius: 7px; }
+.khud .kskills { display: flex; gap: 4px; }
+.khud .ksk { position: relative; width: 40px; height: 40px; padding: 0; background: #0e1a2c; border: 2px solid #3a7ac0; overflow: hidden; }
+.khud .ksk .ico { position: absolute; left: 6px; top: 6px; width: 24px; height: 24px; background-size: 24px 24px; }
+.khud .ksk s { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(5, 8, 14, 0.72); text-decoration: none; pointer-events: none; }
+.khud .ksk em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 12px; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+.khud .ksk u { position: absolute; right: 2px; bottom: 0; text-decoration: none; font-size: 9px; color: #9ac0e8; pointer-events: none; }
+.khud .ksk.off { filter: grayscale(1) brightness(0.55); border-color: #2a2e35; }
+.khud .ksk.dry { border-color: #6a2a2a; }
+.khud .kquest { position: absolute; left: 50%; top: max(44px, env(safe-area-inset-top)); transform: translateX(-50%); padding: 2px 8px; background: rgba(14, 26, 44, 0.85); border: 1px solid #3a7ac0; font-size: 11px; color: #cfe6ff; white-space: nowrap; }
+.khud .ok { color: #8fcf6f; }
+.khud .pen { color: #ff6a5a; }
+.khud .kdg { position: absolute; left: 50%; top: calc(max(44px, env(safe-area-inset-top)) + 24px); transform: translateX(-50%); min-width: 260px; padding: 4px 10px; background: rgba(10, 12, 18, 0.9); border: 2px solid #15171b; text-align: center; font-size: 12px; }
+.khud .kboss { margin-top: 3px; font-size: 11px; color: #d8c6f0; }
+.khud .kbar.boss i { background: #b07cf0; }
+.khud .kgate { position: absolute; left: 50%; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 70px); transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 6px 12px; background: #0e1a2c; border: 2px solid #b07cf0; box-shadow: 0 0 10px #8a5ad088; font-weight: 700; white-space: nowrap; }
+.khud .kgate span { font-weight: 400; font-size: 11px; color: #a59d8a; }
+.khud .kgate[hidden] { display: none; }
+.khud .kwin { position: absolute; right: max(6px, env(safe-area-inset-right)); top: max(44px, env(safe-area-inset-top)); width: 300px; max-height: calc(100% - 150px); overflow: auto; pointer-events: auto; background: rgba(8, 16, 30, 0.95); border: 2px solid #3a7ac0; box-shadow: 0 0 14px #2a6ab088; color: #cfe6ff; }
+.khud .kwhead { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; background: #12284a; font-weight: 700; letter-spacing: 1px; }
+.khud .kwx { background: none; border: 0; font-size: 16px; padding: 0 4px; }
+.khud .kwbody { padding: 6px 8px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.khud .kwtop span { color: #7a94b4; font-size: 11px; }
+.khud .kwpts { color: #e8c25a; }
+.khud .kws { display: flex; align-items: center; gap: 6px; padding: 1px 0; border-bottom: 1px solid #1c3050; }
+.khud .kws span { flex: 1; }
+.khud .kws b { width: 32px; text-align: right; }
+.khud .kws button { width: 22px; height: 20px; padding: 0; background: #1c4a7a; border: 1px solid #6ab0ff; font-weight: 700; }
+.khud .kws button:disabled { opacity: 0.3; cursor: default; }
+.khud .kwmore { color: #9ab4d4; line-height: 1.5; }
+.khud .kwmore b, .khud .kws b { color: #fff; }
+.khud .kqh { font-weight: 700; margin-bottom: 2px; }
+.khud .kqh span { font-weight: 400; color: #7a94b4; }
+.khud .kqr { display: flex; justify-content: space-between; }
+.khud .kqr.ok b { color: #8fcf6f; }
+.khud .kqn { margin-top: 2px; font-size: 11px; color: #7a94b4; }
+.khud .kwsr { display: flex; gap: 6px; align-items: flex-start; padding: 2px 0; }
+.khud .kwsr .ico { flex: none; width: 24px; height: 24px; background-size: 24px 24px; }
+.khud .kwsr span { color: #7a94b4; font-size: 11px; }
+.khud .kwsr small { color: #9ab4d4; }
+.khud .kwsr.off { opacity: 0.45; }
+.khud.touch .kskills { flex-direction: column-reverse; }
+.khud.touch .kkeys { display: none; }
+@media (max-width: 640px) {
+  .khud .kcard { width: min(290px, calc(100vw - 12px)); }
+  .khud .kquest { display: none; } /* the quest is in the status window */
+  .khud .kgate { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 200px); font-size: 12px; }
+  .khud .kgate span { display: none; }
+  .khud .kdg { top: auto; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 250px); min-width: 0; width: calc(100vw - 24px); }
+  .khud .kwin { left: 6px; right: 6px; width: auto; }
+}
+.khud .ico { display: inline-block; flex: none; width: 24px; height: 24px; background-repeat: no-repeat; background-size: 100% 100%; image-rendering: pixelated; font-style: normal; }

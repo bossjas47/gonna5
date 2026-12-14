@@ -8,7 +8,7 @@ import { portrait, FW, FH, LEADER } from '../art/villagers.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BANNER_COLORS = ['#3fa7d6', '#e0564f', '#e8c547', '#7bc96f', '#b57edc', '#f08a3c'];
 const CRESTS = ['castle', 'crown', 'axe', 'star', 'farm', 'heart'];
-const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt', bandit: 'bandit', fire: 'fire', plague: 'plague', drought: 'drought', flood: 'flood', season: 'leaf', cold: 'snow', festival: 'festival', tax: 'tax' };
+const EVENT_ICONS = { found: 'flag', plan: 'plan', built: 'house', birth: 'born', death: 'died', grown: 'child', hunger: 'hunger', levelup: 'star', leader: 'crown', wall: 'castle', trade: 'gold', caravan: 'market', bear: 'bear', animal: 'cow', pen: 'pen', army: 'soldier', broke: 'upkeep', alert: 'alert', watch: 'alert', gold: 'goldOre', ship: 'anchor', cannon: 'warship', war: 'war', peace: 'peace', buy: 'market', colony: 'flag', tribute: 'crown', revolt: 'revolt', bandit: 'bandit', fire: 'fire', plague: 'plague', drought: 'drought', flood: 'flood', season: 'leaf', cold: 'snow', festival: 'festival', tax: 'tax', system: 'system', gate: 'gate' };
 const WEATHER_ICON = { clear: 'sun', cloudy: 'cloud', rain: 'rain', storm: 'storm', snow: 'snow', blizzard: 'snow' };
 const SEASON_TIP = {
   spring: 'ไร่ให้ผลปกติ ชาวเมืองอารมณ์ดี น้ำท่วมง่าย',
@@ -16,7 +16,7 @@ const SEASON_TIP = {
   autumn: 'ฤดูเก็บเกี่ยว ไร่ให้ผลมากที่สุด',
   winter: 'ไร่แทบไม่ให้ผล บ้านเผาฟืนวันละ 1 ไม้ โรคระบาดง่าย หิมะทำให้เดินช้า',
 };
-const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace', 'colony', 'tribute', 'revolt', 'bandit', 'fire', 'plague', 'drought', 'flood', 'season', 'cold']);
+const TOAST_TYPES = new Set(['found', 'built', 'birth', 'grown', 'death', 'hunger', 'levelup', 'leader', 'wall', 'trade', 'caravan', 'bear', 'army', 'broke', 'alert', 'gold', 'ship', 'war', 'peace', 'colony', 'tribute', 'revolt', 'bandit', 'fire', 'plague', 'drought', 'flood', 'season', 'cold', 'system', 'gate']);
 const BUILD_ICON = { house: 'house', farm: 'farm', paddy: 'paddy', storehouse: 'crate', market: 'market', church: 'church', barracks: 'barracks', smelter: 'smelter', smithy: 'smithy', harbor: 'harbor', shipyard: 'shipyard', road: 'road' };
 const RES = [
   ['food', 'อาหาร'],

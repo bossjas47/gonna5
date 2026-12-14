@@ -118,6 +118,22 @@ const KING_LOOK = {
   },
 };
 
+// Monsters of the gates (rules/monsters.js) wear the king's build too: a sword arm, a rag cloak, their own skin and
+// eyes. The scene scales them (MOBS[key].scale) and tints nothing; the looks carry the rank.
+const MOB_LOOK = {
+  goblin: { skin: ramp(['#0e1806', '#3e5a1c', '#507226', '#668c32']), tunic: ramp(['#0e0a06', '#3a2a18', '#4a3620', '#5a4428']), cloak: ramp(['#060504', '#1a140c', '#241c12', '#2e2418']), blade: ramp(['#120c08', '#5a4430', '#7a5c3e', '#9a7a52']), eye: ramp(['#000', '#a08010', '#e0c020', '#fff080']) },
+  shaman: { skin: ramp(['#0e1806', '#3e5a1c', '#507226', '#668c32']), tunic: ramp(['#0c0612', '#2e1a3a', '#3e244c', '#4e2e60']), cloak: ramp(['#06030a', '#1e1028', '#2a1638', '#381e4a']), blade: ramp(['#0a1a10', '#3a8a5a', '#5ac080', '#b0ffc8']), hood: true, eye: ramp(['#000', '#2a9a50', '#4ae080', '#c0ffd0']) },
+  skeleton: { skin: ramp(['#1e1c16', '#8c8670', '#aaa48a', '#ccc6aa']), tunic: ramp(['#08080a', '#1c1c22', '#26262e', '#30303a']), cloak: ramp(['#0a0404', '#2a1010', '#381616', '#481c1c']), blade: ramp(['#0e0f11', '#6a7078', '#9098a2', '#d0d8e0']), eye: ramp(['#000', '#a01c10', '#e0401c', '#ffa060']) },
+  orc: { skin: ramp(['#0e1408', '#3a4a20', '#4a5e28', '#5c7232']), tunic: ramp(['#0e0806', '#3a2416', '#4c301c', '#5e3c24']), cloak: ramp(['#050404', '#141210', '#1e1a16', '#28221c']), blade: ramp(['#0e0f11', '#5a6068', '#7a828c', '#b0b8c0']), horn: ramp(['#1a1612', '#8a8068', '#aaa286', '#d6cfb0']), eye: ramp(['#000', '#a01c10', '#e0401c', '#ffa060']) },
+  wraith: { skin: ramp(['#04060a', '#141c2a', '#1c2838', '#263448']), tunic: ramp(['#04060a', '#101826', '#162234', '#1e2c42']), cloak: ramp(['#020306', '#0a1220', '#101a2e', '#16243c']), blade: ramp(['#06101c', '#2a6a9a', '#4aa0d0', '#c0ecff']), hood: true, eye: ramp(['#000', '#2a8ad0', '#6ad0ff', '#e0f8ff']) },
+  golem: { skin: ramp(['#141414', '#4a4844', '#5e5c56', '#76736a']), tunic: ramp(['#101010', '#3a3834', '#4a4842', '#5a5850']), cloak: ramp(['#0a0a0a', '#222120', '#2c2b29', '#363532']), blade: ramp(['#141414', '#4a4844', '#5e5c56', '#76736a']), eye: ramp(['#000', '#c0500c', '#ff9a20', '#ffe27a']) },
+  chief: { skin: ramp(['#0e1806', '#3e5a1c', '#507226', '#668c32']), tunic: ramp(['#0e0a06', '#3a2a18', '#4a3620', '#5a4428']), cloak: ramp(['#1a0402', '#6a1a10', '#8a2416', '#a8321e']), blade: ramp(['#0e0f11', '#6a7078', '#9098a2', '#d0d8e0']), crown: ramp(['#1e1c16', '#8c8670', '#aaa48a', '#ccc6aa']), spikes: [2.4, 3.4, 2.4], eye: ramp(['#000', '#a08010', '#e0c020', '#fff080']) },
+  knight: { skin: ramp(['#1e1c16', '#8c8670', '#aaa48a', '#ccc6aa']), tunic: ramp(['#06060a', '#16161e', '#1e1e28', '#282834']), cloak: ramp(['#0a0206', '#30081a', '#420c24', '#56122e']), blade: ramp(['#0c0614', '#4a2a7a', '#6a3cb0', '#b08aff']), crown: ramp(['#08080a', '#3a3c44', '#50525c', '#70747e']), spikes: [1.6, 2.8, 1.6], eye: ramp(['#000', '#7a3cd0', '#a86aff', '#e8d0ff']) },
+  lord: { skin: ramp(['#060508', '#24202a', '#302a38', '#3e3648']), tunic: ramp(['#060508', '#1c1822', '#26202e', '#30283a']), cloak: ramp(['#0a0206', '#2a0a2a', '#3a0e3a', '#4c144c']), blade: ramp(['#0c0614', '#4a2a7a', '#6a3cb0', '#b08aff']), horn: ramp(['#0a0806', '#3c342a', '#564a3a', '#786852']), crown: ramp(['#0c0614', '#4a2a7a', '#6a3cb0', '#d0b0ff']), spikes: [2.8, 4, 2.8], eye: ramp(['#000', '#7a3cd0', '#c08aff', '#f4e8ff']) },
+};
+export const MOB_KINDS = Object.keys(MOB_LOOK);
+for (const k of MOB_KINDS) KING_LOOK[`mob-${k}`] = MOB_LOOK[k];
+
 /** A race king's crown, horns or hood (head parts, tested before the head itself). */
 function kingHead(R, head, hr, back) {
   const out = [];
@@ -855,6 +871,16 @@ export const kingSheetKey = (race) => `king-${race}`;
 export function makeKings() {
   const out = {};
   for (const race of KING_RACES) out[kingSheetKey(race)] = sheet('soldier', LEADER, false, race);
+  return out;
+}
+
+/** Sheet name of a gate monster (humanoid kinds; the wolf is an animal sheet). */
+export const mobSheetKey = (kind) => `mob-${kind}`;
+
+/** Every humanoid monster's sheet, laid out like a villager sheet. */
+export function makeMobs() {
+  const out = {};
+  for (const kind of MOB_KINDS) out[mobSheetKey(kind)] = sheet('soldier', LEADER, false, `mob-${kind}`);
   return out;
 }
 

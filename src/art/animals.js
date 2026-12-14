@@ -11,7 +11,7 @@ export const AH = 22;
 export const AFOOT = [13, 20];
 export const ACOLS = { idle: 0, walk: 1, eat: 5, rear: 6 };
 export const ANCOLS = 7;
-export const ANIMAL_KINDS = ['cow', 'horse', 'sheep', 'goat', 'pig', 'bear'];
+export const ANIMAL_KINDS = ['cow', 'horse', 'sheep', 'goat', 'pig', 'bear', 'wolf']; // wolf: a gate monster (rules/monsters.js)
 export const animalKey = (species, young = false) => `ani-${species}${young ? '-young' : ''}`;
 
 const SHADOW = (100 << 24) >>> 0;
@@ -45,6 +45,11 @@ const KINDS = {
     pal: ramp(['#1c100f', '#764a45', '#8f5e58', '#a9746c']),
     dark: ramp(['#0e0807', '#3a2421', '#4b2f2b', '#5c3a35']),
     rx: 5.2, ry: 3, leg: 2.6, lw: 0.7, neck: [1.4, -0.6], head: [2, 1.8], muzzle: [1.2, 1.1], tail: [-0.4, -1],
+  },
+  wolf: { // iron-fanged, from the gates: lean, long-legged, a low head and a brush tail; eyes lit
+    pal: ramp(['#0c0d10', '#3a3e46', '#4c525c', '#646c78']),
+    dark: ramp(['#040406', '#111318', '#1a1d24', '#242830']),
+    rx: 5.6, ry: 2.5, leg: 4.8, lw: 0.6, neck: [2.6, -1.4], head: [1.6, 1.3], muzzle: [2.3, 0.85], tail: [-3, 0.8],
   },
   bear: {
     pal: ramp(['#0b0706', '#2f1e15', '#3f291c', '#513626']),
